@@ -12,7 +12,11 @@ import {
 import { rankQuestions, type QuestionDecision } from '../questions/rankQuestions.ts';
 import { type QuestionField } from '../questions/questionBank';
 import { findOccurrenceInClause } from './sourceIndex';
-import { compareReply, isBareAcknowledgement } from './replyCompare';
+import {
+  compareReply,
+  isBareAcknowledgement,
+  parseReplyQuantity,
+} from './replyCompare';
 import { ALLOWED_CHECKS, type ReplyComparisonResult } from './types';
 
 function makeSource(
@@ -1258,5 +1262,427 @@ describe('compareReply — auditor regression fixes (#4, #5, #9)', () => {
     expect(qtyResult.updatedFindings[0]?.value).toContain('1000000');
     expect(qtyResult.updatedFindings[0]?.priorSupportedValue).toBe('2 banners');
     assertEvidenceSlicesExact(qtyResult, qtyReply);
+  });
+});
+
+describe('compareReply — Wave A S4 hardening regressions', () => {
+  it('unifies quantity parsing via ./quantity (document order, decimals, Indian grouping, em-dash, non-summing, date stripping)', () => {
+    expect(parseReplyQuantity('two sets of 1,000 banners')).toBe(2);
+    expect(parseReplyQuantity('2.5 banners')).toBe(2.5);
+    expect(parseReplyQuantity('10,00,000 banners')).toBe(1000000);
+    expect(parseReplyQuantity('twenty\u2014five banners')).toBe(25);
+    expect(parseReplyQuantity('two three')).toBe(2);
+    expect(parseReplyQuantity('2026-04-01 launch with 3 banners')).toBe(3);
+    expect(parseReplyQuantity('no numbers here')).toBeNull();
+    expect(parseReplyQuantity('   ')).toBeNull();
+  });
+
+  it.each([
+    'Customers need accounts.',
+    'Users will need logins.',
+  ])('indirect access clue %j preserves both quotes and flags accessTiming conflict', (replyText) => {
+    const sentSnapshot = makeSnapshot();
+    const project = makeBaseProject({ sentCopy: sentSnapshot });
+    const reply = makeSource('rep-indirect', 'reply', 1, replyText);
+
+    const result = compareReply({ sentSnapshot, currentProject: project, reply });
+
+    expect(result.preservedFindingIds).toContain('F-excl-1');
+    expect(result.invalidatedFindingIds).toEqual([]);
+
+    const conflictChange = result.changes.find(
+      (c) => c.kind === 'conflict' && c.field === 'accessTiming',
+    );
+    expect(conflictChange).toMatchObject({
+      linkedFindingId: 'F-excl-1',
+      sentValue: 'No login for launch',
+      currentDraftValue: 'No login for launch',
+      replyQuote: replyText,
+      resolution: 'open',
+    });
+
+    const accessDecision = result.openDecisions.find(
+      (d) => d.field === 'accessTiming' && d.hasConflict,
+    );
+    expect(accessDecision).toBeDefined();
+    expect(accessDecision?.affectedFindingIds).toContain('F-excl-1');
+    expect(accessDecision?.affectedFindingIds).toHaveLength(2);
+    expect(accessDecision?.possibleFeeChange).toBe(true);
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it('compound multi-access clause "No accounts for guests, but buyers need login at launch." catches the launch conflict', () => {
+    const sentSnapshot = makeSnapshot();
+    const project = makeBaseProject({ sentCopy: sentSnapshot });
+    const reply = makeSource(
+      'rep-compound-access',
+      'reply',
+      1,
+      'No accounts for guests, but buyers need login at launch.',
+    );
+
+    const result = compareReply({ sentSnapshot, currentProject: project, reply });
+
+    expect(result.preservedFindingIds).toContain('F-excl-1');
+    expect(result.invalidatedFindingIds).toEqual([]);
+
+    const conflictChange = result.changes.find(
+      (c) => c.kind === 'conflict' && c.field === 'accessTiming',
+    );
+    expect(conflictChange).toBeDefined();
+    expect(conflictChange?.linkedFindingId).toBe('F-excl-1');
+    expect(conflictChange?.replyQuote).toContain('buyers need login at launch');
+
+    const accessDecision = result.openDecisions.find(
+      (d) => d.field === 'accessTiming' && d.hasConflict,
+    );
+    expect(accessDecision).toMatchObject({
+      field: 'accessTiming',
+      release: 'launch',
+      hasConflict: true,
+      possibleFeeChange: true,
+    });
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it('flags ambiguous implicit quantity when 2+ distinct countable deliverables exist (Banner images + Website pages)', () => {
+    const fBanners = makeFinding({
+      findingId: 'F-ban-1',
+      field: 'imageCount',
+      subject: 'Banner images',
+      kind: 'deliverable',
+      value: '2 banners',
+      unit: 'banners',
+      owner: 'freelancer',
+    });
+    const fPages = makeFinding({
+      findingId: 'F-pages-1',
+      field: 'launchScope',
+      subject: 'Website pages',
+      kind: 'deliverable',
+      value: '5 pages',
+      unit: 'pages',
+      owner: 'freelancer',
+    });
+    const project = makeBaseProject({
+      sentCopy: makeSnapshot(),
+      findings: [fBanners, fPages],
+      decisions: {
+        'F-ban-1': makeDecision('F-ban-1', { acceptState: 'Accepted' }),
+        'F-pages-1': makeDecision('F-pages-1', { acceptState: 'Accepted' }),
+      },
+    });
+
+    const reply = makeSource('rep-ambig-1', 'reply', 1, 'Actually ten by Friday.');
+    const result = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply,
+    });
+
+    expect(result.updatedFindings).toEqual([]);
+    expect(result.invalidatedFindingIds).toEqual([]);
+    expect(result.preservedFindingIds).toContain('F-ban-1');
+    expect(result.preservedFindingIds).toContain('F-pages-1');
+
+    const ambigChange = result.changes.find(
+      (c) => c.kind === 'unresolved' && c.subject === 'Ambiguous quantity revision',
+    );
+    expect(ambigChange).toBeDefined();
+    expect(ambigChange?.linkedFindingId).toBeNull();
+
+    const ambigDecision = result.openDecisions.find(
+      (d) => d.subject === 'Ambiguous quantity revision',
+    );
+    expect(ambigDecision).toMatchObject({
+      hasConflict: true,
+      possibleFeeChange: true,
+    });
+    expect(ambigDecision?.affectedFindingIds).toContain('F-ban-1');
+    expect(ambigDecision?.affectedFindingIds).toContain('F-pages-1');
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it('flags ambiguous implicit quantity when 2+ countable image deliverables exist', () => {
+    const fHero = makeFinding({
+      findingId: 'F-hero-1',
+      field: 'imageCount',
+      subject: 'Homepage banners',
+      kind: 'deliverable',
+      value: '2 banners',
+      unit: 'banners',
+      owner: 'freelancer',
+    });
+    const fPromo = makeFinding({
+      findingId: 'F-promo-1',
+      field: 'imageCount',
+      subject: 'Promo banners',
+      kind: 'deliverable',
+      value: '4 banners',
+      unit: 'banners',
+      owner: 'freelancer',
+    });
+    const project = makeBaseProject({
+      sentCopy: makeSnapshot(),
+      findings: [fHero, fPromo],
+      decisions: {
+        'F-hero-1': makeDecision('F-hero-1'),
+        'F-promo-1': makeDecision('F-promo-1'),
+      },
+    });
+
+    const reply = makeSource('rep-ambig-2', 'reply', 1, 'Actually ten by Friday.');
+    const result = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply,
+    });
+
+    expect(result.updatedFindings).toEqual([]);
+    expect(result.invalidatedFindingIds).toEqual([]);
+    const ambigDecision = result.openDecisions.find(
+      (d) => d.subject === 'Ambiguous quantity revision' && d.field === 'imageCount',
+    );
+    expect(ambigDecision?.affectedFindingIds).toEqual(['F-hero-1', 'F-promo-1']);
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it('scopes implicit quantity revision to the revision-cue sub-clause (reversed order & mixed non-image unit)', () => {
+    const fBanners = makeFinding({
+      findingId: 'F-ban-1',
+      field: 'imageCount',
+      subject: 'Banner images',
+      kind: 'deliverable',
+      value: '2 banners',
+      unit: 'banners',
+      owner: 'freelancer',
+    });
+    const project = makeBaseProject({
+      sentCopy: makeSnapshot({ reviewedFieldValues: { 'F-ban-1': '2 banners' } }),
+      findings: [fBanners],
+      decisions: { 'F-ban-1': makeDecision('F-ban-1') },
+    });
+
+    const reversedReply = makeSource(
+      'rep-rev-order',
+      'reply',
+      1,
+      'We have 2 ideas, actually make it 10.',
+    );
+    const reversedResult = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply: reversedReply,
+    });
+    expect(reversedResult.updatedFindings[0]?.value).toContain('10');
+    expect(reversedResult.updatedFindings[0]?.findingId).toBe('F-ban-1');
+    assertEvidenceSlicesExact(reversedResult, reversedReply);
+
+    const mixedUnitReply = makeSource(
+      'rep-mixed-unit',
+      'reply',
+      1,
+      'Make it 10 instead, and we only need 5 pages.',
+    );
+    const mixedResult = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply: mixedUnitReply,
+    });
+    expect(mixedResult.updatedFindings[0]?.value).toContain('10');
+    expect(mixedResult.updatedFindings[0]?.findingId).toBe('F-ban-1');
+    assertEvidenceSlicesExact(mixedResult, mixedUnitReply);
+  });
+
+  it.each([
+    'Actually 50,000 budget.',
+    'Actually make it 50k budget.',
+    'Actually make it 50k.',
+  ])('does not misparse budget/k-suffix reply %j as an image quantity revision', (replyText) => {
+    const fBanners = makeFinding({
+      findingId: 'F-ban-1',
+      field: 'imageCount',
+      subject: 'Banner images',
+      kind: 'deliverable',
+      value: '2 banners',
+      unit: 'banners',
+      owner: 'freelancer',
+    });
+    const project = makeBaseProject({
+      sentCopy: makeSnapshot({ reviewedFieldValues: { 'F-ban-1': '2 banners' } }),
+      findings: [fBanners],
+      decisions: { 'F-ban-1': makeDecision('F-ban-1') },
+    });
+    const reply = makeSource('rep-budget', 'reply', 1, replyText);
+
+    const result = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply,
+    });
+
+    expect(result.updatedFindings).toEqual([]);
+    expect(result.invalidatedFindingIds).toEqual([]);
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it('confirmed client supply supersedes prior Missing copy and images decisions while keeping licences open', () => {
+    const fMissingCopy = makeFinding({
+      findingId: 'F-copy-miss',
+      field: 'copy',
+      subject: 'Final copy',
+      kind: 'asset',
+      value: 'Missing copy',
+      evidenceStatus: 'Missing',
+    });
+    const fMissingImages = makeFinding({
+      findingId: 'F-img-miss',
+      field: 'imageSupply',
+      subject: 'Images',
+      kind: 'asset',
+      value: 'Missing images',
+      evidenceStatus: 'Missing',
+    });
+    const project = makeBaseProject({
+      sentCopy: makeSnapshot(),
+      findings: [fMissingCopy, fMissingImages],
+      openDecisions: [
+        makeOpenDecision('d-copy-miss', 'copy', 'Final copy', {
+          affectedFindingIds: ['F-copy-miss'],
+          affectedFindingRevisions: { 'F-copy-miss': 1 },
+        }),
+        makeOpenDecision('d-images-miss', 'images', 'Images sourcing and licences', {
+          affectedFindingIds: ['F-img-miss'],
+          affectedFindingRevisions: { 'F-img-miss': 1 },
+        }),
+      ],
+    });
+
+    const reply = makeSource(
+      'rep-supply-supersede',
+      'reply',
+      1,
+      'We will send the copy. We will send the product shots.',
+    );
+    const result = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply,
+    });
+
+    expect(result.openDecisions.some((d) => d.decisionId === 'd-copy-miss')).toBe(false);
+    expect(result.openDecisions.some((d) => d.decisionId === 'd-images-miss')).toBe(false);
+    expect(result.openDecisions.some((d) => d.field === 'licences')).toBe(true);
+    assertEvidenceSlicesExact(result, reply);
+
+    // Conditional supply must NOT supersede prior Missing decisions
+    const conditionalReply = makeSource(
+      'rep-supply-cond',
+      'reply',
+      1,
+      'We will send the copy if finance approves.',
+    );
+    const condResult = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply: conditionalReply,
+    });
+    expect(condResult.openDecisions.some((d) => d.decisionId === 'd-copy-miss')).toBe(true);
+    assertEvidenceSlicesExact(condResult, conditionalReply);
+  });
+
+  it('keeps separate prior licences decision open when confirmed imageSupply supersedes Missing imageSupply', () => {
+    const fMissingSupply = makeFinding({
+      findingId: 'F-img-sup-miss',
+      field: 'imageSupply',
+      subject: 'Images',
+      kind: 'asset',
+      value: 'Missing images',
+      evidenceStatus: 'Missing',
+    });
+    const project = makeBaseProject({
+      sentCopy: makeSnapshot(),
+      findings: [fMissingSupply],
+      openDecisions: [
+        makeOpenDecision('d-img-supply', 'imageSupply', 'Image supply', {
+          affectedFindingIds: ['F-img-sup-miss'],
+          affectedFindingRevisions: { 'F-img-sup-miss': 1 },
+        }),
+        makeOpenDecision('d-licences', 'licences', 'Image licences'),
+      ],
+    });
+    const reply = makeSource('rep-img-only', 'reply', 1, 'We will provide 2 photos.');
+    const result = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply,
+    });
+
+    expect(result.openDecisions.some((d) => d.decisionId === 'd-img-supply')).toBe(false);
+    expect(result.openDecisions.some((d) => d.decisionId === 'd-licences')).toBe(true);
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it('stabilizes decisionId semantically across revisions and prepended clauses, and includes sourceId in findingId', () => {
+    const project = makeBaseProject({ sentCopy: makeSnapshot() });
+    const replyRev1 = makeSource(
+      'rep-stable',
+      'reply',
+      1,
+      'Customers should sign in to see their orders.',
+    );
+    const replyRev2 = makeSource(
+      'rep-stable',
+      'reply',
+      2,
+      'Maybe add login later. Customers should sign in to see their orders.',
+    );
+
+    const res1 = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply: replyRev1,
+    });
+    const res2 = compareReply({
+      sentSnapshot: project.sentCopy,
+      currentProject: project,
+      reply: replyRev2,
+    });
+
+    const d1 = res1.openDecisions.find((d) => d.field === 'accessTiming');
+    const d2 = res2.openDecisions.find((d) => d.field === 'accessTiming');
+    expect(d1?.decisionId).toBeDefined();
+    expect(d1?.decisionId.startsWith('d-reply-rep-stable-')).toBe(true);
+    expect(d1?.decisionId).not.toContain('rev1');
+    expect(d2?.decisionId).toBe(d1?.decisionId);
+
+    for (const f of res1.findings) {
+      expect(f.findingId).toContain('rep-stable');
+    }
+
+    // Re-comparing with prior decisionId in currentProject preserves the prior decisionId
+    const priorAccessDecision = makeOpenDecision(
+      'd-prior-access',
+      'accessTiming',
+      'Launch login',
+      {
+        release: 'launch',
+        hasConflict: true,
+        affectedFindingIds: ['F-excl-1'],
+        affectedFindingRevisions: { 'F-excl-1': 1 },
+      },
+    );
+    const projectWithPrior = makeBaseProject({
+      sentCopy: makeSnapshot(),
+      openDecisions: [priorAccessDecision],
+    });
+    const res3 = compareReply({
+      sentSnapshot: projectWithPrior.sentCopy,
+      currentProject: projectWithPrior,
+      reply: replyRev1,
+    });
+    expect(res3.openDecisions.find((d) => d.field === 'accessTiming')?.decisionId).toBe(
+      'd-prior-access',
+    );
   });
 });

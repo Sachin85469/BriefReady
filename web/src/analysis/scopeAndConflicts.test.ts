@@ -167,6 +167,18 @@ describe('extractNumericQuantity & hasQuantityChange', () => {
     expect(hasQuantityChange('banner images', '10 banner images')).toBe(true);
     expect(hasQuantityChange('modern site', 'updated modern site')).toBe(false);
   });
+
+  it('does not greedily sum unrelated adjacent number words', () => {
+    expect(extractNumericQuantity('two three')).toBe(2);
+    expect(extractNumericQuantity('twenty thirty')).toBe(20);
+    expect(extractNumericQuantity('two sets of 5 banners')).toBe(2);
+    expect(extractNumericQuantity('five hundred two hundred')).toBe(500);
+    expect(hasQuantityChange('two three', '5')).toBe(true);
+    expect(hasQuantityChange('twenty thirty', '50')).toBe(true);
+    expect(hasQuantityChange('₹10,00,000', '1000000')).toBe(false);
+    expect(hasQuantityChange('2.5 hours', '2 hours')).toBe(true);
+    expect(hasQuantityChange('twenty\u2014five images', '25 images')).toBe(false);
+  });
 });
 
 describe('isMaterialFindingChange', () => {
@@ -323,6 +335,10 @@ describe('evaluateMaterialEdit (AT08 & targeted invalidation)', () => {
     expect(second.updatedFinding.priorSupportedValue).toBe('2 banner images');
     expect(second.updatedFinding.evidence).toEqual([originalQuote]);
     expect(second.updatedFinding.evidenceStatus).toBe('Unclear');
+    expect(first.reopenedDecisions[0]?.decisionId).toBe(
+      second.reopenedDecisions[0]?.decisionId,
+    );
+    expect(first.reopenedDecisions[0]?.decisionId).not.toMatch(/-rev\d+/);
   });
 
   it('confirmed -> confirmed -> unsupported edit (2 -> 5 -> 10) keeps "5 banner images" matching preserved ev2', () => {
@@ -724,6 +740,38 @@ describe('validateEvidenceIntegrity (AT04)', () => {
     expect(isAcceptanceEligible(exclusion)).toBe(false);
     expect(isAcceptanceEligible(clientAsset)).toBe(false);
     expect(isAcceptanceEligible(fact)).toBe(false);
+  });
+
+  it('flags Unclear, conditional, and non-Confirmed empty-evidence deliverables as ineligible for acceptance', () => {
+    const { reqSource, websiteFinding } = createBaseScenario();
+
+    const unclearDeliverable: Finding = {
+      ...websiteFinding,
+      findingId: 'F-unclear-deliv',
+      evidenceStatus: 'Unclear',
+    };
+    const unclearRes = validateEvidenceIntegrity(unclearDeliverable, [reqSource]);
+    expect(unclearRes.valid).toBe(false);
+    expect(unclearRes.issues).toContain('ineligible_finding_marked_acceptable');
+
+    const conditionalDeliverable: Finding = {
+      ...websiteFinding,
+      findingId: 'F-cond-deliv',
+      condition: 'only if approved',
+    };
+    const condRes = validateEvidenceIntegrity(conditionalDeliverable, [reqSource]);
+    expect(condRes.valid).toBe(false);
+    expect(condRes.issues).toContain('ineligible_finding_marked_acceptable');
+
+    const emptyUnclearDeliverable: Finding = {
+      ...websiteFinding,
+      findingId: 'F-empty-unclear-deliv',
+      evidenceStatus: 'Unclear',
+      evidence: [],
+    };
+    const emptyUnclearRes = validateEvidenceIntegrity(emptyUnclearDeliverable, [reqSource]);
+    expect(emptyUnclearRes.valid).toBe(false);
+    expect(emptyUnclearRes.issues).toContain('ineligible_finding_marked_acceptable');
   });
 });
 

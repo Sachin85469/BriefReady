@@ -35,6 +35,9 @@ import {
 } from './types';
 
 export const MAX_SUGGESTION_QUOTE_LENGTH = 500;
+export const MAX_SUGGESTION_NOTE_LENGTH = 1000;
+
+const INVISIBLE_FORMAT_CHARS_PATTERN = /[\u200B-\u200F\u2060\uFEFF]/g;
 
 /**
  * Matches bracketed placeholder tokens commonly produced by masking layers
@@ -99,6 +102,23 @@ export interface ValidateSuggestionParams {
   readonly maskMap?: MaskMap;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isLowSurrogateBisect(text: string, offset: number): boolean {
+  if (offset <= 0 || offset >= text.length) {
+    return false;
+  }
+  const prev = text.charCodeAt(offset - 1);
+  const curr = text.charCodeAt(offset);
+  return prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff;
+}
+
+function stripInvisibleFormatChars(text: string): string {
+  return text.replace(INVISIBLE_FORMAT_CHARS_PATTERN, '');
+}
+
 function fail(
   reason: SuggestionValidationReason,
   detail: string,
@@ -136,6 +156,8 @@ function findParentClause(
     clause.start < 0 ||
     clause.end <= clause.start ||
     clause.end > parentSource.originalText.length ||
+    isLowSurrogateBisect(parentSource.originalText, clause.start) ||
+    isLowSurrogateBisect(parentSource.originalText, clause.end) ||
     parentSource.originalText.slice(clause.start, clause.end) !== clause.text
   ) {
     return null;
@@ -149,15 +171,30 @@ function hasMaskPlaceholderToken(
   originalText: string,
   maskMap: MaskMap | undefined,
   parentSource: Source,
+  hasVerifiedMaskMap: boolean,
 ): string | null {
+  // When a verified maskMap matches the parent source and all segments/gaps pass
+  // integrity checks, rely on segmentOverlapsSpan() instead of global substring
+  // matching so literal client text like "[contact]" outside a mask is allowed.
+  if (hasVerifiedMaskMap) {
+    return null;
+  }
+
   if (
     maskMap !== undefined &&
+    isRecord(maskMap) &&
     maskMap.sourceId === parentSource.sourceId &&
     maskMap.sourceRevision === parentSource.sourceRevision &&
-    maskMap.originalText === originalText
+    maskMap.originalText === originalText &&
+    Array.isArray(maskMap.segments)
   ) {
     for (const seg of maskMap.segments) {
-      if (seg.placeholder.length > 0 && quote.includes(seg.placeholder)) {
+      if (
+        isRecord(seg) &&
+        typeof seg.placeholder === 'string' &&
+        seg.placeholder.length > 0 &&
+        quote.includes(seg.placeholder)
+      ) {
         return seg.placeholder;
       }
     }
@@ -186,13 +223,16 @@ function validateAndSortSegments(
   maskedLength: number,
   originalLength: number,
   maskedText: string,
+  originalText: string,
 ): MaskSegment[] | null {
-  const sorted = [...segments].sort((a, b) => a.maskedStart - b.maskedStart);
-  let prevMaskedEnd = 0;
-  let prevOriginalEnd = 0;
+  if (!Array.isArray(segments)) {
+    return null;
+  }
 
-  for (const seg of sorted) {
+  for (const seg of segments) {
     if (
+      !isRecord(seg) ||
+      typeof seg.placeholder !== 'string' ||
       !Number.isInteger(seg.maskedStart) ||
       !Number.isInteger(seg.maskedEnd) ||
       !Number.isInteger(seg.originalStart) ||
@@ -200,6 +240,19 @@ function validateAndSortSegments(
     ) {
       return null;
     }
+  }
+
+  const sorted = [...segments].sort(
+    (a, b) =>
+      a.maskedStart - b.maskedStart ||
+      a.maskedEnd - b.maskedEnd ||
+      a.originalStart - b.originalStart ||
+      a.originalEnd - b.originalEnd,
+  );
+  let prevMaskedEnd = 0;
+  let prevOriginalEnd = 0;
+
+  for (const seg of sorted) {
     if (
       seg.maskedStart < 0 ||
       seg.maskedEnd < seg.maskedStart ||
@@ -211,6 +264,23 @@ function validateAndSortSegments(
       return null;
     }
     if (seg.maskedStart < prevMaskedEnd || seg.originalStart < prevOriginalEnd) {
+      return null;
+    }
+    // Reject forged non-empty masked span with empty placeholder
+    if (seg.maskedEnd > seg.maskedStart && seg.placeholder.length === 0) {
+      return null;
+    }
+    // Reject forged insertion mask with empty/inverted original span
+    if (seg.originalEnd <= seg.originalStart && seg.maskedEnd > seg.maskedStart) {
+      return null;
+    }
+    // Reject surrogate-pair bisection on either masked or original boundary
+    if (
+      isLowSurrogateBisect(maskedText, seg.maskedStart) ||
+      isLowSurrogateBisect(maskedText, seg.maskedEnd) ||
+      isLowSurrogateBisect(originalText, seg.originalStart) ||
+      isLowSurrogateBisect(originalText, seg.originalEnd)
+    ) {
       return null;
     }
     if (
@@ -292,68 +362,128 @@ function matchesExpectedRange(
 export function validateSuggestionDetailed(
   params: ValidateSuggestionParams,
 ): SuggestionValidationResult {
+  if (!isRecord(params)) {
+    return fail('permission_not_granted', 'Validation parameters must be an object.');
+  }
+
   const { activeProject, request, suggestion, maskedText, maskMap } = params;
+
+  if (!isRecord(request) || !isRecord(activeProject) || !isRecord(suggestion)) {
+    return fail(
+      'permission_not_granted',
+      'activeProject, request, and suggestion must be non-null objects.',
+    );
+  }
 
   // 1. Permission must be actively granted
   if (request.permissionState !== 'granted') {
     return fail(
       'permission_not_granted',
-      `AI request permission state is "${request.permissionState}"; expected "granted".`,
+      `AI request permission state is "${String(request.permissionState)}"; expected "granted".`,
     );
   }
 
   // 2. Project ID must match across suggestion, request, and active project
   if (
+    typeof suggestion.projectId !== 'string' ||
+    typeof request.projectId !== 'string' ||
+    typeof activeProject.projectId !== 'string' ||
     suggestion.projectId !== request.projectId ||
     request.projectId !== activeProject.projectId
   ) {
     return fail(
       'project_mismatch',
-      `Project ID mismatch (suggestion="${suggestion.projectId}", request="${request.projectId}", active="${activeProject.projectId}").`,
+      `Project ID mismatch (suggestion="${String(suggestion.projectId)}", request="${String(request.projectId)}", active="${String(activeProject.projectId)}").`,
     );
   }
 
   // 3. Request ID must match
-  if (suggestion.requestId !== request.requestId) {
+  if (
+    typeof suggestion.requestId !== 'string' ||
+    typeof request.requestId !== 'string' ||
+    suggestion.requestId !== request.requestId
+  ) {
     return fail(
       'request_mismatch',
-      `Suggestion requestId "${suggestion.requestId}" does not match active request "${request.requestId}".`,
+      `Suggestion requestId "${String(suggestion.requestId)}" does not match active request "${String(request.requestId)}".`,
     );
   }
 
   // 4. Draft revision must match across suggestion, request, and active project
   if (
+    !Number.isInteger(suggestion.draftRevision) ||
+    !Number.isInteger(request.draftRevision) ||
+    !Number.isInteger(activeProject.draftRevision) ||
     suggestion.draftRevision !== request.draftRevision ||
     request.draftRevision !== activeProject.draftRevision
   ) {
     return fail(
       'draft_revision_stale',
-      `Draft revision mismatch (suggestion=${suggestion.draftRevision}, request=${request.draftRevision}, active=${activeProject.draftRevision}).`,
+      `Draft revision mismatch (suggestion=${String(suggestion.draftRevision)}, request=${String(request.draftRevision)}, active=${String(activeProject.draftRevision)}).`,
     );
   }
 
   // 5. Mask revision (and maskedText when maskMap is provided) must match
   if (
-    suggestion.maskRevision !== request.maskRevision ||
-    (maskMap !== undefined &&
-      (maskMap.maskRevision !== request.maskRevision ||
-        maskMap.maskedText !== maskedText))
+    typeof maskedText !== 'string' ||
+    !Number.isInteger(suggestion.maskRevision) ||
+    !Number.isInteger(request.maskRevision) ||
+    suggestion.maskRevision !== request.maskRevision
   ) {
     return fail(
       'mask_revision_stale',
       'Suggestion mask revision or masked text no longer matches the consented request.',
     );
   }
+  if (maskMap !== undefined) {
+    if (
+      !isRecord(maskMap) ||
+      typeof maskMap.sourceId !== 'string' ||
+      !Number.isInteger(maskMap.sourceRevision) ||
+      !Number.isInteger(maskMap.maskRevision) ||
+      typeof maskMap.originalText !== 'string' ||
+      typeof maskMap.maskedText !== 'string'
+    ) {
+      return fail(
+        'original_mapping_failed',
+        'Provided maskMap is malformed.',
+      );
+    }
+    if (
+      maskMap.maskRevision !== request.maskRevision ||
+      maskMap.maskedText !== maskedText
+    ) {
+      return fail(
+        'mask_revision_stale',
+        'Suggestion mask revision or masked text no longer matches the consented request.',
+      );
+    }
+    if (!Array.isArray(maskMap.segments)) {
+      return fail(
+        'original_mapping_failed',
+        'Provided maskMap.segments must be an array.',
+      );
+    }
+  }
 
   // 6. Tool name must be one of the four allowed deterministic checks
-  if (!(ALLOWED_CHECKS as readonly string[]).includes(suggestion.toolName)) {
+  if (
+    typeof suggestion.toolName !== 'string' ||
+    !(ALLOWED_CHECKS as readonly string[]).includes(suggestion.toolName)
+  ) {
     return fail(
       'disallowed_tool',
-      `Tool "${suggestion.toolName}" is not in the allowed check list.`,
+      `Tool "${String(suggestion.toolName)}" is not in the allowed check list.`,
     );
   }
 
   // 7. Field must be in the allowed AI field list or resolve to a QuestionField
+  if (typeof suggestion.field !== 'string') {
+    return fail(
+      'disallowed_field',
+      `Field "${String(suggestion.field)}" is not an allowed AI suggestion field.`,
+    );
+  }
   const trimmedField = suggestion.field.trim();
   const canonicalField = canonicalizeFieldName(suggestion.field);
   if (
@@ -367,6 +497,16 @@ export function validateSuggestionDetailed(
   }
 
   // 8. Parent source must exist and match revision in both project and request
+  if (
+    typeof suggestion.sourceId !== 'string' ||
+    !Number.isInteger(suggestion.sourceRevision) ||
+    !isRecord(request.sourceRevisions)
+  ) {
+    return fail(
+      'source_revision_stale',
+      'Suggestion source identifier or revision is invalid.',
+    );
+  }
   const parentSource = findParentSource(activeProject, suggestion.sourceId);
   const requestSourceRev = Object.prototype.hasOwnProperty.call(
     request.sourceRevisions,
@@ -377,6 +517,7 @@ export function validateSuggestionDetailed(
 
   if (
     parentSource === null ||
+    typeof parentSource.originalText !== 'string' ||
     parentSource.sourceRevision !== suggestion.sourceRevision ||
     requestSourceRev !== suggestion.sourceRevision
   ) {
@@ -387,29 +528,57 @@ export function validateSuggestionDetailed(
   }
 
   // 9. Target finding revisions recorded at dispatch time must remain unchanged
-  for (const [findingId, expectedRevision] of Object.entries(
-    request.targetFindingRevisions,
-  )) {
-    const current = activeProject.findings.find(
-      (finding) => finding.findingId === findingId,
+  if (
+    !Array.isArray(activeProject.findings) ||
+    !isRecord(request.targetFindingRevisions)
+  ) {
+    return fail(
+      'target_finding_revision_stale',
+      'Project findings or request targetFindingRevisions are malformed.',
     );
-    if (current === undefined || current.findingRevision !== expectedRevision) {
+  }
+  for (const findingId of Object.keys(request.targetFindingRevisions)) {
+    const expectedRevision = Object.prototype.hasOwnProperty.call(
+      request.targetFindingRevisions,
+      findingId,
+    )
+      ? request.targetFindingRevisions[findingId]
+      : undefined;
+    const current = activeProject.findings.find(
+      (finding) => isRecord(finding) && finding.findingId === findingId,
+    );
+    if (
+      typeof expectedRevision !== 'number' ||
+      !Number.isInteger(expectedRevision) ||
+      current === undefined ||
+      current.findingRevision !== expectedRevision
+    ) {
       return fail(
         'target_finding_revision_stale',
-        `Target finding "${findingId}" changed since dispatch (expected revision ${expectedRevision}, got ${current?.findingRevision ?? 'missing'}).`,
+        `Target finding "${findingId}" changed since dispatch (expected revision ${String(expectedRevision)}, got ${current?.findingRevision ?? 'missing'}).`,
       );
     }
   }
 
   // 10. Clause must be explicitly permitted on the request
-  if (!request.permittedClauseIds.includes(suggestion.clauseId)) {
+  if (
+    !Array.isArray(request.permittedClauseIds) ||
+    typeof suggestion.clauseId !== 'string' ||
+    !request.permittedClauseIds.includes(suggestion.clauseId)
+  ) {
     return fail(
       'clause_not_permitted',
-      `Clause "${suggestion.clauseId}" was not permitted for AI review on request "${request.requestId}".`,
+      `Clause "${String(suggestion.clauseId)}" was not permitted for AI review on request "${request.requestId}".`,
     );
   }
 
   // 11. Clause must exist in active project matching sourceId and sourceRevision
+  if (!Array.isArray(activeProject.clauses)) {
+    return fail(
+      'clause_not_found',
+      'Active project clauses array is malformed.',
+    );
+  }
   const parentClause = findParentClause(activeProject, suggestion, parentSource);
   if (parentClause === null) {
     return fail(
@@ -418,9 +587,23 @@ export function validateSuggestionDetailed(
     );
   }
 
-  // 12. Quote must not be empty or whitespace-only
-  if (suggestion.quote.trim().length === 0) {
+  // 12. Quote must not be empty, whitespace-only, or invisible-only
+  if (
+    typeof suggestion.quote !== 'string' ||
+    stripInvisibleFormatChars(suggestion.quote).trim().length === 0
+  ) {
     return fail('empty_quote', 'Suggestion quote is empty or whitespace-only.');
+  }
+
+  // 12b. Note must be a string within MAX_SUGGESTION_NOTE_LENGTH
+  if (typeof suggestion.note !== 'string') {
+    return fail('local_guard_rejected', 'Suggestion note must be a string.');
+  }
+  if (suggestion.note.length > MAX_SUGGESTION_NOTE_LENGTH) {
+    return fail(
+      'local_guard_rejected',
+      `Suggestion note length ${suggestion.note.length} exceeds limit of ${MAX_SUGGESTION_NOTE_LENGTH}.`,
+    );
   }
 
   // 13. Quote length limit
@@ -431,13 +614,40 @@ export function validateSuggestionDetailed(
     );
   }
 
-  // 14. Quote must not contain mask placeholders
+  // Pre-verify maskMap integrity so literal colliding bracketed text (e.g.
+  // "[contact]" appearing verbatim in originalText outside any masked segment)
+  // is evaluated via exact span overlap instead of global substring rejection.
+  let verifiedSegments: MaskSegment[] | null = null;
+  if (
+    maskMap !== undefined &&
+    maskMap.sourceId === suggestion.sourceId &&
+    maskMap.sourceRevision === suggestion.sourceRevision &&
+    maskMap.originalText === parentSource.originalText
+  ) {
+    const sorted = validateAndSortSegments(
+      maskMap.segments,
+      maskedText.length,
+      parentSource.originalText.length,
+      maskedText,
+      parentSource.originalText,
+    );
+    if (
+      sorted !== null &&
+      verifyUnmaskedGaps(sorted, maskedText, parentSource.originalText)
+    ) {
+      verifiedSegments = sorted;
+    }
+  }
+  const hasVerifiedMaskMap = verifiedSegments !== null;
+
+  // 14. Quote must not contain mask placeholders (when unverified/no maskMap)
   const maskToken = hasMaskPlaceholderToken(
     suggestion.quote,
     maskedText,
     parentSource.originalText,
     maskMap,
     parentSource,
+    hasVerifiedMaskMap,
   );
   if (maskToken !== null) {
     return fail(
@@ -446,7 +656,15 @@ export function validateSuggestionDetailed(
     );
   }
 
-  // 15. Quote must match uniquely inside maskedText (including overlapping occurrences)
+  // 15. Consented maskedText must not be empty/whitespace-only, and quote must
+  // match uniquely inside maskedText (including overlapping occurrences)
+  if (stripInvisibleFormatChars(maskedText).trim().length === 0) {
+    return fail(
+      'quote_not_found_in_masked',
+      'Consented masked text is empty or whitespace-only.',
+    );
+  }
+
   const overlappingMaskedCount = countOverlappingOccurrences(
     maskedText,
     suggestion.quote,
@@ -486,6 +704,16 @@ export function validateSuggestionDetailed(
     );
   }
 
+  if (
+    isLowSurrogateBisect(maskedText, maskedMatch.start) ||
+    isLowSurrogateBisect(maskedText, maskedMatch.end)
+  ) {
+    return fail(
+      'quote_range_mismatch',
+      `Matched quote range [${maskedMatch.start}, ${maskedMatch.end}) bisects a UTF-16 surrogate pair.`,
+    );
+  }
+
   // 16. Map matched quote back to parentSource.originalText
   let origStart: number;
   let origEnd: number;
@@ -502,23 +730,11 @@ export function validateSuggestionDetailed(
       );
     }
 
-    const sortedSegments = validateAndSortSegments(
-      maskMap.segments,
-      maskedText.length,
-      parentSource.originalText.length,
-      maskedText,
-    );
+    const sortedSegments = verifiedSegments;
     if (sortedSegments === null) {
       return fail(
         'original_mapping_failed',
-        'Provided maskMap contains invalid, overlapping, or out-of-bounds segments.',
-      );
-    }
-
-    if (!verifyUnmaskedGaps(sortedSegments, maskedText, parentSource.originalText)) {
-      return fail(
-        'original_mapping_failed',
-        'Provided maskMap unmasked text gaps do not match the parent source originalText.',
+        'Provided maskMap contains invalid, overlapping, surrogate-bisecting, or out-of-bounds segments, or unmasked gaps disagree with originalText.',
       );
     }
 
@@ -549,11 +765,13 @@ export function validateSuggestionDetailed(
     if (
       origStart < 0 ||
       origEnd <= origStart ||
-      origEnd > parentSource.originalText.length
+      origEnd > parentSource.originalText.length ||
+      isLowSurrogateBisect(parentSource.originalText, origStart) ||
+      isLowSurrogateBisect(parentSource.originalText, origEnd)
     ) {
       return fail(
         'original_mapping_failed',
-        `Mapped original range [${origStart}, ${origEnd}) is out of bounds for source length ${parentSource.originalText.length}.`,
+        `Mapped original range [${origStart}, ${origEnd}) is out of bounds or bisects a surrogate pair for source length ${parentSource.originalText.length}.`,
       );
     }
 
@@ -598,6 +816,15 @@ export function validateSuggestionDetailed(
     }
     origStart = clauseMatch.start;
     origEnd = clauseMatch.end;
+    if (
+      isLowSurrogateBisect(parentSource.originalText, origStart) ||
+      isLowSurrogateBisect(parentSource.originalText, origEnd)
+    ) {
+      return fail(
+        'original_mapping_failed',
+        `Mapped original range [${origStart}, ${origEnd}) bisects a UTF-16 surrogate pair.`,
+      );
+    }
     const origSlice = parentSource.originalText.slice(origStart, origEnd);
     if (origSlice !== suggestion.quote) {
       return fail(
@@ -665,10 +892,14 @@ export function validateSuggestionDetailed(
 
   // 18. Reject duplicates matching an existing finding's canonical field and exact evidence span
   const isDuplicate = activeProject.findings.some(
-    (existing) =>
+    (existing: Finding) =>
+      isRecord(existing) &&
+      typeof existing.field === 'string' &&
+      Array.isArray(existing.evidence) &&
       canonicalizeFieldName(existing.field) === canonicalField &&
       existing.evidence.some(
-        (ev) =>
+        (ev: Evidence) =>
+          isRecord(ev) &&
           ev.sourceId === mappedEvidence.sourceId &&
           ev.sourceRevision === mappedEvidence.sourceRevision &&
           ev.start === mappedEvidence.start &&

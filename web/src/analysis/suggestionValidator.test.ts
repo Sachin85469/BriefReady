@@ -12,6 +12,7 @@ import type { AnalysisAdapter } from '../app/integration/adapters';
 import { indexSource } from './sourceIndex';
 import {
   MASK_PLACEHOLDER_PATTERN,
+  MAX_SUGGESTION_NOTE_LENGTH,
   MAX_SUGGESTION_QUOTE_LENGTH,
   validateSuggestion,
   validateSuggestionDetailed,
@@ -1368,5 +1369,883 @@ describe('suggestionValidator (S5)', () => {
       maskedText: text,
     });
     expect(result.valid).toBe(true);
+  });
+});
+
+describe('suggestionValidator (S5) — Wave A hardening regressions', () => {
+  it('handles adjacent [contact][email], repeated identical tokens, and word sandwiched between masks', () => {
+    const originalText = 'Ask a@b.com b@c.com or d@e.com for final photos.';
+    const maskedText = 'Ask [contact][email] or [contact] for final photos.';
+    const source: Source = {
+      sourceId: 'src-adj',
+      kind: 'request',
+      sourceRevision: 1,
+      originalText,
+    };
+    const clause: Clause = {
+      sourceId: 'src-adj',
+      sourceRevision: 1,
+      clauseId: 'cl-adj',
+      displayLabel: 'R1',
+      start: 0,
+      end: originalText.length,
+      text: originalText,
+    };
+    const maskMap: MaskMap = {
+      sourceId: 'src-adj',
+      sourceRevision: 1,
+      maskRevision: 1,
+      originalText,
+      maskedText,
+      segments: [
+        {
+          maskedStart: 4,
+          maskedEnd: 13,
+          originalStart: 4,
+          originalEnd: 12, // "a@b.com "
+          placeholder: '[contact]',
+        },
+        {
+          maskedStart: 13,
+          maskedEnd: 20,
+          originalStart: 12,
+          originalEnd: 19, // "b@c.com"
+          placeholder: '[email]',
+        },
+        {
+          maskedStart: 24,
+          maskedEnd: 33,
+          originalStart: 23,
+          originalEnd: 30, // "d@e.com"
+          placeholder: '[contact]',
+        },
+      ],
+    };
+    const project: Project = {
+      projectId: 'proj-adj',
+      draftRevision: 1,
+      activeRequest: source,
+      clauses: [clause],
+      reply: null,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const request: AiRequest = {
+      requestId: 'req-adj',
+      projectId: 'proj-adj',
+      draftRevision: 1,
+      sourceRevisions: { 'src-adj': 1 },
+      maskRevision: 1,
+      permittedClauseIds: ['cl-adj'],
+      targetFindingRevisions: {},
+      permissionState: 'granted',
+    };
+
+    // Word sandwiched between masks (" or ")
+    const orMaskedStart = maskedText.indexOf(' or ');
+    const resBetween = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: {
+        suggestionId: 'sug-between',
+        requestId: 'req-adj',
+        projectId: 'proj-adj',
+        draftRevision: 1,
+        sourceId: 'src-adj',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-adj',
+        toolName: 'check_scope',
+        field: 'launchScope',
+        quote: ' or ',
+        start: orMaskedStart,
+        end: orMaskedStart + 4,
+        note: 'Confirm wording.',
+      },
+      maskedText,
+      maskMap,
+    });
+    expect(resBetween.valid).toBe(true);
+    expect(resBetween.mappedEvidence?.start).toBe(originalText.indexOf(' or '));
+    expect(originalText.slice(resBetween.mappedEvidence!.start, resBetween.mappedEvidence!.end)).toBe(' or ');
+
+    // Trailing quote after all 3 masks
+    const tailQuote = 'for final photos';
+    const tailMaskedStart = maskedText.indexOf(tailQuote);
+    const resTail = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: {
+        suggestionId: 'sug-tail',
+        requestId: 'req-adj',
+        projectId: 'proj-adj',
+        draftRevision: 1,
+        sourceId: 'src-adj',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-adj',
+        toolName: 'check_ownership',
+        field: 'imageSupply',
+        quote: tailQuote,
+        start: tailMaskedStart,
+        end: tailMaskedStart + tailQuote.length,
+        note: 'Client may supply photos.',
+      },
+      maskedText,
+      maskMap,
+    });
+    expect(resTail.valid).toBe(true);
+    expect(resTail.mappedEvidence?.start).toBe(originalText.indexOf(tailQuote));
+  });
+
+  it('sorts adjacent zero-length deletion masks and non-empty masks at the same maskedStart cleanly', () => {
+    const originalText = 'Call SECRET_1SECRET_2 ari@example.com for photos.';
+    const maskedText = 'Call [contact] for photos.';
+    const source: Source = {
+      sourceId: 'src-del',
+      kind: 'request',
+      sourceRevision: 1,
+      originalText,
+    };
+    const clause: Clause = {
+      sourceId: 'src-del',
+      sourceRevision: 1,
+      clauseId: 'cl-del',
+      displayLabel: 'R1',
+      start: 0,
+      end: originalText.length,
+      text: originalText,
+    };
+    // Deliberately reversed input order at maskedStart = 5
+    const maskMap: MaskMap = {
+      sourceId: 'src-del',
+      sourceRevision: 1,
+      maskRevision: 1,
+      originalText,
+      maskedText,
+      segments: [
+        {
+          maskedStart: 5,
+          maskedEnd: 14,
+          originalStart: 22,
+          originalEnd: 37,
+          placeholder: '[contact]',
+        },
+        {
+          maskedStart: 5,
+          maskedEnd: 5,
+          originalStart: 13,
+          originalEnd: 22, // "SECRET_2 "
+          placeholder: '',
+        },
+        {
+          maskedStart: 5,
+          maskedEnd: 5,
+          originalStart: 5,
+          originalEnd: 13, // "SECRET_1"
+          placeholder: '',
+        },
+      ],
+    };
+    const project: Project = {
+      projectId: 'proj-del',
+      draftRevision: 1,
+      activeRequest: source,
+      clauses: [clause],
+      reply: null,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const request: AiRequest = {
+      requestId: 'req-del',
+      projectId: 'proj-del',
+      draftRevision: 1,
+      sourceRevisions: { 'src-del': 1 },
+      maskRevision: 1,
+      permittedClauseIds: ['cl-del'],
+      targetFindingRevisions: {},
+      permissionState: 'granted',
+    };
+    const quote = 'for photos';
+    const maskedStart = maskedText.indexOf(quote);
+    const result = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: {
+        suggestionId: 'sug-del',
+        requestId: 'req-del',
+        projectId: 'proj-del',
+        draftRevision: 1,
+        sourceId: 'src-del',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-del',
+        toolName: 'check_ownership',
+        field: 'imageSupply',
+        quote,
+        start: maskedStart,
+        end: maskedStart + quote.length,
+        note: 'Client may supply photos.',
+      },
+      maskedText,
+      maskMap,
+    });
+    expect(result.valid).toBe(true);
+    expect(result.mappedEvidence?.start).toBe(originalText.indexOf(quote));
+    expect(originalText.slice(result.mappedEvidence!.start, result.mappedEvidence!.end)).toBe(quote);
+  });
+
+  it('validates reply-source suggestions with matching reply maskMap and rejects mismatched request maskMap or stale reply rev', () => {
+    const reqSource: Source = {
+      sourceId: 'req-src',
+      kind: 'request',
+      sourceRevision: 1,
+      originalText: 'Build a bakery site.',
+    };
+    const replyOrig = 'Email owner@bakery.test about past orders.';
+    const replyMasked = 'Email [contact] about past orders.';
+    const replySource: Source = {
+      sourceId: 'rep-src',
+      kind: 'reply',
+      sourceRevision: 2,
+      originalText: replyOrig,
+    };
+    const replyClause: Clause = {
+      sourceId: 'rep-src',
+      sourceRevision: 2,
+      clauseId: 'A1',
+      displayLabel: 'A1',
+      start: 0,
+      end: replyOrig.length,
+      text: replyOrig,
+    };
+    const replyMaskMap: MaskMap = {
+      sourceId: 'rep-src',
+      sourceRevision: 2,
+      maskRevision: 3,
+      originalText: replyOrig,
+      maskedText: replyMasked,
+      segments: [
+        {
+          maskedStart: 6,
+          maskedEnd: 15,
+          originalStart: 6,
+          originalEnd: 23,
+          placeholder: '[contact]',
+        },
+      ],
+    };
+    const wrongReqMaskMap: MaskMap = {
+      sourceId: 'req-src',
+      sourceRevision: 1,
+      maskRevision: 3,
+      originalText: reqSource.originalText,
+      maskedText: replyMasked,
+      segments: [],
+    };
+    const project: Project = {
+      projectId: 'proj-rep',
+      draftRevision: 2,
+      activeRequest: reqSource,
+      clauses: [replyClause],
+      reply: replySource,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const request: AiRequest = {
+      requestId: 'req-rep',
+      projectId: 'proj-rep',
+      draftRevision: 2,
+      sourceRevisions: { 'req-src': 1, 'rep-src': 2 },
+      maskRevision: 3,
+      permittedClauseIds: ['A1'],
+      targetFindingRevisions: {},
+      permissionState: 'granted',
+    };
+    const quote = 'about past orders';
+    const maskedStart = replyMasked.indexOf(quote);
+    const suggestion: SuggestedFinding = {
+      suggestionId: 'sug-rep',
+      requestId: 'req-rep',
+      projectId: 'proj-rep',
+      draftRevision: 2,
+      sourceId: 'rep-src',
+      sourceRevision: 2,
+      maskRevision: 3,
+      clauseId: 'A1',
+      toolName: 'check_scope',
+      field: 'orderScope',
+      quote,
+      start: maskedStart,
+      end: maskedStart + quote.length,
+      note: 'Order history mentioned.',
+    };
+
+    const okRes = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion,
+      maskedText: replyMasked,
+      maskMap: replyMaskMap,
+    });
+    expect(okRes.valid).toBe(true);
+    expect(okRes.mappedEvidence?.start).toBe(replyOrig.indexOf(quote));
+
+    const wrongMapRes = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion,
+      maskedText: replyMasked,
+      maskMap: wrongReqMaskMap,
+    });
+    expect(wrongMapRes.valid).toBe(false);
+    expect(wrongMapRes.reason).toBe('original_mapping_failed');
+
+    const staleRevRes = assertMatchesWrapper({
+      activeProject: {
+        ...project,
+        reply: { ...replySource, sourceRevision: 3 },
+      },
+      request,
+      suggestion,
+      maskedText: replyMasked,
+      maskMap: replyMaskMap,
+    });
+    expect(staleRevRes.valid).toBe(false);
+    expect(staleRevRes.reason).toBe('source_revision_stale');
+  });
+
+  it('preserves exact UTF-16 mapping for emoji and CJK Ext-B surrogate pairs and rejects surrogate bisection', () => {
+    const originalText = '🚀 𠮷 ask ari@example.com for 𠮷 launch banners 🚀.';
+    const maskedText = '🚀 𠮷 ask [contact] for 𠮷 launch banners 🚀.';
+    const source: Source = {
+      sourceId: 'src-uni',
+      kind: 'request',
+      sourceRevision: 1,
+      originalText,
+    };
+    const clause: Clause = {
+      sourceId: 'src-uni',
+      sourceRevision: 1,
+      clauseId: 'cl-uni',
+      displayLabel: 'R1',
+      start: 0,
+      end: originalText.length,
+      text: originalText,
+    };
+    const maskMap: MaskMap = {
+      sourceId: 'src-uni',
+      sourceRevision: 1,
+      maskRevision: 1,
+      originalText,
+      maskedText,
+      segments: [
+        {
+          maskedStart: maskedText.indexOf('[contact]'),
+          maskedEnd: maskedText.indexOf('[contact]') + '[contact]'.length,
+          originalStart: originalText.indexOf('ari@example.com'),
+          originalEnd: originalText.indexOf('ari@example.com') + 'ari@example.com'.length,
+          placeholder: '[contact]',
+        },
+      ],
+    };
+    const project: Project = {
+      projectId: 'proj-uni',
+      draftRevision: 1,
+      activeRequest: source,
+      clauses: [clause],
+      reply: null,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const request: AiRequest = {
+      requestId: 'req-uni',
+      projectId: 'proj-uni',
+      draftRevision: 1,
+      sourceRevisions: { 'src-uni': 1 },
+      maskRevision: 1,
+      permittedClauseIds: ['cl-uni'],
+      targetFindingRevisions: {},
+      permissionState: 'granted',
+    };
+    const quote = 'for 𠮷 launch banners 🚀';
+    const maskedStart = maskedText.indexOf(quote);
+    const okRes = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: {
+        suggestionId: 'sug-uni',
+        requestId: 'req-uni',
+        projectId: 'proj-uni',
+        draftRevision: 1,
+        sourceId: 'src-uni',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-uni',
+        toolName: 'check_scope',
+        field: 'imageCount',
+        quote,
+        start: maskedStart,
+        end: maskedStart + quote.length,
+        note: 'Confirm banner count.',
+      },
+      maskedText,
+      maskMap,
+    });
+    expect(okRes.valid).toBe(true);
+    expect(okRes.mappedEvidence?.start).toBe(originalText.indexOf(quote));
+    expect(originalText.slice(okRes.mappedEvidence!.start, okRes.mappedEvidence!.end)).toBe(quote);
+
+    // Bisecting the leading 🚀 surrogate pair at clause.start = 1 must fail
+    const badClauseRes = assertMatchesWrapper({
+      activeProject: {
+        ...project,
+        clauses: [{ ...clause, start: 1, text: originalText.slice(1) }],
+      },
+      request,
+      suggestion: {
+        suggestionId: 'sug-uni-bisect',
+        requestId: 'req-uni',
+        projectId: 'proj-uni',
+        draftRevision: 1,
+        sourceId: 'src-uni',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-uni',
+        toolName: 'check_scope',
+        field: 'imageCount',
+        quote,
+        start: maskedStart,
+        end: maskedStart + quote.length,
+        note: 'Confirm banner count.',
+      },
+      maskedText,
+      maskMap,
+    });
+    expect(badClauseRes.valid).toBe(false);
+    expect(badClauseRes.reason).toBe('clause_not_found');
+
+    // Bisecting surrogate pair in segment boundary must fail
+    const badSegRes = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: {
+        suggestionId: 'sug-uni-seg',
+        requestId: 'req-uni',
+        projectId: 'proj-uni',
+        draftRevision: 1,
+        sourceId: 'src-uni',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-uni',
+        toolName: 'check_scope',
+        field: 'imageCount',
+        quote,
+        start: maskedStart,
+        end: maskedStart + quote.length,
+        note: 'Confirm banner count.',
+      },
+      maskedText,
+      maskMap: {
+        ...maskMap,
+        segments: [
+          {
+            maskedStart: 1,
+            maskedEnd: 10,
+            originalStart: 1,
+            originalEnd: 10,
+            placeholder: maskedText.slice(1, 10),
+          },
+        ],
+      },
+    });
+    expect(badSegRes.valid).toBe(false);
+    expect(badSegRes.reason).toBe('original_mapping_failed');
+  });
+
+  it('rejects empty/whitespace maskedText and invisible zero-width quotes', () => {
+    const ctx = makeB1Context();
+    const resEmptyMasked = assertMatchesWrapper({
+      activeProject: ctx.project,
+      request: ctx.request,
+      suggestion: ctx.suggestion,
+      maskedText: '   \n\t  ',
+    });
+    expect(resEmptyMasked.valid).toBe(false);
+    expect(resEmptyMasked.reason).toBe('quote_not_found_in_masked');
+
+    const resZeroWidth = assertMatchesWrapper({
+      activeProject: ctx.project,
+      request: ctx.request,
+      suggestion: {
+        ...ctx.suggestion,
+        quote: '\u200B\u2060\uFEFF',
+      },
+      maskedText: ctx.maskedText,
+    });
+    expect(resZeroWidth.valid).toBe(false);
+    expect(resZeroWidth.reason).toBe('empty_quote');
+  });
+
+  it('rejects forged maskMap segments (empty placeholder for non-empty mask, empty original for non-empty mask)', () => {
+    const originalText = 'Ask ari@example.com for photos.';
+    const maskedText = 'Ask [contact] for photos.';
+    const source: Source = {
+      sourceId: 'src-forge',
+      kind: 'request',
+      sourceRevision: 1,
+      originalText,
+    };
+    const clause: Clause = {
+      sourceId: 'src-forge',
+      sourceRevision: 1,
+      clauseId: 'cl-forge',
+      displayLabel: 'R1',
+      start: 0,
+      end: originalText.length,
+      text: originalText,
+    };
+    const project: Project = {
+      projectId: 'proj-forge',
+      draftRevision: 1,
+      activeRequest: source,
+      clauses: [clause],
+      reply: null,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const request: AiRequest = {
+      requestId: 'req-forge',
+      projectId: 'proj-forge',
+      draftRevision: 1,
+      sourceRevisions: { 'src-forge': 1 },
+      maskRevision: 1,
+      permittedClauseIds: ['cl-forge'],
+      targetFindingRevisions: {},
+      permissionState: 'granted',
+    };
+    const quote = 'for photos';
+    const maskedStart = maskedText.indexOf(quote);
+    const sug: SuggestedFinding = {
+      suggestionId: 'sug-forge',
+      requestId: 'req-forge',
+      projectId: 'proj-forge',
+      draftRevision: 1,
+      sourceId: 'src-forge',
+      sourceRevision: 1,
+      maskRevision: 1,
+      clauseId: 'cl-forge',
+      toolName: 'check_ownership',
+      field: 'imageSupply',
+      quote,
+      start: maskedStart,
+      end: maskedStart + quote.length,
+      note: 'Photos mentioned.',
+    };
+
+    // Empty placeholder for non-empty masked span
+    const emptyPh = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: sug,
+      maskedText,
+      maskMap: {
+        sourceId: 'src-forge',
+        sourceRevision: 1,
+        maskRevision: 1,
+        originalText,
+        maskedText,
+        segments: [
+          {
+            maskedStart: 4,
+            maskedEnd: 13,
+            originalStart: 4,
+            originalEnd: 19,
+            placeholder: '',
+          },
+        ],
+      },
+    });
+    expect(emptyPh.valid).toBe(false);
+    expect(emptyPh.reason).toBe('original_mapping_failed');
+
+    // Empty original span for non-empty masked span
+    const emptyOrig = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: sug,
+      maskedText,
+      maskMap: {
+        sourceId: 'src-forge',
+        sourceRevision: 1,
+        maskRevision: 1,
+        originalText,
+        maskedText,
+        segments: [
+          {
+            maskedStart: 4,
+            maskedEnd: 13,
+            originalStart: 4,
+            originalEnd: 4,
+            placeholder: '[contact]',
+          },
+        ],
+      },
+    });
+    expect(emptyOrig.valid).toBe(false);
+    expect(emptyOrig.reason).toBe('original_mapping_failed');
+  });
+
+  it('fails closed without throwing on malformed non-array maskMap.segments and malformed object shapes', () => {
+    const ctx = makeB1Context();
+    const resNonArray = assertMatchesWrapper({
+      activeProject: ctx.project,
+      request: ctx.request,
+      suggestion: ctx.suggestion,
+      maskedText: ctx.maskedText,
+      maskMap: {
+        sourceId: ctx.source.sourceId,
+        sourceRevision: ctx.source.sourceRevision,
+        maskRevision: ctx.request.maskRevision,
+        originalText: ctx.source.originalText,
+        maskedText: ctx.maskedText,
+        segments: 'not-an-array' as unknown as MaskMap['segments'],
+      },
+    });
+    expect(resNonArray.valid).toBe(false);
+    expect(resNonArray.reason).toBe('original_mapping_failed');
+
+    const resNullSeg = assertMatchesWrapper({
+      activeProject: ctx.project,
+      request: ctx.request,
+      suggestion: ctx.suggestion,
+      maskedText: ctx.maskedText,
+      maskMap: {
+        sourceId: ctx.source.sourceId,
+        sourceRevision: ctx.source.sourceRevision,
+        maskRevision: ctx.request.maskRevision,
+        originalText: ctx.source.originalText,
+        maskedText: ctx.maskedText,
+        segments: [null as unknown as MaskMap['segments'][number]],
+      },
+    });
+    expect(resNullSeg.valid).toBe(false);
+    expect(resNullSeg.reason).toBe('original_mapping_failed');
+
+    const resBadQuote = assertMatchesWrapper({
+      activeProject: ctx.project,
+      request: ctx.request,
+      suggestion: { ...ctx.suggestion, quote: 123 as unknown as string },
+      maskedText: ctx.maskedText,
+    });
+    expect(resBadQuote.valid).toBe(false);
+    expect(resBadQuote.reason).toBe('empty_quote');
+
+    const resNullSuggestion = assertMatchesWrapper({
+      activeProject: ctx.project,
+      request: ctx.request,
+      suggestion: null as unknown as SuggestedFinding,
+      maskedText: ctx.maskedText,
+    });
+    expect(resNullSuggestion.valid).toBe(false);
+  });
+
+  it('allows literal [contact] outside a verified mask segment and literal [TBD] non-mask text', () => {
+    const originalText = 'Write [contact] in the footer for ari@example.com [TBD].';
+    const maskedText = 'Write [contact] in the footer for [contact] [TBD].';
+    const source: Source = {
+      sourceId: 'src-collide',
+      kind: 'request',
+      sourceRevision: 1,
+      originalText,
+    };
+    const clause: Clause = {
+      sourceId: 'src-collide',
+      sourceRevision: 1,
+      clauseId: 'cl-collide',
+      displayLabel: 'R1',
+      start: 0,
+      end: originalText.length,
+      text: originalText,
+    };
+    const maskStart = maskedText.indexOf('[contact]', 10);
+    const maskMap: MaskMap = {
+      sourceId: 'src-collide',
+      sourceRevision: 1,
+      maskRevision: 1,
+      originalText,
+      maskedText,
+      segments: [
+        {
+          maskedStart: maskStart,
+          maskedEnd: maskStart + '[contact]'.length,
+          originalStart: originalText.indexOf('ari@example.com'),
+          originalEnd: originalText.indexOf('ari@example.com') + 'ari@example.com'.length,
+          placeholder: '[contact]',
+        },
+      ],
+    };
+    const project: Project = {
+      projectId: 'proj-collide',
+      draftRevision: 1,
+      activeRequest: source,
+      clauses: [clause],
+      reply: null,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const request: AiRequest = {
+      requestId: 'req-collide',
+      projectId: 'proj-collide',
+      draftRevision: 1,
+      sourceRevisions: { 'src-collide': 1 },
+      maskRevision: 1,
+      permittedClauseIds: ['cl-collide'],
+      targetFindingRevisions: {},
+      permissionState: 'granted',
+    };
+
+    const litQuote = 'Write [contact] in the footer';
+    const okLiteral = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: {
+        suggestionId: 'sug-lit-col',
+        requestId: 'req-collide',
+        projectId: 'proj-collide',
+        draftRevision: 1,
+        sourceId: 'src-collide',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-collide',
+        toolName: 'check_scope',
+        field: 'launchScope',
+        quote: litQuote,
+        start: 0,
+        end: litQuote.length,
+        note: 'Footer placeholder requested.',
+      },
+      maskedText,
+      maskMap,
+    });
+    expect(okLiteral.valid).toBe(true);
+    expect(okLiteral.mappedEvidence?.quote).toBe(litQuote);
+
+    // Bracketed non-mask [TBD] passes cleanly too
+    const tbdQuote = '[TBD]';
+    const tbdStart = maskedText.indexOf(tbdQuote);
+    const okTbd = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: {
+        suggestionId: 'sug-tbd',
+        requestId: 'req-collide',
+        projectId: 'proj-collide',
+        draftRevision: 1,
+        sourceId: 'src-collide',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-collide',
+        toolName: 'check_scope',
+        field: 'launchScope',
+        quote: tbdQuote,
+        start: tbdStart,
+        end: tbdStart + tbdQuote.length,
+        note: 'Item marked TBD.',
+      },
+      maskedText,
+      maskMap,
+    });
+    expect(okTbd.valid).toBe(true);
+
+    // Overlapping the actual masked segment at the end is still rejected
+    const badOverlapQuote = 'for [contact]';
+    const badStart = maskedText.indexOf(badOverlapQuote);
+    const badOverlap = assertMatchesWrapper({
+      activeProject: project,
+      request,
+      suggestion: {
+        suggestionId: 'sug-bad-col',
+        requestId: 'req-collide',
+        projectId: 'proj-collide',
+        draftRevision: 1,
+        sourceId: 'src-collide',
+        sourceRevision: 1,
+        maskRevision: 1,
+        clauseId: 'cl-collide',
+        toolName: 'check_scope',
+        field: 'launchScope',
+        quote: badOverlapQuote,
+        start: badStart,
+        end: badStart + badOverlapQuote.length,
+        note: 'Overlaps mask.',
+      },
+      maskedText,
+      maskMap,
+    });
+    expect(badOverlap.valid).toBe(false);
+    expect(badOverlap.reason).toBe('quote_overlaps_mask');
+  });
+
+  it('rejects prototype-pollution keys and oversized notes (> MAX_SUGGESTION_NOTE_LENGTH)', () => {
+    const ctx = makeB1Context();
+    for (const protoKey of ['__proto__', 'constructor', 'hasOwnProperty']) {
+      const badField = assertMatchesWrapper({
+        activeProject: ctx.project,
+        request: ctx.request,
+        suggestion: { ...ctx.suggestion, field: protoKey },
+        maskedText: ctx.maskedText,
+      });
+      expect(badField.valid).toBe(false);
+      expect(badField.reason).toBe('disallowed_field');
+
+      const badTool = assertMatchesWrapper({
+        activeProject: ctx.project,
+        request: ctx.request,
+        suggestion: {
+          ...ctx.suggestion,
+          toolName: protoKey as unknown as SuggestedFinding['toolName'],
+        },
+        maskedText: ctx.maskedText,
+      });
+      expect(badTool.valid).toBe(false);
+      expect(badTool.reason).toBe('disallowed_tool');
+    }
+
+    const resLongNote = assertMatchesWrapper({
+      activeProject: ctx.project,
+      request: ctx.request,
+      suggestion: {
+        ...ctx.suggestion,
+        note: 'n'.repeat(MAX_SUGGESTION_NOTE_LENGTH + 1),
+      },
+      maskedText: ctx.maskedText,
+    });
+    expect(resLongNote.valid).toBe(false);
+    expect(resLongNote.reason).toBe('local_guard_rejected');
   });
 });

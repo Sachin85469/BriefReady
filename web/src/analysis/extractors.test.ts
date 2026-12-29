@@ -923,4 +923,126 @@ describe('analyzeRequest', () => {
       expect(parseQuantity('1,200')).toBe(1200);
     });
   });
+
+  describe('Wave B quantity unification & S2/S3 hardening regressions', () => {
+    it('parses decimals, Indian lakh/crore, en/em-dash compounds, and preserves document order', () => {
+      expect(parseQuantity('2.5 hours')).toBe(2.5);
+      expect(parseQuantity('₹10,00,000')).toBe(1000000);
+      expect(parseQuantity('twenty\u2013five')).toBe(25);
+      expect(parseQuantity('twenty\u2014five')).toBe(25);
+      expect(parseQuantity('two sets of 5 banners')).toBe(2);
+      expect(parseQuantity('two three')).toBe(2);
+      expect(parseQuantity('twenty thirty')).toBe(20);
+    });
+
+    it('splits amount context on "and" so fee and budget in one clause do not collide', () => {
+      const src = makeSource('My fee is ₹30,000 and budget is ₹50,000.');
+      const result = analyzeRequest(src);
+      assertInvariants(src, result);
+
+      const fee = result.findings.find((f) => f.subject === 'Freelancer fee');
+      expect(fee).toBeDefined();
+      expect(fee?.owner).toBe('freelancer');
+      expect(fee?.value).toBe('₹30,000');
+      expect(fee?.evidenceStatus).toBe('Confirmed');
+
+      const budget = result.findings.find((f) => f.subject === 'Project budget');
+      expect(budget).toBeDefined();
+      expect(budget?.owner).toBe('client');
+      expect(budget?.value).toBe('₹50,000');
+      expect(budget?.evidenceStatus).toBe('Confirmed');
+
+      expect(result.openDecisions.filter((d) => d.hasConflict && d.field === 'budget')).toEqual([]);
+    });
+
+    it('links ambiguous currency amount to an open budget decision with no duplicate Missing budget finding', () => {
+      const src = makeSource('Build a 4-page website. Around ₹30,000.');
+      const result = analyzeRequest(src);
+      assertInvariants(src, result);
+
+      const stated = result.findings.find((f) => f.subject === 'Stated amount');
+      expect(stated).toBeDefined();
+      expect(stated?.evidenceStatus).toBe('Unclear');
+      expect(stated?.value).toBe('₹30,000');
+
+      const budgetDecision = result.openDecisions.find((d) => d.field === 'budget');
+      expect(budgetDecision).toBeDefined();
+      expect(budgetDecision?.affectedFindingIds).toContain(stated!.findingId);
+      expect(budgetDecision?.possibleFeeChange).toBe(true);
+
+      const missingBudget = result.findings.filter(
+        (f) => f.field === 'budget' && f.evidenceStatus === 'Missing',
+      );
+      expect(missingBudget).toHaveLength(0);
+    });
+
+    it('emits a conflict budget decision for distinct multi-currency budget amounts', () => {
+      const src = makeSource('Build a 4-page website. Budget is ₹40,000, or maybe $600.');
+      const result = analyzeRequest(src);
+      assertInvariants(src, result);
+
+      const budgets = result.findings.filter(
+        (f) => f.field === 'budget' && f.subject === 'Project budget' && f.kind === 'budget',
+      );
+      expect(budgets.map((f) => f.value)).toEqual(['₹40,000', '$600']);
+      expect(budgets[1]?.evidenceStatus).toBe('Unclear');
+
+      const conflictDecision = result.openDecisions.find(
+        (d) => d.field === 'budget' && d.hasConflict,
+      );
+      expect(conflictDecision).toBeDefined();
+      expect(conflictDecision?.possibleFeeChange).toBe(true);
+      expect(conflictDecision?.affectedFindingIds).toEqual(budgets.map((f) => f.findingId));
+    });
+
+    it('sets possibleFeeChange: true on missing budget open decisions', () => {
+      const src = makeSource('Build a 4-page website.');
+      const result = analyzeRequest(src);
+      assertInvariants(src, result);
+
+      const missingBudget = result.findings.find(
+        (f) => f.field === 'budget' && f.evidenceStatus === 'Missing',
+      );
+      expect(missingBudget).toBeDefined();
+
+      const budgetDecision = result.openDecisions.find((d) => d.field === 'budget');
+      expect(budgetDecision).toBeDefined();
+      expect(budgetDecision?.possibleFeeChange).toBe(true);
+      expect(budgetDecision?.affectedFindingIds).toContain(missingBudget!.findingId);
+    });
+
+    it('keeps decisionId stable across sourceRevision bumps and prepended unrelated clauses', () => {
+      const srcRev1 = makeSource('Build a modern website quickly.', {
+        sourceId: 'src-stable-1',
+        sourceRevision: 1,
+      });
+      const srcRev2 = makeSource('Build a modern website quickly.', {
+        sourceId: 'src-stable-1',
+        sourceRevision: 2,
+      });
+      const srcPrepended = makeSource(
+        'Our mascot is a blue whale. Build a modern website quickly.',
+        {
+          sourceId: 'src-stable-1',
+          sourceRevision: 3,
+        },
+      );
+
+      const res1 = analyzeRequest(srcRev1);
+      const res2 = analyzeRequest(srcRev2);
+      const res3 = analyzeRequest(srcPrepended);
+      assertInvariants(srcRev1, res1);
+      assertInvariants(srcRev2, res2);
+      assertInvariants(srcPrepended, res3);
+
+      const ids = (r: RequestAnalysisResult) =>
+        r.openDecisions.map((d) => d.decisionId).sort();
+
+      expect(ids(res2)).toEqual(ids(res1));
+      expect(ids(res3)).toEqual(ids(res1));
+      for (const id of ids(res1)) {
+        expect(id).not.toMatch(/-r\d+-/);
+      }
+    });
+  });
 });
