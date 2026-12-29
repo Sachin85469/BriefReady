@@ -1,0 +1,75 @@
+:root {
+  /* Refined white, navy and royal-blue palette */
+  --color-white: #ffffff;
+  --color-bg: #ffffff;
+  --color-bg-secondary: #f7f9fc;
+  --color-bg-muted: #f1f4f9;
+
+  --color-ink: #101828;
+  --color-ink-secondary: #526174;
+  --color-ink-body: #334155;
+
+  --color-blue: #3048d8;
+  --color-blue-hover: #253ab5;
+  --color-blue-soft: #eef3ff;
+  --color-blue-border: #c7d5fe;
+
+  /* Accessible status colours (always paired with icon + text) */
+  --color-emerald: #137a52;
+  --color-emerald-bg: #ecf8f2;
+  --color-emerald-border: #a6dec6;
+  --color-emerald-ink: #0d5a3d;
+
+  --color-amber: #b36b0e;
+  --color-amber-bg: #fdf5e7;
+  --color-amber-border: #efcc92;
+  --color-amber-ink: #7f4b09;
+
+  --color-coral: #c93f4c;
+  --color-coral-bg: #fdf1f2;
+  --color-coral-border: #f1bac0;
+  --color-coral-ink: #92232f;
+
+  --color-excluded-bg: #f3f5f8;
+  --color-excluded-border: #94a3b8;
+  --color-excluded-ink: #334155;
+
+  --color-border: #e4e8ef;
+  --color-border-strong: #cdd5e1;
+
+  /* Typography — zero Instrument Serif, full Devanagari compatibility */
+  --font-heading: 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  --font-body: 'DM Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+
+  /* Consistent spacing scale: 4, 8, 12, 16, 24, 32, 48, 64, 80 */
+  --sp-1: 0.25rem;  /* 4px */
+  --sp-2: 0.5rem;   /* 8px */
+  --sp-3: 0.75rem;  /* 12px */
+  --sp-4: 1rem;     /* 16px */
+  --sp-6: 1.5rem;   /* 24px */
+  --sp-8: 2rem;     /* 32px */
+  --sp-12: 3rem;    /* 48px */
+  --sp-16: 4rem;    /* 64px */
+  --sp-20: 5rem;    /* 80px */
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Subtle elevation */
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.05), 0 8px 24px -16px rgba(16, 24, 40, 0.12);
+  --shadow-md: 0 4px 12px -4px rgba(16, 24, 40, 0.08), 0 20px 44px -24px rgba(16, 24, 40, 0.14);
+
+  /* Layout */
+  --container-max: 77.5rem; /* 1240px */
+  --header-h: 4rem;         /* 64px */
+  --gutter: clamp(1.125rem, 3.2vw, 2rem); /* 18px mobile -> 32px desktop */
+
+  /* Transitions */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 150ms var(--ease);
+  --t-mid: 240ms var(--ease);
+}

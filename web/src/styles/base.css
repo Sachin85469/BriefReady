@@ -1,0 +1,382 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 100%;
+  line-height: 1.6;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-h) + var(--sp-6));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Give Devanagari matras and conjuncts comfortable breathing room */
+html:lang(hi),
+html:lang(mr) {
+  line-height: 1.72;
+}
+
+html:lang(hi) :is(h1, h2, h3, h4),
+html:lang(mr) :is(h1, h2, h3, h4) {
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  min-block-size: 100dvh;
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+  text-align: start;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+img,
+svg {
+  display: block;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+figure,
+blockquote,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-heading);
+  color: var(--color-ink);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+}
+
+:where(a:any-link, button, textarea, input, select, summary):focus-visible {
+  outline: 3px solid var(--color-blue);
+  outline-offset: 2px;
+}
+
+h1[tabindex='-1']:focus {
+  outline: none;
+}
+
+h1[tabindex='-1']:focus-visible {
+  outline: 3px solid var(--color-blue);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link {
+  position: fixed;
+  inset-block-start: max(var(--sp-3), env(safe-area-inset-top));
+  inset-inline-start: max(var(--sp-3), env(safe-area-inset-left));
+  z-index: 200;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-ink);
+  color: var(--color-white);
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: var(--shadow-md);
+}
+
+.container {
+  inline-size: 100%;
+  max-inline-size: var(--container-max);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-block-size: 2.75rem;
+  padding: 0.6rem 1.2rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-fast),
+    border-color var(--t-fast),
+    color var(--t-fast),
+    transform var(--t-fast);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background-color: var(--color-blue);
+  border-color: var(--color-blue);
+  color: var(--color-white);
+  box-shadow: var(--shadow-xs);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--color-blue-hover);
+  border-color: var(--color-blue-hover);
+}
+
+.btn-secondary {
+  background-color: var(--color-white);
+  border-color: var(--color-border-strong);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-xs);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-bg-secondary);
+  border-color: var(--color-ink);
+}
+
+.btn-ghost {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--color-ink-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background-color: var(--color-bg-muted);
+  color: var(--color-ink);
+}
+
+.btn-danger-outline {
+  background-color: var(--color-coral-bg);
+  border-color: var(--color-coral-border);
+  color: var(--color-coral-ink);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  border-color: var(--color-coral);
+}
+
+.btn-danger-solid {
+  background-color: var(--color-coral-ink);
+  border-color: var(--color-coral-ink);
+  color: var(--color-white);
+}
+
+.btn-danger-solid:hover:not(:disabled) {
+  background-color: #771b25;
+  border-color: #771b25;
+}
+
+.btn-sm {
+  min-block-size: 2.375rem;
+  padding: 0.45rem 0.9rem;
+  font-size: 0.875rem;
+}
+
+.btn-lg {
+  min-block-size: 3rem;
+  padding: 0.72rem 1.45rem;
+  font-size: 1rem;
+}
+
+@media (pointer: coarse) {
+  .btn,
+  .btn-sm {
+    min-block-size: 2.75rem;
+  }
+}
+
+/* Native confirmation dialog */
+dialog.confirm-dialog {
+  inline-size: min(27rem, calc(100dvw - 2rem));
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-white);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-md);
+}
+
+dialog.confirm-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.confirm-dialog::backdrop {
+  background-color: rgba(16, 24, 40, 0.42);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.confirm-dialog[open] {
+  display: block;
+}
+
+.confirm-dialog__body {
+  padding: var(--sp-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.confirm-dialog__title {
+  font-family: var(--font-heading);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-ink);
+}
+
+.confirm-dialog__copy {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--color-ink-secondary);
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--sp-3);
+  padding-block-start: var(--sp-3);
+}
+
+@media (max-width: 480px) {
+  .confirm-dialog__actions {
+    flex-direction: column-reverse;
+  }
+
+  .confirm-dialog__actions .btn {
+    inline-size: 100%;
+  }
+}
+
+/* Status pills — icon + text label */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.status-badge--confirmed {
+  background-color: var(--color-emerald-bg);
+  border-color: var(--color-emerald-border);
+  color: var(--color-emerald-ink);
+}
+
+.status-badge--excluded {
+  background-color: var(--color-excluded-bg);
+  border-color: var(--color-excluded-border);
+  color: var(--color-excluded-ink);
+}
+
+.status-badge--unclear {
+  background-color: var(--color-amber-bg);
+  border-color: var(--color-amber-border);
+  color: var(--color-amber-ink);
+}
+
+.status-badge--missing {
+  background-color: var(--color-coral-bg);
+  border-color: var(--color-coral-border);
+  color: var(--color-coral-ink);
+}
+
+.status-badge--accepted {
+  background-color: var(--color-emerald);
+  border-color: var(--color-emerald);
+  color: var(--color-white);
+}
+
+.status-badge--declined {
+  background-color: var(--color-bg-muted);
+  border-color: var(--color-border-strong);
+  color: var(--color-ink-body);
+}
+
+.status-badge--pending {
+  background-color: var(--color-white);
+  border-color: var(--color-border-strong);
+  color: var(--color-ink-secondary);
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cursorBlink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0;
+  }
+}

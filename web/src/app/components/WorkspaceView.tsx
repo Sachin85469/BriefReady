@@ -1,0 +1,1433 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Ban,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ClipboardPaste,
+  Clock,
+  Info,
+  Link2,
+  Lock,
+  Pencil,
+  Plus,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import {
+  MAX_REQUEST_LENGTH,
+  isAcceptanceEligible,
+  type AcceptState,
+  type Clause,
+  type Evidence,
+  type EvidenceStatus,
+  type Finding,
+  type FindingKind,
+  type Project,
+  type ReleaseScope,
+  type ReplyChangeItem,
+} from '../../contracts';
+import type { ExampleRequestItem } from '../data/exampleLibrary';
+import { buildSuppliedPreviewBundle } from '../data/devFixtures';
+import type { TeamAdapters } from '../integration/adapters';
+import { useLanguage } from '../i18n';
+import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
+import type {
+  AddFindingPayload,
+  AppState,
+  EditFindingPayload,
+} from '../state/reducer';
+import {
+  getAcceptedDeliverables,
+  hasUnreviewedTextEdits,
+} from '../state/selectors';
+import { ExampleLibrary } from './ExampleLibrary';
+import { OutputPreviewPanel } from './OutputPreviewPanel';
+import { PrivacyPanel } from './PrivacyPanel';
+import { QuestionPanelSlot } from './QuestionPanelSlot';
+import { ReplyPanel } from './ReplyPanel';
+import { StatusBadge } from './StatusBadge';
+
+export type WorkspaceStep =
+  | 'request'
+  | 'review'
+  | 'brief'
+  | 'outputs'
+  | 'reply'
+  | 'privacy';
+
+interface WorkspaceViewProps {
+  readonly state: AppState;
+  readonly adapters: TeamAdapters;
+  readonly onDraftTextChange: (text: string) => void;
+  readonly onReviewSubmit: () => void;
+  readonly onSelectExample: (item: ExampleRequestItem) => void;
+  readonly onRequestReset: () => void;
+  readonly onSelectFinding: (findingId: string) => void;
+  readonly onSetFindingAcceptance: (
+    findingId: string,
+    acceptState: AcceptState
+  ) => void;
+  readonly onAddFinding: (payload: AddFindingPayload) => void;
+  readonly onEditFinding: (payload: EditFindingPayload) => void;
+  readonly onRelinkEvidence: (findingId: string, evidence: Evidence | null) => void;
+  readonly onRecordBriefCopySuccess: (params: {
+    readonly requestToken: string;
+    readonly draftRevision: number;
+    readonly projectId: string;
+    readonly exactText: string;
+    readonly copyMethod: 'clipboard' | 'manual_confirmed';
+  }) => void;
+  readonly onSetCopyStatus: (status: 'idle' | 'denied' | 'stale') => void;
+  readonly onRequestMarkSent: (exactText: string, draftRevision: number) => void;
+  readonly onPrivateNotesChange: (text: string) => void;
+  readonly onReplyTextChange: (text: string) => void;
+  readonly onSubmitReply: () => void;
+  readonly onAddManualChange: (item: ReplyChangeItem) => void;
+  readonly onResolveChange: (
+    changeId: string,
+    resolution: 'open' | 'resolved' | 'deferred'
+  ) => void;
+  readonly onMaskedTextChange: (text: string) => void;
+  readonly onConsentChange: (granted: boolean) => void;
+  readonly onDismissSuggestion: (suggestionId: string) => void;
+  readonly onImportProject: (project: Project) => void;
+  readonly onToggleQuestionSelected: (questionId: string) => void;
+  readonly onEditQuestionWording: (questionId: string, wording: string) => void;
+  readonly onSwapQuestions: (dropId: string, pickId: string) => void;
+}
+
+function getLinkedFindingForClause(
+  clause: Clause,
+  findings: readonly Finding[]
+): Finding | undefined {
+  return findings.find((finding) =>
+    finding.evidence.some(
+      (ev) =>
+        ev.sourceId === clause.sourceId &&
+        ev.sourceRevision === clause.sourceRevision &&
+        ev.clauseId === clause.clauseId
+    )
+  );
+}
+
+/** Render exact substring highlight strictly using zero-based UTF-16 offsets. */
+function renderHighlightedText(
+  text: string,
+  activeEvidence: Evidence | null,
+  sourceId: string,
+  sourceRevision: number,
+  isExclusion: boolean
+) {
+  if (
+    !activeEvidence ||
+    activeEvidence.sourceId !== sourceId ||
+    activeEvidence.sourceRevision !== sourceRevision ||
+    activeEvidence.start < 0 ||
+    activeEvidence.end > text.length ||
+    activeEvidence.start >= activeEvidence.end
+  ) {
+    return text;
+  }
+  const before = text.slice(0, activeEvidence.start);
+  const match = text.slice(activeEvidence.start, activeEvidence.end);
+  const after = text.slice(activeEvidence.end);
+  return (
+    <>
+      {before}
+      <mark
+        className={`exact-highlight${isExclusion ? ' exact-highlight--exclusion' : ''}`}
+      >
+        {match}
+      </mark>
+      {after}
+    </>
+  );
+}
+
+export function WorkspaceView({
+  state,
+  adapters,
+  onDraftTextChange,
+  onReviewSubmit,
+  onSelectExample,
+  onRequestReset,
+  onSelectFinding,
+  onSetFindingAcceptance,
+  onAddFinding,
+  onEditFinding,
+  onRelinkEvidence,
+  onRecordBriefCopySuccess,
+  onSetCopyStatus,
+  onRequestMarkSent,
+  onPrivateNotesChange,
+  onReplyTextChange,
+  onSubmitReply,
+  onAddManualChange,
+  onResolveChange,
+  onMaskedTextChange,
+  onConsentChange,
+  onDismissSuggestion,
+  onImportProject,
+  onToggleQuestionSelected,
+  onEditQuestionWording,
+  onSwapQuestions,
+}: WorkspaceViewProps) {
+  const { language, t } = useLanguage();
+  const tx = WORKSPACE_EXTRA[language];
+
+  const [step, setStep] = useState<WorkspaceStep>(() =>
+    state.project.activeRequest ? 'review' : 'request'
+  );
+  const [pasteNote, setPasteNote] = useState<string | null>(null);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [relinkingId, setRelinkingId] = useState<string | null>(null);
+
+  // Add item form state
+  const [newSubject, setNewSubject] = useState('');
+  const [newValue, setNewValue] = useState('');
+  const [newKind, setNewKind] = useState<FindingKind>('deliverable');
+  const [newStatus, setNewStatus] = useState<EvidenceStatus>('Unclear');
+  const [newRelease, setNewRelease] = useState<ReleaseScope>('launch');
+
+  // Edit item form state
+  const [editSubject, setEditSubject] = useState('');
+  const [editValue, setEditValue] = useState('');
+  const [editStatus, setEditStatus] = useState<EvidenceStatus>('Confirmed');
+  const [editRelease, setEditRelease] = useState<ReleaseScope>('launch');
+  const [editMaterial, setEditMaterial] = useState(true);
+
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const sourcePanelRef = useRef<HTMLDivElement | null>(null);
+  const findingRefs = useRef<Record<string, HTMLLIElement | null>>({});
+  const prevAnalysisMode = useRef(state.analysisMode);
+
+  useEffect(() => {
+    if (
+      state.analysisMode === 'sample_fixture' &&
+      prevAnalysisMode.current !== 'sample_fixture'
+    ) {
+      setStep('review');
+    } else if (
+      state.analysisMode === 'empty' &&
+      prevAnalysisMode.current !== 'empty'
+    ) {
+      setStep('request');
+    }
+    prevAnalysisMode.current = state.analysisMode;
+  }, [state.analysisMode]);
+
+  const acceptedDeliverables = getAcceptedDeliverables(state);
+  const isDirtySinceReview = hasUnreviewedTextEdits(state);
+  const excludedItems = state.project.findings.filter(
+    (f) => f.kind === 'exclusion'
+  );
+  const missingItems = state.project.findings.filter(
+    (f) => f.evidenceStatus === 'Missing'
+  );
+
+  const selectedFinding = state.project.findings.find(
+    (f) => f.findingId === state.selectedFindingId
+  );
+  const activeEvidence = selectedFinding?.evidence[0] ?? null;
+
+  const charCount = state.draftText.length;
+  const isNearLimit =
+    charCount >= MAX_REQUEST_LENGTH * 0.9 && charCount <= MAX_REQUEST_LENGTH;
+  const isOverLimit = charCount > MAX_REQUEST_LENGTH;
+
+  const validationMessage = state.validationError
+    ? state.validationError.code === 'BLANK_INPUT'
+      ? t.validation.blank
+      : `${t.validation.tooLongPrefix} ${charCount.toLocaleString()} ${t.validation.tooLongMiddle} ${MAX_REQUEST_LENGTH.toLocaleString()} ${t.validation.tooLongSuffix}`
+    : null;
+
+  const describedByIds = [
+    'client-request-hint',
+    validationMessage ? 'client-request-error' : null,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const getSubjectLabel = (subject: string) =>
+    t.workspace.subjects[subject] ?? subject;
+  const getFieldLabel = (field: string) =>
+    t.workspace.fieldNames[field] ?? field;
+
+  const getStatusText = (status: string) => {
+    switch (status) {
+      case 'Confirmed':
+        return t.status.confirmed;
+      case 'Unclear':
+        return t.status.unclear;
+      case 'Missing':
+        return t.status.missing;
+      case 'Accepted':
+        return t.status.accepted;
+      case 'Declined':
+        return t.status.declined;
+      case 'Deferred':
+        return tx.deferredStatus;
+      default:
+        return t.status.pending;
+    }
+  };
+
+  // Prefer Mansi's formatter when connected; otherwise clearly labelled supplied preview strings.
+  const outputBundle =
+    adapters.outputs.available
+      ? adapters.outputs.formatAll({
+          project: state.project,
+          selectedQuestions: state.project.questions,
+        }) ?? buildSuppliedPreviewBundle(state.project, state.project.questions)
+      : buildSuppliedPreviewBundle(state.project, state.project.questions);
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setPasteNote(null);
+    const isBlank = state.draftText.trim().length === 0;
+    const isTooLong = state.draftText.length > MAX_REQUEST_LENGTH;
+    onReviewSubmit();
+    if (isBlank || isTooLong) {
+      textareaRef.current?.focus();
+      return;
+    }
+    setStep('review');
+  };
+
+  const handlePasteClick = async () => {
+    setPasteNote(null);
+    if (!navigator.clipboard?.readText) {
+      setPasteNote(t.workspace.clipboardUnsupported);
+      textareaRef.current?.focus();
+      return;
+    }
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.length === 0) {
+        setPasteNote(t.workspace.clipboardEmpty);
+        return;
+      }
+      onDraftTextChange(text);
+      textareaRef.current?.focus();
+    } catch {
+      setPasteNote(t.workspace.clipboardBlocked);
+      textareaRef.current?.focus();
+    }
+  };
+
+  const handleJumpToFinding = (findingId: string) => {
+    onSelectFinding(findingId);
+    findingRefs.current[findingId]?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+    });
+  };
+
+  const handleJumpToSource = (findingId: string) => {
+    onSelectFinding(findingId);
+    sourcePanelRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'nearest',
+    });
+  };
+
+  const startEdit = (finding: Finding) => {
+    setEditingId(finding.findingId);
+    setRelinkingId(null);
+    setEditSubject(finding.subject);
+    setEditValue(finding.value);
+    setEditStatus(finding.evidenceStatus);
+    setEditRelease(finding.release);
+    setEditMaterial(true);
+  };
+
+  const handleSaveEdit = (finding: Finding) => {
+    onEditFinding({
+      findingId: finding.findingId,
+      subject: editSubject,
+      value: editValue,
+      unit: finding.unit,
+      owner: finding.owner,
+      release: editRelease,
+      condition: finding.condition,
+      evidenceStatus: editStatus,
+      isMaterialChange: editMaterial,
+    });
+    setEditingId(null);
+  };
+
+  const handleAddSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!newSubject.trim() || !newValue.trim()) return;
+    onAddFinding({
+      subject: newSubject,
+      field: newKind === 'budget' ? 'budget' : newKind === 'date' ? 'date' : 'scope',
+      kind: newKind,
+      value: newValue,
+      owner: newKind === 'deliverable' ? 'freelancer' : 'unknown',
+      release: newRelease,
+      evidenceStatus: newStatus,
+      evidence: null,
+    });
+    setNewSubject('');
+    setNewValue('');
+    setShowAddForm(false);
+  };
+
+  const steps: readonly { readonly key: WorkspaceStep; readonly num: number; readonly label: string }[] = [
+    { key: 'request', num: 1, label: t.workspace.stepRequest },
+    { key: 'review', num: 2, label: t.workspace.stepReview },
+    { key: 'brief', num: 3, label: t.workspace.stepBrief },
+    { key: 'outputs', num: 4, label: tx.stepOutputs },
+    { key: 'reply', num: 5, label: tx.stepReply },
+    { key: 'privacy', num: 6, label: tx.stepPrivacy },
+  ];
+
+  return (
+    <main className="workspace-main">
+      <div className="container workspace-stack">
+        {/* Progress stepper */}
+        <div className="stepper-bar">
+          <ol className="stepper" aria-label={t.workspace.stepsAria}>
+            {steps.map((s, idx) => (
+              <li
+                key={s.key}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem' }}
+              >
+                <button
+                  type="button"
+                  className="stepper__btn"
+                  aria-current={step === s.key ? 'step' : undefined}
+                  onClick={() => setStep(s.key)}
+                >
+                  <span className="stepper__num">{s.num}</span>
+                  <span>{s.label}</span>
+                </button>
+                {idx < steps.length - 1 && (
+                  <ChevronRight className="stepper__sep" size={14} aria-hidden="true" />
+                )}
+              </li>
+            ))}
+          </ol>
+
+          <div className="workspace-actions-top">
+            {state.analysisMode === 'sample_fixture' && (
+              <span className="example-pill">{t.workspace.exampleTag}</span>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onRequestReset}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+              <span>{t.workspace.clearDraft}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Step 1: Request editor + categorised example library */}
+        {step === 'request' && (
+          <div className="ws-request-layout">
+            <section className="ws-surface" aria-labelledby="main-heading">
+              <div className="ws-heading">
+                <h1 id="main-heading" className="ws-title" tabIndex={-1}>
+                  {t.workspace.requestHeading}
+                </h1>
+                <p className="ws-subtitle">{t.workspace.requestSubtitle}</p>
+              </div>
+
+              <form onSubmit={handleSubmit} noValidate>
+                <div className="editor-toolbar">
+                  <label
+                    htmlFor="client-request-input"
+                    className="editor-toolbar__label"
+                  >
+                    {t.workspace.editorLabel}
+                  </label>
+                  <div className="editor-toolbar__btns">
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handlePasteClick}
+                    >
+                      <ClipboardPaste size={15} aria-hidden="true" />
+                      <span>{t.workspace.pasteBtn}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={onRequestReset}
+                    >
+                      <RotateCcw size={15} aria-hidden="true" />
+                      <span>{t.workspace.clearBtn}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <p id="client-request-hint" className="visually-hidden">
+                  {t.workspace.editorHint}
+                </p>
+
+                <textarea
+                  ref={textareaRef}
+                  id="client-request-input"
+                  className="editor-input"
+                  rows={8}
+                  value={state.draftText}
+                  onChange={(event) => {
+                    setPasteNote(null);
+                    onDraftTextChange(event.target.value);
+                  }}
+                  aria-invalid={validationMessage ? 'true' : 'false'}
+                  aria-describedby={describedByIds}
+                  placeholder={t.workspace.editorPlaceholder}
+                />
+
+                {validationMessage && (
+                  <div
+                    id="client-request-error"
+                    className="inline-feedback"
+                    role="alert"
+                  >
+                    <AlertCircle size={17} aria-hidden="true" />
+                    <span>{validationMessage}</span>
+                  </div>
+                )}
+
+                {pasteNote && !validationMessage && (
+                  <p
+                    className="decision-note"
+                    role="status"
+                    style={{ marginBlockStart: '0.6rem' }}
+                  >
+                    {pasteNote}
+                  </p>
+                )}
+
+                <div className="editor-meta">
+                  <span className="privacy-line">
+                    <Lock size={14} aria-hidden="true" />
+                    <span>{t.workspace.privacyLine}</span>
+                  </span>
+                  <span
+                    className={`char-meter${isOverLimit ? ' char-meter--error' : isNearLimit ? ' char-meter--warn' : ''}`}
+                  >
+                    {charCount.toLocaleString()} /{' '}
+                    {MAX_REQUEST_LENGTH.toLocaleString()} {t.workspace.charsLabel}
+                  </span>
+                </div>
+
+                <div className="ws-action-row">
+                  <span className="ws-panel-meta">{t.workspace.editorHint}</span>
+                  <button type="submit" className="btn btn-primary">
+                    <span>{t.workspace.reviewBtn}</span>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+              </form>
+
+              <details
+                className="ws-examples-mobile-details"
+                style={{ marginBlockStart: '1.25rem' }}
+              >
+                <summary>
+                  <span>{t.workspace.examplesExpandLabel}</span>
+                  <ChevronDown size={17} aria-hidden="true" />
+                </summary>
+                <ExampleLibrary onSelect={onSelectExample} compact />
+              </details>
+            </section>
+
+            <aside
+              className="ws-surface ws-examples-panel__desktop"
+              aria-labelledby="ws-examples-heading"
+            >
+              <div className="ws-examples-panel__head">
+                <h2 id="ws-examples-heading">{t.workspace.examplesPanelTitle}</h2>
+                <p>{t.workspace.examplesPanelSubtitle}</p>
+              </div>
+              <ExampleLibrary onSelect={onSelectExample} />
+            </aside>
+          </div>
+        )}
+
+        {/* Step 2: Interactive Review Editor (UI2) */}
+        {step === 'review' && (
+          <section className="workspace-stack" aria-labelledby="main-heading">
+            <div className="ws-heading">
+              <h1 id="main-heading" className="ws-title" tabIndex={-1}>
+                {t.workspace.reviewHeading}
+              </h1>
+              <p className="ws-subtitle">{t.workspace.reviewSubtitle}</p>
+            </div>
+
+            {state.analysisMode === 'sample_fixture' && (
+              <div className="inline-info inline-info--example" role="status">
+                <Info size={17} aria-hidden="true" />
+                <div>
+                  <strong>{t.workspace.exampleBannerTitle}</strong>{' '}
+                  {t.workspace.exampleBannerText}
+                  {isDirtySinceReview && <> {t.workspace.editedSinceReview}</>}
+                </div>
+              </div>
+            )}
+
+            {state.analysisMode === 'unanalysed_live_input' && (
+              <div className="inline-info" role="status">
+                <Info size={17} aria-hidden="true" />
+                <div>
+                  <strong>{t.workspace.liveBannerTitle}</strong>{' '}
+                  {t.workspace.liveBannerText}
+                </div>
+              </div>
+            )}
+
+            <div className="review-split">
+              {/* Left: Original wording with exact UTF-16 highlighting */}
+              <div className="ws-surface" ref={sourcePanelRef}>
+                <div className="ws-panel-head">
+                  <h2 className="ws-panel-title">
+                    {t.workspace.clientMessageTitle}
+                  </h2>
+                  <span className="ws-panel-meta">
+                    {state.project.activeRequest
+                      ? t.workspace.originalWordingMeta
+                      : t.workspace.nothingAddedMeta}
+                  </span>
+                </div>
+
+                {!state.project.activeRequest ? (
+                  <div className="empty-state-box">
+                    <strong>{t.workspace.noMessageYetTitle}</strong>
+                    <p>{t.workspace.noMessageYetText}</p>
+                  </div>
+                ) : (
+                  <div className="workspace-stack" style={{ gap: '1rem' }}>
+                    {/* Full source text with exact range highlight */}
+                    <div className="raw-message-view">
+                      {renderHighlightedText(
+                        state.project.activeRequest.originalText,
+                        activeEvidence,
+                        state.project.activeRequest.sourceId,
+                        state.project.activeRequest.sourceRevision,
+                        selectedFinding?.kind === 'exclusion'
+                      )}
+                    </div>
+
+                    {state.project.clauses.length > 0 && (
+                      <ol className="clause-stack">
+                        {state.project.clauses.map((clause) => {
+                          const linked = getLinkedFindingForClause(
+                            clause,
+                            state.project.findings
+                          );
+                          const isSelected =
+                            linked !== undefined &&
+                            linked.findingId === state.selectedFindingId;
+                          const activeClass = isSelected
+                            ? linked.kind === 'exclusion'
+                              ? ' clause-row--active-exclusion'
+                              : ' clause-row--active-deliverable'
+                            : '';
+
+                          return (
+                            <li
+                              key={clause.clauseId}
+                              className={`clause-row${activeClass}`}
+                            >
+                              <p className="clause-row__text">{clause.text}</p>
+                              {linked && (
+                                <button
+                                  type="button"
+                                  className="clause-row__link"
+                                  onClick={() =>
+                                    handleJumpToFinding(linked.findingId)
+                                  }
+                                >
+                                  {t.workspace.showPointPrefix}{' '}
+                                  {getSubjectLabel(linked.subject)}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    )}
+
+                    {selectedFinding && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ alignSelf: 'flex-start' }}
+                        onClick={() =>
+                          handleJumpToFinding(selectedFinding.findingId)
+                        }
+                      >
+                        {tx.returnToFinding}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Editable requirements, decisions, relinking, and Add item */}
+              <div className="ws-surface">
+                <div className="ws-panel-head">
+                  <h2 className="ws-panel-title">
+                    {t.workspace.keyPointsTitle}
+                  </h2>
+                  <div className="decision-actions">
+                    <span className="ws-panel-meta">
+                      {acceptedDeliverables.length}{' '}
+                      {t.workspace.acceptedCountSuffix}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setShowAddForm((prev) => !prev)}
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                      <span>{tx.addRequirement}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {showAddForm && (
+                  <form
+                    className="inline-form-box"
+                    style={{ marginBlockEnd: '1rem' }}
+                    onSubmit={handleAddSubmit}
+                  >
+                    <div className="form-grid-2">
+                      <div className="field-group">
+                        <label htmlFor="add-subject">{tx.subjectLabel}</label>
+                        <input
+                          id="add-subject"
+                          className="field-input"
+                          value={newSubject}
+                          onChange={(e) => setNewSubject(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="add-kind">{tx.kindLabel}</label>
+                        <select
+                          id="add-kind"
+                          className="field-select"
+                          value={newKind}
+                          onChange={(e) =>
+                            setNewKind(e.target.value as FindingKind)
+                          }
+                        >
+                          <option value="deliverable">{tx.kindDeliverable}</option>
+                          <option value="exclusion">{tx.kindExclusion}</option>
+                          <option value="fact">{tx.kindFact}</option>
+                          <option value="budget">{tx.kindBudget}</option>
+                          <option value="date">{tx.kindDate}</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="field-group">
+                      <label htmlFor="add-value">{tx.valueLabel}</label>
+                      <input
+                        id="add-value"
+                        className="field-input"
+                        value={newValue}
+                        onChange={(e) => setNewValue(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="form-grid-2">
+                      <div className="field-group">
+                        <label htmlFor="add-status">{tx.statusLabel}</label>
+                        <select
+                          id="add-status"
+                          className="field-select"
+                          value={newStatus}
+                          onChange={(e) =>
+                            setNewStatus(e.target.value as EvidenceStatus)
+                          }
+                        >
+                          <option value="Confirmed">{t.status.confirmed}</option>
+                          <option value="Unclear">{t.status.unclear}</option>
+                          <option value="Missing">{t.status.missing}</option>
+                        </select>
+                      </div>
+                      <div className="field-group">
+                        <label htmlFor="add-release">{tx.releaseLabel}</label>
+                        <select
+                          id="add-release"
+                          className="field-select"
+                          value={newRelease}
+                          onChange={(e) =>
+                            setNewRelease(e.target.value as ReleaseScope)
+                          }
+                        >
+                          <option value="launch">{tx.releaseLaunch}</option>
+                          <option value="later">{tx.releaseLater}</option>
+                          <option value="unknown">{tx.releaseUnknown}</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div className="decision-actions">
+                      <button type="submit" className="btn btn-primary btn-sm">
+                        {tx.addRequirement}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setShowAddForm(false)}
+                      >
+                        {tx.cancelLabel}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {state.project.findings.length === 0 ? (
+                  <div className="empty-state-box">
+                    <strong>
+                      {state.analysisMode === 'unanalysed_live_input'
+                        ? t.workspace.waitingBreakdownTitle
+                        : t.workspace.noPointsTitle}
+                    </strong>
+                    <p>
+                      {state.analysisMode === 'unanalysed_live_input'
+                        ? t.workspace.waitingBreakdownText
+                        : t.workspace.noPointsText}
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="decision-cards">
+                    {state.project.findings.map((finding) => {
+                      const decision = state.project.decisions[finding.findingId];
+                      const acceptState = decision?.acceptState ?? 'Pending';
+                      const eligible = isAcceptanceEligible(finding);
+                      const isSelected =
+                        state.selectedFindingId === finding.findingId;
+                      const primaryEvidence = finding.evidence[0];
+                      const subjectLabel = getSubjectLabel(finding.subject);
+                      const isEditing = editingId === finding.findingId;
+                      const isRelinking = relinkingId === finding.findingId;
+
+                      const cardClass =
+                        finding.kind === 'exclusion'
+                          ? 'decision-card--exclusion'
+                          : finding.evidenceStatus === 'Missing'
+                            ? 'decision-card--missing'
+                            : '';
+
+                      return (
+                        <li
+                          key={finding.findingId}
+                          ref={(node) => {
+                            findingRefs.current[finding.findingId] = node;
+                          }}
+                          className={`decision-card ${cardClass}${isSelected ? ' decision-card--selected' : ''}`}
+                          aria-labelledby={`point-title-${finding.findingId}`}
+                        >
+                          <div className="decision-card__head">
+                            <h3
+                              id={`point-title-${finding.findingId}`}
+                              className="decision-card__title"
+                            >
+                              {subjectLabel}
+                            </h3>
+                            <div className="decision-card__badges">
+                              {finding.kind === 'exclusion' ? (
+                                <StatusBadge
+                                  variant="excluded"
+                                  label={t.status.excluded}
+                                />
+                              ) : finding.evidenceStatus === 'Confirmed' ? (
+                                <StatusBadge
+                                  variant="confirmed"
+                                  label={t.status.confirmed}
+                                />
+                              ) : finding.evidenceStatus === 'Unclear' ? (
+                                <StatusBadge
+                                  variant="unclear"
+                                  label={t.status.unclear}
+                                />
+                              ) : (
+                                <StatusBadge
+                                  variant="missing"
+                                  label={t.status.missing}
+                                />
+                              )}
+
+                              {eligible && acceptState === 'Accepted' && (
+                                <StatusBadge
+                                  variant="accepted"
+                                  label={t.status.accepted}
+                                />
+                              )}
+                              {eligible && acceptState === 'Declined' && (
+                                <StatusBadge
+                                  variant="declined"
+                                  label={t.status.declined}
+                                />
+                              )}
+                              {eligible && acceptState === 'Deferred' && (
+                                <StatusBadge
+                                  variant="unclear"
+                                  label={tx.deferredStatus}
+                                />
+                              )}
+                              {eligible && acceptState === 'Pending' && (
+                                <StatusBadge
+                                  variant="pending"
+                                  label={t.status.pending}
+                                />
+                              )}
+                            </div>
+                          </div>
+
+                          {finding.priorSupportedValue && (
+                            <p className="decision-note">
+                              <strong>{tx.priorValuePrefix}</strong>{' '}
+                              {finding.priorSupportedValue}
+                            </p>
+                          )}
+
+                          {primaryEvidence ? (
+                            <blockquote className="decision-card__quote">
+                              “{primaryEvidence.quote}”
+                            </blockquote>
+                          ) : (
+                            <p className="decision-card__no-quote">
+                              {t.workspace.noQuoteTextPrefix}{' '}
+                              {getFieldLabel(finding.field)}
+                              {t.workspace.noQuoteTextSuffix}
+                            </p>
+                          )}
+
+                          <dl className="decision-meta-strip">
+                            <div className="decision-meta-item">
+                              <dt>{t.workspace.clientSaid}</dt>
+                              <dd>
+                                {finding.kind === 'exclusion'
+                                  ? t.workspace.confirmedExclusion
+                                  : getStatusText(finding.evidenceStatus)}
+                              </dd>
+                            </div>
+                            <div className="decision-meta-item">
+                              <dt>{t.workspace.yourDecision}</dt>
+                              <dd>
+                                {eligible
+                                  ? getStatusText(acceptState)
+                                  : t.workspace.notATask}
+                              </dd>
+                            </div>
+                            <div className="decision-meta-item">
+                              <dt>{t.workspace.clientAgreement}</dt>
+                              <dd>{t.workspace.unverified}</dd>
+                            </div>
+                          </dl>
+
+                          {/* Inline edit form */}
+                          {isEditing && (
+                            <div className="inline-form-box">
+                              <div className="form-grid-2">
+                                <div className="field-group">
+                                  <label htmlFor={`edit-subj-${finding.findingId}`}>
+                                    {tx.subjectLabel}
+                                  </label>
+                                  <input
+                                    id={`edit-subj-${finding.findingId}`}
+                                    className="field-input"
+                                    value={editSubject}
+                                    onChange={(e) => setEditSubject(e.target.value)}
+                                  />
+                                </div>
+                                <div className="field-group">
+                                  <label htmlFor={`edit-stat-${finding.findingId}`}>
+                                    {tx.statusLabel}
+                                  </label>
+                                  <select
+                                    id={`edit-stat-${finding.findingId}`}
+                                    className="field-select"
+                                    value={editStatus}
+                                    onChange={(e) =>
+                                      setEditStatus(
+                                        e.target.value as EvidenceStatus
+                                      )
+                                    }
+                                  >
+                                    <option value="Confirmed">
+                                      {t.status.confirmed}
+                                    </option>
+                                    <option value="Unclear">
+                                      {t.status.unclear}
+                                    </option>
+                                    <option value="Missing">
+                                      {t.status.missing}
+                                    </option>
+                                  </select>
+                                </div>
+                              </div>
+                              <div className="field-group">
+                                <label htmlFor={`edit-val-${finding.findingId}`}>
+                                  {tx.valueLabel}
+                                </label>
+                                <input
+                                  id={`edit-val-${finding.findingId}`}
+                                  className="field-input"
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                />
+                              </div>
+                              <div className="field-group">
+                                <label htmlFor={`edit-rel-${finding.findingId}`}>
+                                  {tx.releaseLabel}
+                                </label>
+                                <select
+                                  id={`edit-rel-${finding.findingId}`}
+                                  className="field-select"
+                                  value={editRelease}
+                                  onChange={(e) =>
+                                    setEditRelease(
+                                      e.target.value as ReleaseScope
+                                    )
+                                  }
+                                >
+                                  <option value="launch">{tx.releaseLaunch}</option>
+                                  <option value="later">{tx.releaseLater}</option>
+                                  <option value="unknown">
+                                    {tx.releaseUnknown}
+                                  </option>
+                                </select>
+                              </div>
+                              <label className="checkbox-row">
+                                <input
+                                  type="checkbox"
+                                  checked={editMaterial}
+                                  onChange={(e) =>
+                                    setEditMaterial(e.target.checked)
+                                  }
+                                />
+                                <span>
+                                  {tx.materialChangeLabel} — {tx.materialChangeHint}
+                                </span>
+                              </label>
+                              <div className="decision-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-primary btn-sm"
+                                  onClick={() => handleSaveEdit(finding)}
+                                >
+                                  {tx.saveChanges}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => setEditingId(null)}
+                                >
+                                  {tx.cancelLabel}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Evidence relink picker (exact clause ranges only; Missing cannot fabricate quotes) */}
+                          {isRelinking && finding.evidenceStatus !== 'Missing' && (
+                            <div className="inline-form-box">
+                              <p className="decision-note">
+                                {tx.selectPhrasePrompt}
+                              </p>
+                              <ul className="phrase-picker">
+                                {state.project.clauses.map((clause) => (
+                                  <li key={clause.clauseId}>
+                                    <button
+                                      type="button"
+                                      className="phrase-option"
+                                      onClick={() => {
+                                        onRelinkEvidence(finding.findingId, {
+                                          sourceId: clause.sourceId,
+                                          sourceRevision: clause.sourceRevision,
+                                          clauseId: clause.clauseId,
+                                          start: clause.start,
+                                          end: clause.end,
+                                          quote: clause.text,
+                                        });
+                                        setRelinkingId(null);
+                                      }}
+                                    >
+                                      “{clause.text}”
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                              <div className="decision-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => {
+                                    onRelinkEvidence(finding.findingId, null);
+                                    setRelinkingId(null);
+                                  }}
+                                >
+                                  {tx.clearEvidenceLink}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => setRelinkingId(null)}
+                                >
+                                  {tx.cancelLabel}
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Action row */}
+                          <div className="decision-actions">
+                            {eligible && (
+                              <>
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm${acceptState === 'Accepted' ? ' btn-primary' : ' btn-secondary'}`}
+                                  aria-pressed={acceptState === 'Accepted'}
+                                  onClick={() => {
+                                    onSelectFinding(finding.findingId);
+                                    onSetFindingAcceptance(
+                                      finding.findingId,
+                                      'Accepted'
+                                    );
+                                  }}
+                                >
+                                  <Check size={14} aria-hidden="true" />
+                                  <span>
+                                    {acceptState === 'Accepted'
+                                      ? `${t.workspace.acceptedPrefix} ${subjectLabel}`
+                                      : `${t.workspace.acceptPrefix} ${subjectLabel}`}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`btn btn-sm${acceptState === 'Declined' ? ' btn-danger-outline' : ' btn-ghost'}`}
+                                  aria-pressed={acceptState === 'Declined'}
+                                  onClick={() => {
+                                    onSelectFinding(finding.findingId);
+                                    onSetFindingAcceptance(
+                                      finding.findingId,
+                                      'Declined'
+                                    );
+                                  }}
+                                >
+                                  <X size={14} aria-hidden="true" />
+                                  <span>
+                                    {acceptState === 'Declined'
+                                      ? `${t.workspace.declinedPrefix} ${subjectLabel}`
+                                      : `${t.workspace.declinePrefix} ${subjectLabel}`}
+                                  </span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  aria-pressed={acceptState === 'Deferred'}
+                                  onClick={() => {
+                                    onSelectFinding(finding.findingId);
+                                    onSetFindingAcceptance(
+                                      finding.findingId,
+                                      'Deferred'
+                                    );
+                                  }}
+                                >
+                                  <Clock size={14} aria-hidden="true" />
+                                  <span>{tx.deferLabel}</span>
+                                </button>
+                                {acceptState !== 'Pending' && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    onClick={() => {
+                                      onSelectFinding(finding.findingId);
+                                      onSetFindingAcceptance(
+                                        finding.findingId,
+                                        'Pending'
+                                      );
+                                    }}
+                                  >
+                                    {t.workspace.resetBtn}
+                                  </button>
+                                )}
+                              </>
+                            )}
+
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              onClick={() => startEdit(finding)}
+                            >
+                              <Pencil size={13} aria-hidden="true" />
+                              <span>{tx.editLabel}</span>
+                            </button>
+
+                            {finding.evidenceStatus !== 'Missing' &&
+                              state.project.clauses.length > 0 && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-sm"
+                                  onClick={() => {
+                                    setEditingId(null);
+                                    setRelinkingId(
+                                      isRelinking ? null : finding.findingId
+                                    );
+                                  }}
+                                >
+                                  <Link2 size={13} aria-hidden="true" />
+                                  <span>{tx.relinkEvidence}</span>
+                                </button>
+                              )}
+
+                            {primaryEvidence && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() =>
+                                  handleJumpToSource(finding.findingId)
+                                }
+                              >
+                                {tx.returnToSource}
+                              </button>
+                            )}
+                          </div>
+
+                          {!eligible && finding.kind === 'exclusion' && (
+                            <p className="decision-note">
+                              <Ban
+                                size={14}
+                                aria-hidden="true"
+                                style={{
+                                  display: 'inline',
+                                  verticalAlign: '-2px',
+                                  marginInlineEnd: '0.35rem',
+                                }}
+                              />
+                              {t.workspace.exclusionNote}
+                            </p>
+                          )}
+
+                          {!eligible && finding.evidenceStatus === 'Missing' && (
+                            <p className="decision-note">
+                              {t.workspace.missingNote}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            {/* Controlled question slot ready for Kalpak's Q4 module */}
+            <QuestionPanelSlot
+              questions={state.project.questions}
+              isModuleConnected={adapters.questions.available}
+              actions={{
+                onToggleSelect: onToggleQuestionSelected,
+                onEditWording: onEditQuestionWording,
+                onSwap: onSwapQuestions,
+                onFocusFinding: handleJumpToFinding,
+              }}
+            />
+
+            <div className="ws-action-row">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setStep('request')}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+                <span>{t.workspace.backToRequest}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setStep('brief')}
+              >
+                <span>{t.workspace.viewBriefSummary}</span>
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Step 3: Brief Summary */}
+        {step === 'brief' && (
+          <section
+            className="ws-surface brief-sheet"
+            aria-labelledby="main-heading"
+          >
+            <div className="ws-heading">
+              <h1 id="main-heading" className="ws-title" tabIndex={-1}>
+                {t.workspace.briefHeading}
+              </h1>
+              <p className="ws-subtitle">{t.workspace.briefSubtitle}</p>
+            </div>
+
+            {state.analysisMode === 'sample_fixture' && (
+              <div
+                className="inline-info inline-info--example"
+                role="status"
+                style={{ marginBlockEnd: '1.25rem' }}
+              >
+                <Info size={17} aria-hidden="true" />
+                <span>{t.workspace.briefExampleNotice}</span>
+              </div>
+            )}
+
+            {!state.project.activeRequest ? (
+              <div className="empty-state-box">
+                <strong>{t.workspace.briefEmptyTitle}</strong>
+                <p>{t.workspace.briefEmptyText}</p>
+              </div>
+            ) : (
+              <div className="brief-grid">
+                <div className="brief-box">
+                  <h3>
+                    {t.workspace.acceptedDeliverables} (
+                    {acceptedDeliverables.length})
+                  </h3>
+                  {acceptedDeliverables.length === 0 ? (
+                    <p className="decision-note">{t.workspace.noAcceptedYet}</p>
+                  ) : (
+                    <ul>
+                      {acceptedDeliverables.map((item) => (
+                        <li key={item.findingId}>
+                          <strong>{getSubjectLabel(item.subject)}</strong> —{' '}
+                          {t.workspace.unverified}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="brief-box">
+                  <h3>
+                    {t.workspace.excludedFromLaunch} ({excludedItems.length})
+                  </h3>
+                  {excludedItems.length === 0 ? (
+                    <p className="decision-note">{t.workspace.noExclusions}</p>
+                  ) : (
+                    <ul>
+                      {excludedItems.map((item) => (
+                        <li key={item.findingId}>
+                          {getSubjectLabel(item.subject)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="brief-box">
+                  <h3>
+                    {t.workspace.stillMissing} ({missingItems.length})
+                  </h3>
+                  {missingItems.length === 0 ? (
+                    <p className="decision-note">{t.workspace.noMissing}</p>
+                  ) : (
+                    <ul>
+                      {missingItems.map((item) => (
+                        <li key={item.findingId}>
+                          {getSubjectLabel(item.subject)} —{' '}
+                          {t.workspace.notStatedInMessage}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="brief-box">
+                  <h3>{t.workspace.clientAgreement}</h3>
+                  <p className="decision-note">
+                    {t.workspace.agreementCardText}
+                  </p>
+                </div>
+
+                <div className="brief-box brief-box--wide">
+                  <h3>{t.workspace.originalMessageTitle}</h3>
+                  <p className="raw-message-view">
+                    {state.project.activeRequest.originalText}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="ws-action-row">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setStep('review')}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+                <span>{t.workspace.editDecisions}</span>
+              </button>
+              <div className="decision-actions">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={onRequestReset}
+                >
+                  <RotateCcw size={16} aria-hidden="true" />
+                  <span>{t.workspace.startNewBrief}</span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setStep('outputs')}
+                >
+                  <span>{tx.outputsHeading}</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Step 4: Output previews & clipboard (UI3) */}
+        {step === 'outputs' && (
+          <OutputPreviewPanel
+            project={state.project}
+            bundle={outputBundle}
+            lastCopyStatus={state.lastCopyStatus}
+            onRecordBriefCopySuccess={onRecordBriefCopySuccess}
+            onSetCopyStatus={onSetCopyStatus}
+            onRequestMarkSent={onRequestMarkSent}
+          />
+        )}
+
+        {/* Step 5: Reply, Mark sent baseline & Private notes (UI4) */}
+        {step === 'reply' && (
+          <ReplyPanel
+            state={state}
+            onPrivateNotesChange={onPrivateNotesChange}
+            onReplyTextChange={onReplyTextChange}
+            onSubmitReply={onSubmitReply}
+            onAddManualChange={onAddManualChange}
+            onResolveChange={onResolveChange}
+          />
+        )}
+
+        {/* Step 6: Privacy, masking, API states & gated recovery (UI5) */}
+        {step === 'privacy' && (
+          <PrivacyPanel
+            state={state}
+            recoveryAdapter={adapters.recovery}
+            onMaskedTextChange={onMaskedTextChange}
+            onConsentChange={onConsentChange}
+            onDismissSuggestion={onDismissSuggestion}
+            onImportProject={onImportProject}
+          />
+        )}
+      </div>
+    </main>
+  );
+}
