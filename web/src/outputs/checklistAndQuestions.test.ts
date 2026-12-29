@@ -570,6 +570,34 @@ describe('checklistFormatter (M1–M2 isolated checks)', () => {
       ].join('\n')
     );
   });
+
+  it('surfaces "(later release)" on accepted later-release deliverables without changing launch lines, and sanitizes invisible-only subjects', () => {
+    const fLaunch = makeDeliverable('F-launch', 'Website build', { release: 'launch' });
+    const fLater = makeDeliverable('F-later', 'Payment integration', { release: 'later' });
+    const fInvisible = makeDeliverable('F-invis', '\u180E\u2800\u034F\uD800', {
+      release: 'launch',
+    });
+
+    const project = deepFreeze(
+      makeProject({
+        findings: [fLaunch, fLater, fInvisible],
+        decisions: {
+          'F-launch': makeDecision('F-launch', 1),
+          'F-later': makeDecision('F-later', 1, { agreementState: 'Agreed' }),
+          'F-invis': makeDecision('F-invis', 1),
+        },
+      })
+    );
+
+    expect(formatChecklist(project)).toBe(
+      [
+        'Accepted Deliverables Checklist',
+        '- [x] Website build (Client agreement: unverified)',
+        '- [x] Payment integration (later release) (Client agreement: agreed)',
+        '- [x] Untitled item (Client agreement: unverified)',
+      ].join('\n')
+    );
+  });
 });
 
 describe('questionsFormatter', () => {
@@ -678,6 +706,23 @@ describe('questionsFormatter', () => {
         '3. First unkeyed note?',
         '4. Second unkeyed note?',
       ].join('\n')
+    );
+  });
+
+  it('drops invisible-only and lone-surrogate-only question wording while preserving valid ZWJ emoji', () => {
+    const questions = deepFreeze([
+      makeQuestion('q-180e', '\u180E'),
+      makeQuestion('q-2800', '\u2800'),
+      makeQuestion('q-034f', '\u034F'),
+      makeQuestion('q-fillers', '\u115F\u1160\u17B4\u17B5\u3164'),
+      makeQuestion('q-high', '\uD800'),
+      makeQuestion('q-low', '\uDC00'),
+      makeQuestion('q-separated', '\uD800\u200B\uDC00'),
+      makeQuestion('q-emoji', 'Confirm launch copy? 👨‍👩‍👧‍👦🚀🎉\u180E\u2800\uD800'),
+    ]);
+
+    expect(formatQuestions(questions)).toBe(
+      'Questions before quoting:\n1. Confirm launch copy? 👨‍👩‍👧‍👦🚀🎉'
     );
   });
 });

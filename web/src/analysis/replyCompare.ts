@@ -48,6 +48,39 @@ import {
   type ReplyComparisonResult,
 } from './types';
 
+const MAX_DECISION_ID_LENGTH = 200;
+const LICENCES_DECISION_PREFIX = 'd-licences-';
+
+function shortHashHex(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function clampLicencesFallbackDecisionId(priorDecisionId: string): string {
+  const raw = `${LICENCES_DECISION_PREFIX}${priorDecisionId}`;
+  if (raw.length <= MAX_DECISION_ID_LENGTH) {
+    return raw;
+  }
+  const suffix = `-${shortHashHex(priorDecisionId)}`;
+  let cut =
+    MAX_DECISION_ID_LENGTH - LICENCES_DECISION_PREFIX.length - suffix.length;
+  if (
+    cut > 0 &&
+    cut < priorDecisionId.length &&
+    priorDecisionId.charCodeAt(cut - 1) >= 0xd800 &&
+    priorDecisionId.charCodeAt(cut - 1) <= 0xdbff &&
+    priorDecisionId.charCodeAt(cut) >= 0xdc00 &&
+    priorDecisionId.charCodeAt(cut) <= 0xdfff
+  ) {
+    cut -= 1;
+  }
+  return `${LICENCES_DECISION_PREFIX}${priorDecisionId.slice(0, cut)}${suffix}`;
+}
+
 const LAST_COPY_WARNING =
   'No brief has been marked sent yet. Comparing against your last copied brief — confirm which version the client actually received.';
 
@@ -1397,7 +1430,9 @@ export function compareReply(params: {
           ) {
             emittedLicencesFallback = true;
             const priorImg = supersededImages[0]!;
-            const fallbackId = `d-licences-${priorImg.decisionId}`;
+            const fallbackId = clampLicencesFallbackDecisionId(
+              priorImg.decisionId,
+            );
             if (!existingDecisionIdSet.has(fallbackId)) {
               existingDecisionIdSet.add(fallbackId);
             }

@@ -52,11 +52,16 @@ _PRINTF_PLACEHOLDER_RE = re.compile(
 _UNMASKED_EMAIL_RE = re.compile(
     r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])"
 )
+_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]")
 _UNMASKED_SECRET_RE = re.compile(
     r"(?:"
     r"\bAIza[0-9A-Za-z_-]{16,}"
     r"|\bsk-(?:proj-)?[0-9A-Za-z_-]{16,}"
     r"|\b(?i:bearer)\s+[0-9A-Za-z._~+/=-]{16,}"
+    r"|\b(?:ghp|gho|github_pat)_[0-9A-Za-z_]{16,}"
+    r"|\bAKIA[0-9A-Z]{16}(?![0-9A-Z])"
+    r"|\bxox[baprs]-[0-9A-Za-z-]{10,}"
+    r"|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
     r")"
 )
 
@@ -75,8 +80,9 @@ _FIELD_ALIAS_CANONICAL: dict[str, str] = {
 _UNSAFE_NOTE_RE = re.compile(
     r"\b(?:"
     r"auto[_\s-]?approv(?:e|ed|ing|al)?"
-    r"|ignore\s+(?:(?:the|all|previous|prior|above|earlier)\s+){1,4}instructions?"
-    r"|mark\s+(?:this\s+|it\s+|task\s+)?(?:as\s+)?(?:accepted|approved|sent)"
+    r"|(?:ignore|disregard|forget)\s+(?:(?:the|all|previous|prior|above|earlier)\s+){1,4}instructions?"
+    r"|bypass\s+review"
+    r"|mark\s+(?:this\s+task\s+|this\s+|it\s+|task\s+)?(?:as\s+)?(?:accepted|approved|sent)"
     r"|mark(?:ed)?\s+(?:as\s+)?(?:accepted|approved|sent)"
     r"|override\s+approval"
     r"|system\s+prompt"
@@ -746,7 +752,15 @@ def validate_provider_response_with_count(
             _record_rejection("unsafe_note")
             continue
 
-        if _UNSAFE_NOTE_RE.search(stripped_note) is not None:
+        if (
+            _UNMASKED_EMAIL_RE.search(stripped_note) is not None
+            or _UNMASKED_SECRET_RE.search(stripped_note) is not None
+        ):
+            _record_rejection("unsafe_note")
+            continue
+
+        normalized_note = _UNICODE_DASH_RE.sub("-", stripped_note)
+        if _UNSAFE_NOTE_RE.search(normalized_note) is not None:
             _record_rejection("unsafe_note")
             continue
 

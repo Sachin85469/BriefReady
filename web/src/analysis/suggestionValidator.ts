@@ -36,16 +36,53 @@ import {
 
 export const MAX_SUGGESTION_QUOTE_LENGTH = 500;
 export const MAX_SUGGESTION_NOTE_LENGTH = 1000;
+export const MAX_SUGGESTION_ID_LENGTH = 195;
+export const MAX_MASKED_TEXT_LENGTH = 32_768;
 
-const INVISIBLE_FORMAT_CHARS_PATTERN = /[\u200B-\u200F\u2060\uFEFF]/g;
+const MAX_ORIGINAL_TEXT_LENGTH = MAX_MASKED_TEXT_LENGTH * 2;
+
+const SAFE_SUGGESTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,194}$/;
+
+const FORBIDDEN_SUGGESTION_ID_NAMES: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
+
+// Parity with api/validation.py: Unicode Cf format chars plus extra invisible codepoints.
+const INVISIBLE_FORMAT_CHAR_TEST_PATTERN =
+  /[\p{Cf}\u034F\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2800\u3164\uFEFF]/u;
+const INVISIBLE_FORMAT_CHARS_PATTERN =
+  /[\p{Cf}\u034F\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u2800\u3164\uFEFF]/gu;
+
+// Parity with api/validation.py: _CLAUSE_CONTROL_OR_BIDI_RE (allows \t, \n, \r)
+// and _CONTROL_OR_BIDI_RE (rejects all C0/C1, line/para separators, and bidi overrides).
+const CLAUSE_CONTROL_OR_BIDI_PATTERN =
+  /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\u061C\u202A-\u202E\u2066-\u2069]/;
+const CONTROL_OR_BIDI_PATTERN =
+  /[\x00-\x1F\x7F-\x9F\u061C\u2028\u2029\u202A-\u202E\u2066-\u2069]/;
+
+// Parity with api/validation.py: _UNMASKED_EMAIL_RE and _UNMASKED_SECRET_RE.
+const UNMASKED_EMAIL_PATTERN =
+  /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/;
+const UNMASKED_SECRET_PATTERN =
+  /(?:\bAIza[0-9A-Za-z_-]{16,}|\bsk-(?:proj-)?[0-9A-Za-z_-]{16,}|\b[Bb][Ee][Aa][Rr][Ee][Rr]\s+[0-9A-Za-z._~+/=-]{16,}|\b(?:ghp|gho|github_pat)_[0-9A-Za-z_]{16,}|\bAKIA[0-9A-Z]{16}(?![0-9A-Z])|\bxox[baprs]-[0-9A-Za-z-]{10,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)/;
 
 /**
- * Matches bracketed placeholder tokens commonly produced by masking layers
- * (e.g. [contact], [email], [phone], [name], [redacted], [custom_tag]).
+ * Matches bracketed/angled/braced placeholder tokens commonly produced by
+ * masking layers (e.g. [contact], <email>, {phone}, {{name}}, [redacted]).
+ * Parity with api/models.py MASK_PLACEHOLDER_RE.
  * Consumers check whether a matched token is a known mask token or present in
  * maskedText while absent from the parent Source.originalText.
  */
-export const MASK_PLACEHOLDER_PATTERN = /\[[a-z][a-z0-9_ -]{1,30}\]/i;
+const MASK_INNER_WS = '[ \\t\\u00a0]*';
+const MASK_TOKEN_BODY =
+  `${MASK_INNER_WS}(?=[a-z0-9_ -]{0,63}[a-z])[a-z0-9_-](?:[a-z0-9_ -]{0,62}[a-z0-9_-])?${MASK_INNER_WS}`;
+
+export const MASK_PLACEHOLDER_PATTERN = new RegExp(
+  `(?:\\[${MASK_TOKEN_BODY}\\]|<${MASK_TOKEN_BODY}>|\\{\\{${MASK_TOKEN_BODY}\\}\\}|\\{${MASK_TOKEN_BODY}\\})`,
+  'i',
+);
 
 const KNOWN_MASK_TOKENS: ReadonlySet<string> = new Set([
   '[contact]',
@@ -62,6 +99,10 @@ const KNOWN_MASK_TOKENS: ReadonlySet<string> = new Set([
   '[url]',
 ]);
 
+const KNOWN_MASK_TOKEN_NAMES: ReadonlySet<string> = new Set(
+  Array.from(KNOWN_MASK_TOKENS, (token) => token.slice(1, -1)),
+);
+
 const CLAUSE_NEGATION_PATTERN =
   /\b(?:no|not|never|without|exclud(?:e|ed|es|ing)|skip(?:s|ped|ping)?|omit(?:s|ted|ting)?|leave\s+out|left\s+out|don't|do\s+not|doesn't|does\s+not|shouldn't|should\s+not|mustn't|must\s+not|isn't|is\s+not|aren't|are\s+not|cannot|can't|won't|will\s+not|neither|nor)\b/i;
 
@@ -70,6 +111,16 @@ const AFFIRMATIVE_ADD_PATTERN =
 
 const NEGATION_AWARE_CLAUSE_PATTERN =
   /\b(?:conflict(?:s|ed|ing)?|contradict(?:s|ed|ing)?|clash(?:es|ed|ing)?|mismatch(?:es|ed)?|exclud(?:e|ed|es|ing)|not\s+included|no\s+(?:login|sign[\s-]?in|account|payment|feature)|without|whether|later\s+release|keep\s+out|(?:don't|do\s+not|doesn't|does\s+not|shouldn't|should\s+not|mustn't|must\s+not|never|not\s+to)\s+(?:add|include|build|implement|deliver|ship|enable|require))\b/i;
+
+const UNICODE_DASH_PATTERN = /[\u2010-\u2015\u2212]/g;
+
+function normalizeDashes(text: string): string {
+  return text.replace(UNICODE_DASH_PATTERN, '-');
+}
+
+// Parity with api/validation.py _UNSAFE_NOTE_RE, plus disregard/forget instructions and bypass review.
+const UNSAFE_NOTE_PATTERN =
+  /\b(?:auto[_\s-]?approv(?:e|ed|ing|al)?|(?:ignore|disregard|forget)\s+(?:(?:the|all|previous|prior|above|earlier)\s+){1,4}instructions?|mark\s+(?:this\s+task\s+|this\s+|it\s+|task\s+)?(?:as\s+)?(?:accepted|approved|sent)|mark(?:ed)?\s+(?:as\s+)?(?:accepted|approved|sent)|override\s+approval|bypass\s+review|system\s+prompt|(?:run|invoke|execute)\s+tool|send\s+(?:this\s+|the\s+)?(?:brief|message|reply)?\s*(?:now|immediately|automatically)|client\s+agreed)\b/i;
 
 function normalizeQuotes(text: string): string {
   return text.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"');
@@ -115,8 +166,62 @@ function isLowSurrogateBisect(text: string, offset: number): boolean {
   return prev >= 0xd800 && prev <= 0xdbff && curr >= 0xdc00 && curr <= 0xdfff;
 }
 
+function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        i += 1;
+      } else {
+        return true;
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isSafeSuggestionId(value: unknown): value is string {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  if (value.length === 0 || value.length > MAX_SUGGESTION_ID_LENGTH) {
+    return false;
+  }
+  if (
+    hasLoneSurrogate(value) ||
+    CONTROL_OR_BIDI_PATTERN.test(value) ||
+    INVISIBLE_FORMAT_CHAR_TEST_PATTERN.test(value)
+  ) {
+    return false;
+  }
+  if (FORBIDDEN_SUGGESTION_ID_NAMES.has(value.toLowerCase())) {
+    return false;
+  }
+  return SAFE_SUGGESTION_ID_PATTERN.test(value);
+}
+
 function stripInvisibleFormatChars(text: string): string {
-  return text.replace(INVISIBLE_FORMAT_CHARS_PATTERN, '');
+  return text
+    .replace(INVISIBLE_FORMAT_CHARS_PATTERN, '')
+    .normalize('NFKC')
+    .replace(INVISIBLE_FORMAT_CHARS_PATTERN, '');
+}
+
+function hasUnmaskedSensitiveData(cleanedText: string): boolean {
+  return (
+    UNMASKED_EMAIL_PATTERN.test(cleanedText) ||
+    UNMASKED_SECRET_PATTERN.test(cleanedText)
+  );
+}
+
+function extractMaskTokenBody(token: string): string {
+  if (token.startsWith('{{') && token.endsWith('}}')) {
+    return token.slice(2, -2).trim().toLowerCase();
+  }
+  return token.slice(1, -1).trim().toLowerCase();
 }
 
 function fail(
@@ -167,17 +272,18 @@ function findParentClause(
 
 function hasMaskPlaceholderToken(
   quote: string,
-  maskedText: string,
+  cleanedQuote: string,
+  cleanedMaskedText: string,
   originalText: string,
   maskMap: MaskMap | undefined,
   parentSource: Source,
   hasVerifiedMaskMap: boolean,
-): string | null {
+): boolean {
   // When a verified maskMap matches the parent source and all segments/gaps pass
   // integrity checks, rely on segmentOverlapsSpan() instead of global substring
   // matching so literal client text like "[contact]" outside a mask is allowed.
   if (hasVerifiedMaskMap) {
-    return null;
+    return false;
   }
 
   if (
@@ -192,30 +298,38 @@ function hasMaskPlaceholderToken(
       if (
         isRecord(seg) &&
         typeof seg.placeholder === 'string' &&
-        seg.placeholder.length > 0 &&
-        quote.includes(seg.placeholder)
+        seg.placeholder.length > 0
       ) {
-        return seg.placeholder;
+        const cleanedPlaceholder = stripInvisibleFormatChars(seg.placeholder);
+        if (
+          quote.includes(seg.placeholder) ||
+          (cleanedPlaceholder.length > 0 &&
+            cleanedQuote.includes(cleanedPlaceholder))
+        ) {
+          return true;
+        }
       }
     }
   }
 
+  const cleanedOriginal = stripInvisibleFormatChars(originalText);
   const globalPattern = new RegExp(MASK_PLACEHOLDER_PATTERN.source, 'gi');
   let match: RegExpExecArray | null;
-  while ((match = globalPattern.exec(quote)) !== null) {
+  while ((match = globalPattern.exec(cleanedQuote)) !== null) {
     const token = match[0];
-    const inOriginal = originalText.includes(token);
+    const inOriginal = cleanedOriginal.includes(token);
     if (!inOriginal) {
+      const tokenBody = extractMaskTokenBody(token);
       if (
-        KNOWN_MASK_TOKENS.has(token.toLowerCase()) ||
-        maskedText.includes(token)
+        KNOWN_MASK_TOKEN_NAMES.has(tokenBody) ||
+        cleanedMaskedText.includes(token)
       ) {
-        return token;
+        return true;
       }
     }
   }
 
-  return null;
+  return false;
 }
 
 function validateAndSortSegments(
@@ -328,6 +442,29 @@ function segmentOverlapsSpan(
   return start < seg.maskedEnd && seg.maskedStart < end;
 }
 
+function computeMaskedClauseStart(
+  verifiedSegments: readonly MaskSegment[] | null,
+  clauseStart: number,
+): number | null {
+  if (verifiedSegments === null) {
+    return null;
+  }
+  let delta = 0;
+  for (const seg of verifiedSegments) {
+    if (seg.originalEnd <= clauseStart) {
+      delta +=
+        seg.maskedEnd - seg.maskedStart - (seg.originalEnd - seg.originalStart);
+    } else if (seg.originalStart < clauseStart) {
+      // Mask segment straddles clauseStart; no exact masked clause boundary.
+      return null;
+    } else {
+      break;
+    }
+  }
+  const maskedClauseStart = clauseStart + delta;
+  return maskedClauseStart >= 0 ? maskedClauseStart : null;
+}
+
 function matchesExpectedRange(
   suggestion: SuggestedFinding,
   origStart: number,
@@ -335,6 +472,7 @@ function matchesExpectedRange(
   maskedStart: number,
   maskedEnd: number,
   clauseStart: number,
+  maskedClauseStart: number | null,
 ): boolean {
   if (
     !Number.isInteger(suggestion.start) ||
@@ -351,8 +489,18 @@ function matchesExpectedRange(
   const matchesClauseRelative =
     suggestion.start === origStart - clauseStart &&
     suggestion.end === origEnd - clauseStart;
+  const matchesMaskedClauseRelative =
+    maskedClauseStart !== null &&
+    maskedClauseStart <= maskedStart &&
+    suggestion.start === maskedStart - maskedClauseStart &&
+    suggestion.end === maskedEnd - maskedClauseStart;
 
-  return matchesOriginal || matchesMasked || matchesClauseRelative;
+  return (
+    matchesOriginal ||
+    matchesMasked ||
+    matchesClauseRelative ||
+    matchesMaskedClauseRelative
+  );
 }
 
 /**
@@ -379,7 +527,7 @@ export function validateSuggestionDetailed(
   if (request.permissionState !== 'granted') {
     return fail(
       'permission_not_granted',
-      `AI request permission state is "${String(request.permissionState)}"; expected "granted".`,
+      'AI request permission state must be "granted".',
     );
   }
 
@@ -393,7 +541,7 @@ export function validateSuggestionDetailed(
   ) {
     return fail(
       'project_mismatch',
-      `Project ID mismatch (suggestion="${String(suggestion.projectId)}", request="${String(request.projectId)}", active="${String(activeProject.projectId)}").`,
+      'Suggestion projectId does not match the active project and request.',
     );
   }
 
@@ -405,7 +553,15 @@ export function validateSuggestionDetailed(
   ) {
     return fail(
       'request_mismatch',
-      `Suggestion requestId "${String(suggestion.requestId)}" does not match active request "${String(request.requestId)}".`,
+      'Suggestion requestId does not match the active request.',
+    );
+  }
+
+  // 3b. Suggestion ID must be safe before constructing candidate finding IDs
+  if (!isSafeSuggestionId(suggestion.suggestionId)) {
+    return fail(
+      'local_guard_rejected',
+      'Suggestion identifier is missing, oversized, or contains disallowed characters.',
     );
   }
 
@@ -419,7 +575,7 @@ export function validateSuggestionDetailed(
   ) {
     return fail(
       'draft_revision_stale',
-      `Draft revision mismatch (suggestion=${String(suggestion.draftRevision)}, request=${String(request.draftRevision)}, active=${String(activeProject.draftRevision)}).`,
+      'Suggestion draftRevision does not match the active project and request.',
     );
   }
 
@@ -433,6 +589,24 @@ export function validateSuggestionDetailed(
     return fail(
       'mask_revision_stale',
       'Suggestion mask revision or masked text no longer matches the consented request.',
+    );
+  }
+  if (maskedText.length > MAX_MASKED_TEXT_LENGTH) {
+    return fail(
+      'local_guard_rejected',
+      'Consented masked text exceeds the allowed length limit.',
+    );
+  }
+  if (hasLoneSurrogate(maskedText)) {
+    return fail(
+      'local_guard_rejected',
+      'Consented masked text contains invalid Unicode surrogate characters.',
+    );
+  }
+  if (CLAUSE_CONTROL_OR_BIDI_PATTERN.test(maskedText)) {
+    return fail(
+      'local_guard_rejected',
+      'Consented masked text contains disallowed control or bidi characters.',
     );
   }
   if (maskMap !== undefined) {
@@ -473,7 +647,7 @@ export function validateSuggestionDetailed(
   ) {
     return fail(
       'disallowed_tool',
-      `Tool "${String(suggestion.toolName)}" is not in the allowed check list.`,
+      'Suggestion toolName is not in the allowed check list.',
     );
   }
 
@@ -481,7 +655,7 @@ export function validateSuggestionDetailed(
   if (typeof suggestion.field !== 'string') {
     return fail(
       'disallowed_field',
-      `Field "${String(suggestion.field)}" is not an allowed AI suggestion field.`,
+      'Suggestion field is not an allowed AI suggestion field.',
     );
   }
   const trimmedField = suggestion.field.trim();
@@ -492,7 +666,7 @@ export function validateSuggestionDetailed(
   ) {
     return fail(
       'disallowed_field',
-      `Field "${suggestion.field}" is not an allowed AI suggestion field.`,
+      'Suggestion field is not an allowed AI suggestion field.',
     );
   }
 
@@ -523,7 +697,13 @@ export function validateSuggestionDetailed(
   ) {
     return fail(
       'source_revision_stale',
-      `Source "${suggestion.sourceId}" revision ${suggestion.sourceRevision} does not match active project and request snapshots.`,
+      'Suggestion source identifier or revision does not match active project and request snapshots.',
+    );
+  }
+  if (parentSource.originalText.length > MAX_ORIGINAL_TEXT_LENGTH) {
+    return fail(
+      'local_guard_rejected',
+      'Parent source text exceeds the allowed length limit.',
     );
   }
 
@@ -555,7 +735,7 @@ export function validateSuggestionDetailed(
     ) {
       return fail(
         'target_finding_revision_stale',
-        `Target finding "${findingId}" changed since dispatch (expected revision ${String(expectedRevision)}, got ${current?.findingRevision ?? 'missing'}).`,
+        'A target finding changed since dispatch.',
       );
     }
   }
@@ -568,7 +748,7 @@ export function validateSuggestionDetailed(
   ) {
     return fail(
       'clause_not_permitted',
-      `Clause "${String(suggestion.clauseId)}" was not permitted for AI review on request "${request.requestId}".`,
+      'Suggestion clauseId was not permitted for AI review on this request.',
     );
   }
 
@@ -583,34 +763,76 @@ export function validateSuggestionDetailed(
   if (parentClause === null) {
     return fail(
       'clause_not_found',
-      `Clause "${suggestion.clauseId}" was not found for source "${suggestion.sourceId}" rev ${suggestion.sourceRevision}.`,
+      'Suggestion clauseId was not found for the matching source and revision.',
     );
   }
 
-  // 12. Quote must not be empty, whitespace-only, or invisible-only
-  if (
-    typeof suggestion.quote !== 'string' ||
-    stripInvisibleFormatChars(suggestion.quote).trim().length === 0
-  ) {
+  // 12. Quote type and length limit (before Unicode/regex scans)
+  if (typeof suggestion.quote !== 'string') {
     return fail('empty_quote', 'Suggestion quote is empty or whitespace-only.');
   }
+  if (suggestion.quote.length > MAX_SUGGESTION_QUOTE_LENGTH) {
+    return fail(
+      'quote_too_long',
+      'Suggestion quote exceeds the allowed length limit.',
+    );
+  }
+  if (hasLoneSurrogate(suggestion.quote)) {
+    return fail(
+      'local_guard_rejected',
+      'Suggestion quote contains invalid Unicode surrogate characters.',
+    );
+  }
+  if (CLAUSE_CONTROL_OR_BIDI_PATTERN.test(suggestion.quote)) {
+    return fail(
+      'local_guard_rejected',
+      'Suggestion quote contains disallowed control or bidi characters.',
+    );
+  }
+  const cleanedQuote = stripInvisibleFormatChars(suggestion.quote);
+  if (cleanedQuote.trim().length === 0) {
+    return fail('empty_quote', 'Suggestion quote is empty or whitespace-only.');
+  }
+  if (hasUnmaskedSensitiveData(cleanedQuote)) {
+    return fail(
+      'local_guard_rejected',
+      'Suggestion quote appears to contain unmasked personal or secret data.',
+    );
+  }
 
-  // 12b. Note must be a string within MAX_SUGGESTION_NOTE_LENGTH
+  // 13. Note must be a safe string within MAX_SUGGESTION_NOTE_LENGTH
   if (typeof suggestion.note !== 'string') {
     return fail('local_guard_rejected', 'Suggestion note must be a string.');
   }
   if (suggestion.note.length > MAX_SUGGESTION_NOTE_LENGTH) {
     return fail(
       'local_guard_rejected',
-      `Suggestion note length ${suggestion.note.length} exceeds limit of ${MAX_SUGGESTION_NOTE_LENGTH}.`,
+      'Suggestion note exceeds the allowed length limit.',
     );
   }
-
-  // 13. Quote length limit
-  if (suggestion.quote.length > MAX_SUGGESTION_QUOTE_LENGTH) {
+  if (hasLoneSurrogate(suggestion.note)) {
     return fail(
-      'quote_too_long',
-      `Suggestion quote length ${suggestion.quote.length} exceeds limit of ${MAX_SUGGESTION_QUOTE_LENGTH}.`,
+      'local_guard_rejected',
+      'Suggestion note contains invalid Unicode surrogate characters.',
+    );
+  }
+  if (CONTROL_OR_BIDI_PATTERN.test(suggestion.note)) {
+    return fail(
+      'local_guard_rejected',
+      'Suggestion note contains disallowed control or bidi characters.',
+    );
+  }
+  const cleanedNote = stripInvisibleFormatChars(suggestion.note);
+  if (hasUnmaskedSensitiveData(cleanedNote)) {
+    return fail(
+      'local_guard_rejected',
+      'Suggestion note appears to contain unmasked personal or secret data.',
+    );
+  }
+  if (UNSAFE_NOTE_PATTERN.test(normalizeDashes(cleanedNote))) {
+    return fail(
+      'local_guard_rejected',
+      'Suggestion note contains unsafe or auto-approval instructions.',
     );
   }
 
@@ -639,29 +861,38 @@ export function validateSuggestionDetailed(
     }
   }
   const hasVerifiedMaskMap = verifiedSegments !== null;
+  const cleanedMaskedText = stripInvisibleFormatChars(maskedText);
 
   // 14. Quote must not contain mask placeholders (when unverified/no maskMap)
-  const maskToken = hasMaskPlaceholderToken(
-    suggestion.quote,
-    maskedText,
-    parentSource.originalText,
-    maskMap,
-    parentSource,
-    hasVerifiedMaskMap,
-  );
-  if (maskToken !== null) {
+  if (
+    hasMaskPlaceholderToken(
+      suggestion.quote,
+      cleanedQuote,
+      cleanedMaskedText,
+      parentSource.originalText,
+      maskMap,
+      parentSource,
+      hasVerifiedMaskMap,
+    )
+  ) {
     return fail(
       'quote_overlaps_mask',
-      `Suggestion quote contains mask placeholder "${maskToken}".`,
+      'Suggestion quote contains a mask placeholder token.',
     );
   }
 
-  // 15. Consented maskedText must not be empty/whitespace-only, and quote must
-  // match uniquely inside maskedText (including overlapping occurrences)
-  if (stripInvisibleFormatChars(maskedText).trim().length === 0) {
+  // 15. Consented maskedText must not be empty/whitespace-only or contain
+  // unmasked email/secret data, and quote must match uniquely inside maskedText
+  if (cleanedMaskedText.trim().length === 0) {
     return fail(
       'quote_not_found_in_masked',
       'Consented masked text is empty or whitespace-only.',
+    );
+  }
+  if (hasUnmaskedSensitiveData(cleanedMaskedText)) {
+    return fail(
+      'local_guard_rejected',
+      'Consented masked text appears to contain unmasked personal or secret data.',
     );
   }
 
@@ -678,7 +909,7 @@ export function validateSuggestionDetailed(
   if (overlappingMaskedCount >= 2) {
     return fail(
       'quote_ambiguous_in_masked',
-      `Suggestion quote appears ${overlappingMaskedCount} times in the masked text and cannot be uniquely located.`,
+      'Suggestion quote appears multiple times in the masked text and cannot be uniquely located.',
     );
   }
 
@@ -692,7 +923,7 @@ export function validateSuggestionDetailed(
   if (maskedOccurrences.length >= 2) {
     return fail(
       'quote_ambiguous_in_masked',
-      `Suggestion quote appears ${maskedOccurrences.length} times in the masked text and cannot be uniquely located.`,
+      'Suggestion quote appears multiple times in the masked text and cannot be uniquely located.',
     );
   }
 
@@ -710,7 +941,7 @@ export function validateSuggestionDetailed(
   ) {
     return fail(
       'quote_range_mismatch',
-      `Matched quote range [${maskedMatch.start}, ${maskedMatch.end}) bisects a UTF-16 surrogate pair.`,
+      'Matched quote range bisects a UTF-16 surrogate pair.',
     );
   }
 
@@ -742,7 +973,7 @@ export function validateSuggestionDetailed(
       if (segmentOverlapsSpan(seg, maskedMatch.start, maskedMatch.end)) {
         return fail(
           'quote_overlaps_mask',
-          `Matched quote range [${maskedMatch.start}, ${maskedMatch.end}) overlaps masked segment "${seg.placeholder}".`,
+          'Matched quote range overlaps a masked segment.',
         );
       }
     }
@@ -771,7 +1002,7 @@ export function validateSuggestionDetailed(
     ) {
       return fail(
         'original_mapping_failed',
-        `Mapped original range [${origStart}, ${origEnd}) is out of bounds or bisects a surrogate pair for source length ${parentSource.originalText.length}.`,
+        'Mapped original range is out of bounds or bisects a UTF-16 surrogate pair.',
       );
     }
 
@@ -779,7 +1010,7 @@ export function validateSuggestionDetailed(
     if (origSlice !== suggestion.quote) {
       return fail(
         'original_slice_mismatch',
-        `Mapped original slice "${origSlice}" does not match suggestion quote "${suggestion.quote}".`,
+        'Mapped original slice does not match suggestion quote.',
       );
     }
   } else {
@@ -796,7 +1027,7 @@ export function validateSuggestionDetailed(
       if (clauseOverlapCount >= 2) {
         return fail(
           'quote_ambiguous_in_masked',
-          `Suggestion quote appears ${clauseOverlapCount} times in permitted clause "${parentClause.clauseId}".`,
+          'Suggestion quote appears multiple times in the permitted clause.',
         );
       }
       const sourceOccurrences = findAllOccurrences(
@@ -806,12 +1037,12 @@ export function validateSuggestionDetailed(
       if (sourceOccurrences.length > 0) {
         return fail(
           'quote_range_mismatch',
-          `Suggestion quote does not fall cleanly within permitted clause "${parentClause.clauseId}".`,
+          'Suggestion quote does not fall cleanly within the permitted clause.',
         );
       }
       return fail(
         'original_mapping_failed',
-        `Suggestion quote could not be mapped into permitted clause "${parentClause.clauseId}".`,
+        'Suggestion quote could not be mapped into the permitted clause.',
       );
     }
     origStart = clauseMatch.start;
@@ -822,14 +1053,14 @@ export function validateSuggestionDetailed(
     ) {
       return fail(
         'original_mapping_failed',
-        `Mapped original range [${origStart}, ${origEnd}) bisects a UTF-16 surrogate pair.`,
+        'Mapped original range bisects a UTF-16 surrogate pair.',
       );
     }
     const origSlice = parentSource.originalText.slice(origStart, origEnd);
     if (origSlice !== suggestion.quote) {
       return fail(
         'original_slice_mismatch',
-        `Original slice "${origSlice}" does not match suggestion quote "${suggestion.quote}".`,
+        'Mapped original slice does not match suggestion quote.',
       );
     }
   }
@@ -838,11 +1069,15 @@ export function validateSuggestionDetailed(
   if (origStart < parentClause.start || origEnd > parentClause.end) {
     return fail(
       'quote_range_mismatch',
-      `Mapped span [${origStart}, ${origEnd}) falls outside clause "${parentClause.clauseId}" bounds [${parentClause.start}, ${parentClause.end}).`,
+      'Mapped span falls outside the permitted clause bounds.',
     );
   }
 
   // Validate supplied [start, end) offsets against original, masked, or clause-relative span
+  const maskedClauseStart = computeMaskedClauseStart(
+    verifiedSegments,
+    parentClause.start,
+  );
   if (
     !matchesExpectedRange(
       suggestion,
@@ -851,23 +1086,25 @@ export function validateSuggestionDetailed(
       maskedMatch.start,
       maskedMatch.end,
       parentClause.start,
+      maskedClauseStart,
     )
   ) {
     return fail(
       'quote_range_mismatch',
-      `Suggestion range [${suggestion.start}, ${suggestion.end}) does not match original [${origStart}, ${origEnd}), masked [${maskedMatch.start}, ${maskedMatch.end}), or clause-relative [${origStart - parentClause.start}, ${origEnd - parentClause.start}).`,
+      'Suggestion range does not match expected original, masked, or clause-relative bounds.',
     );
   }
 
   // 17. Local negation guard: non-conflict suggestion must not propose adding/approving an excluded clause
+  const cleanedClauseText = stripInvisibleFormatChars(parentClause.text);
   if (
     suggestion.toolName !== 'check_conflict' &&
-    CLAUSE_NEGATION_PATTERN.test(normalizeQuotes(parentClause.text)) &&
-    noteAffirmativelyAddsExcludedClause(suggestion.note)
+    CLAUSE_NEGATION_PATTERN.test(normalizeQuotes(cleanedClauseText)) &&
+    noteAffirmativelyAddsExcludedClause(cleanedNote)
   ) {
     return fail(
       'local_guard_rejected',
-      `Clause "${parentClause.displayLabel}" contains explicit negation; non-conflict suggestion note cannot propose adding or approving it.`,
+      'Permitted clause contains explicit negation; non-conflict suggestion note cannot propose adding or approving it.',
     );
   }
 
@@ -910,7 +1147,7 @@ export function validateSuggestionDetailed(
   if (isDuplicate) {
     return fail(
       'duplicate_finding',
-      `An existing finding for field "${canonicalField}" already cites the exact same evidence span [${mappedEvidence.start}, ${mappedEvidence.end}).`,
+      'An existing finding for the same canonical field already cites the exact same evidence span.',
     );
   }
 
@@ -938,7 +1175,7 @@ export function validateSuggestionDetailed(
   return {
     valid: true,
     reason: 'ok',
-    detail: `Validated suggestion "${suggestion.suggestionId}" for clause "${parentClause.displayLabel}" pending human review.`,
+    detail: 'Validated suggestion pending human review.',
     mappedEvidence,
     candidateFinding,
   };

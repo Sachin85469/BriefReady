@@ -119,7 +119,9 @@ function formatReopenedLine(
     finding.priorSupportedValue === null
       ? ''
       : sanitizePublicLine(finding.priorSupportedValue);
-  const proposed = sanitizePublicLine(finding.value);
+  const proposed = sanitizePublicLine(finding.value)
+    .replace(/\s*\(pending confirmation\)$/i, '')
+    .trim();
   const condition = finding.condition === null ? '' : sanitizePublicLine(finding.condition);
   const conditionSuffix = condition.length > 0 ? ` — condition: ${condition}` : '';
   const tags = collectLinkedDecisionTags(
@@ -148,7 +150,9 @@ function formatExclusionLine(
   isDeclined: boolean
 ): string {
   const subject = sanitizePublicLine(finding.subject) || 'Untitled item';
-  const value = sanitizePublicLine(finding.value);
+  const value = sanitizePublicLine(finding.value)
+    .replace(/^Excluded:\s*/i, '')
+    .trim();
   const releaseSuffix = finding.release === 'later' ? ' (later release)' : '';
   const declinedSuffix = isDeclined ? ' (declined by freelancer)' : '';
   const body = value.length > 0 ? `${subject}: ${value}` : subject;
@@ -171,7 +175,9 @@ function formatOpenFindingLine(
     finding,
     linkedDecisions,
     decision,
-    linkedDecisions.length > 0 || (finding.evidenceStatus === 'Confirmed' && condition.length === 0),
+    linkedDecisions.length > 0 ||
+      condition.length === 0 ||
+      finding.evidenceStatus !== 'Confirmed',
     hasMalformedConflictEvidence
   );
   const pushUnique = (list: string[], tag: string): void => {
@@ -183,7 +189,8 @@ function formatOpenFindingLine(
   if (finding.evidenceStatus === 'Missing') {
     const missingTags: string[] = [];
     const hasConditionText = condition.length > 0;
-    const isDefaultMissingValue = value.length === 0 || /^not provided$/i.test(value);
+    const isDefaultMissingValue =
+      value.length === 0 || /^not (?:provided|stated in request)$/i.test(value);
     if (!isDefaultMissingValue) {
       pushUnique(missingTags, 'missing');
     }

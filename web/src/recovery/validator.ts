@@ -56,14 +56,25 @@ const RESERVED_ID_VALUES: ReadonlySet<string> = new Set([
   'toLocaleString',
 ]);
 
-const INVISIBLE_FORMAT_AND_SEPARATOR_RE =
-  /[\s._\-\p{Cf}\u0000-\u001F\u007F-\u009F\u034F\u180E]+/gu;
+const EXTRA_INVISIBLE_CHARS_SOURCE =
+  '\\u034F\\u115F\\u1160\\u17B4\\u17B5\\u180E\\u200B\\u2060\\u2800\\u3164\\uFEFF';
 
-const CONTROL_OR_BIDI_RE =
-  /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+const CONTROL_OR_BIDI_CHARS_SOURCE =
+  '\\u0000-\\u001F\\u007F-\\u009F\\u061C\\u200E\\u200F\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069';
 
-const CONTROL_OR_BIDI_GLOBAL_RE =
-  /[\u0000-\u001F\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]+/g;
+const INVISIBLE_FORMAT_AND_SEPARATOR_RE = new RegExp(
+  `[\\s._\\-\\p{Cf}${CONTROL_OR_BIDI_CHARS_SOURCE}${EXTRA_INVISIBLE_CHARS_SOURCE}]+`,
+  'gu'
+);
+
+const CONTROL_OR_BIDI_RE = new RegExp(
+  `[${CONTROL_OR_BIDI_CHARS_SOURCE}${EXTRA_INVISIBLE_CHARS_SOURCE}]`
+);
+
+const CONTROL_OR_BIDI_GLOBAL_RE = new RegExp(
+  `[${CONTROL_OR_BIDI_CHARS_SOURCE}${EXTRA_INVISIBLE_CHARS_SOURCE}]+`,
+  'g'
+);
 
 const WINDOWS_RESERVED_NAME_RE =
   /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?$/i;
@@ -225,8 +236,9 @@ function isBoundedNonEmptyString(
 ): value is string {
   return (
     typeof value === 'string' &&
-    value.trim().length > 0 &&
-    value.length <= maxLength
+    value.replace(CONTROL_OR_BIDI_GLOBAL_RE, '').trim().length > 0 &&
+    value.length <= maxLength &&
+    !hasUnpairedSurrogate(value)
   );
 }
 
@@ -1830,7 +1842,9 @@ export function validateAndParseImportDetailed(
         !isPositiveSafeInt(findingRevision) ||
         typeof priorSupportedValue !== 'string' ||
         priorSupportedValue.length === 0 ||
-        typeof currentValue !== 'string'
+        hasUnpairedSurrogate(priorSupportedValue) ||
+        typeof currentValue !== 'string' ||
+        hasUnpairedSurrogate(currentValue)
       ) {
         addIssue(
           issues,
@@ -1918,7 +1932,7 @@ export function validateAndParseImportDetailed(
   const syntheticReplyDecisionIdPattern =
     reply !== null
       ? new RegExp(
-          `^d-reply-chg-${escapeRegExp(reply.sourceId)}-rev${reply.sourceRevision}-(?:ack-1|[1-9]\\d*)$`
+          `^(?:d-reply-chg-${escapeRegExp(reply.sourceId)}-rev${reply.sourceRevision}-(?:ack-1|[1-9]\\d*)|d-reply-${escapeRegExp(reply.sourceId)}-[a-z0-9]+(?:-[a-z0-9]+)+-(?:launch|later|unknown)(?:-(?:[2-9]|[1-9]\\d+))?)$`
         )
       : null;
 
@@ -2112,20 +2126,20 @@ export function validateAndParseImportDetailed(
         addIssue(issues, `${path}.field`, 'invalid_finding_field', 'Finding field must be a non-empty string.');
         valid = false;
       }
-      if (typeof subject !== 'string') {
-        addIssue(issues, `${path}.subject`, 'invalid_finding_subject', 'Finding subject must be a string.');
+      if (typeof subject !== 'string' || hasUnpairedSurrogate(subject)) {
+        addIssue(issues, `${path}.subject`, 'invalid_finding_subject', 'Finding subject must be a valid UTF-16 string.');
         valid = false;
       }
       if (typeof kind !== 'string' || !FINDING_KIND_SET.has(kind as FindingKind)) {
         addIssue(issues, `${path}.kind`, 'invalid_finding_kind', 'Finding kind is invalid.');
         valid = false;
       }
-      if (typeof value !== 'string') {
-        addIssue(issues, `${path}.value`, 'invalid_finding_value', 'Finding value must be a string.');
+      if (typeof value !== 'string' || hasUnpairedSurrogate(value)) {
+        addIssue(issues, `${path}.value`, 'invalid_finding_value', 'Finding value must be a valid UTF-16 string.');
         valid = false;
       }
-      if (unit !== null && typeof unit !== 'string') {
-        addIssue(issues, `${path}.unit`, 'invalid_finding_unit', 'Finding unit must be a string or null.');
+      if (unit !== null && (typeof unit !== 'string' || hasUnpairedSurrogate(unit))) {
+        addIssue(issues, `${path}.unit`, 'invalid_finding_unit', 'Finding unit must be a valid UTF-16 string or null.');
         valid = false;
       }
       if (typeof owner !== 'string' || !OWNER_PARTY_SET.has(owner as OwnerParty)) {
@@ -2136,12 +2150,15 @@ export function validateAndParseImportDetailed(
         addIssue(issues, `${path}.release`, 'invalid_release_scope', 'Finding release scope is invalid.');
         valid = false;
       }
-      if (condition !== null && typeof condition !== 'string') {
+      if (
+        condition !== null &&
+        (typeof condition !== 'string' || hasUnpairedSurrogate(condition))
+      ) {
         addIssue(
           issues,
           `${path}.condition`,
           'invalid_finding_condition',
-          'Finding condition must be a string or null.'
+          'Finding condition must be a valid UTF-16 string or null.'
         );
         valid = false;
       }
@@ -2157,12 +2174,16 @@ export function validateAndParseImportDetailed(
         );
         valid = false;
       }
-      if (priorSupportedValue !== null && typeof priorSupportedValue !== 'string') {
+      if (
+        priorSupportedValue !== null &&
+        (typeof priorSupportedValue !== 'string' ||
+          hasUnpairedSurrogate(priorSupportedValue))
+      ) {
         addIssue(
           issues,
           `${path}.priorSupportedValue`,
           'invalid_prior_value',
-          'Finding priorSupportedValue must be a string or null.'
+          'Finding priorSupportedValue must be a valid UTF-16 string or null.'
         );
         valid = false;
       }
@@ -2450,8 +2471,17 @@ export function validateAndParseImportDetailed(
         addIssue(issues, `${path}.field`, 'invalid_field', 'OpenDecision field must be a non-empty string.');
         valid = false;
       }
-      if (typeof subject !== 'string') {
-        addIssue(issues, `${path}.subject`, 'invalid_subject', 'OpenDecision subject must be a string.');
+      if (
+        typeof subject !== 'string' ||
+        subject.length > MAX_RECOVERY_QUESTION_ID_LENGTH ||
+        hasUnpairedSurrogate(subject)
+      ) {
+        addIssue(
+          issues,
+          `${path}.subject`,
+          'invalid_subject',
+          `OpenDecision subject must be a valid UTF-16 string of at most ${MAX_RECOVERY_QUESTION_ID_LENGTH} characters.`
+        );
         valid = false;
       }
       if (typeof release !== 'string' || !RELEASE_SCOPE_SET.has(release as ReleaseScope)) {
@@ -2733,8 +2763,8 @@ export function validateAndParseImportDetailed(
         );
         valid = false;
       }
-      if (typeof wording !== 'string') {
-        addIssue(issues, `${path}.wording`, 'invalid_wording', 'Question wording must be a string.');
+      if (typeof wording !== 'string' || hasUnpairedSurrogate(wording)) {
+        addIssue(issues, `${path}.wording`, 'invalid_wording', 'Question wording must be a valid UTF-16 string.');
         valid = false;
       }
       if (typeof selected !== 'boolean') {
