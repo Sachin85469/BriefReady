@@ -52,4 +52,4 @@ If Khushi is unavailable, check findings and transitions independently against t
 
 **Done when** a new request produces source-backed findings, a changed amount cannot inherit acceptance, a late suggestion cannot overwrite a human edit and the public walkthrough works without AI. Give Kalpak actual test IDs, build identity and limitations. Describe work personally completed only.
 
-Sachin can also use his personal `agent.md` on his own machine. It is intentionally absent from teammates' clones. Keep all private records, answers, original documents and additional planning files outside Git. Follow the [shared filing assumptions](01%20Updated%20Round%202%20plan.md) and report real work only. Kalpak prepares the package. No role sheet appoints a submitter.
+Sachin can also use his personal `agent.md` on his own machine. It is intentionally absent from teammates' clones. Keep all private records, answers, original documents and additional planning files outside Git. Follow the [submission instructions](01%20Updated%20Round%202%20plan.md) and report real work only. Kalpak prepares the package. Only the team leader submits the one team entry.

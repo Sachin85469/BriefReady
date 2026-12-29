@@ -2,7 +2,7 @@
 
 **Round 2 assignment · Work unstarted.** Begin implementation only after separate approval. Own the screen, authoritative editor state, user choices and exact text that leaves the clipboard. A first-time judge should finish without a tutorial.
 
-**[Private team handoff](00%20Start%20here.md).** Use [Khushi's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. Keep your personal guide, standalone mock files, screenshots and saved projects outside Git. Setup grants no staging, commit or push permission. Use the [filing assumptions](01%20Updated%20Round%202%20plan.md).
+**[Private team handoff](00%20Start%20here.md).** Use [Khushi's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. Keep your personal guide, standalone mock files, screenshots and saved projects outside Git. Setup grants no staging, commit or push permission. See the [leader-only submission instructions](01%20Updated%20Round%202%20plan.md).
 
 Use [02 Architecture and contracts](02%20Architecture%20and%20contracts.md), [03 Roadmap](03%20Roadmap%20and%20integration.md) and [04 Tests](04%20Tests%20and%20demo.md). The submitted proposal's pp. 3–6 and 9–10 show the intended actions. Reproduce the behaviour in a usable web layout.
 

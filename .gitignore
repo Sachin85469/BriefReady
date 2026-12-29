@@ -49,20 +49,20 @@
 /00 - Start here.txt
 /[0-9][0-9] - */
 
-# Allow only these eleven files inside the execution folder.
-!/11 - Round 2 execution/
-/11 - Round 2 execution/**
-!/11 - Round 2 execution/00 Start here.md
-!/11 - Round 2 execution/01 Updated Round 2 plan.md
-!/11 - Round 2 execution/02 Architecture and contracts.md
-!/11 - Round 2 execution/03 Roadmap and integration.md
-!/11 - Round 2 execution/04 Tests and demo.md
-!/11 - Round 2 execution/05 Teammate prompts.md
-!/11 - Round 2 execution/Sachin.md
-!/11 - Round 2 execution/Khushi.md
-!/11 - Round 2 execution/Mansi.md
-!/11 - Round 2 execution/Kalpak.md
-!/11 - Round 2 execution/Team agent prompt.md
+# Only the named planning files at the repository root.
+!/PROJECT.md
+!/RESEARCH.md
+!/00 Start here.md
+!/01 Updated Round 2 plan.md
+!/02 Architecture and contracts.md
+!/03 Roadmap and integration.md
+!/04 Tests and demo.md
+!/05 Teammate prompts.md
+!/Sachin.md
+!/Khushi.md
+!/Mansi.md
+!/Kalpak.md
+!/Team agent prompt.md
 
 /TechBloom - Project archive.zip
 *.zip

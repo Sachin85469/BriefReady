@@ -10,22 +10,21 @@ This is the current working plan. It supersedes the scheduling and implementatio
 
 **Planning choices.** Focus on one English website request, one subsequent reply, a browser-owned draft and a small optional AI review. Ship the complete local workflow first. Treat the single-reply comparison and changed-quantity protection as important commitments even though the basic assignment centres on one request.
 
-**Open decisions.** The team has confirmed the 1 January deadline. The filing method remains unresolved. API eligibility, funding, model access and actual behaviour are unverified. The repository is private. No public release, new access permission or submission is authorised by this plan.
+**Open decisions.** API eligibility, funding, model access and actual behaviour are unverified. The repository is private. No public release, new access permission or submission is authorised by this plan.
 
 ## 2. Time and filing
 
-| Source | Stated close in IST | Who files |
-|---|---|---|
-| Latest team instruction | 1 January 2027. Use the email's 10 am IST cutoff for planning | Unresolved |
-| Selection email supplied by the team | 1 January 2027 at 10 am. The email calls this Thursday, although the date is Friday | Leader only, one entry |
-| [CodeOfDuty event page](https://wecodecoders.in/events/codeofduty), timeline and rules 17–18 as reviewed | Saturday 2 January 2027 at 10 am | Each participant files once |
+**Confirmed team instruction.** Only the team leader submits one Round 2 entry for TechBloom. The final date is **1 January 2027**. Other members contribute to that entry and do not file separately.
 
-The opening is 29 December at 10 am IST. Around 12:37 pm on the 29th, roughly 69 hours remained to the earlier stated date, including rest. Recalculate from the real start. Do not restart the 72-hour clock or rely on a fourth day.
+**Planning time.** The selection email gives **10 am IST**. The team did not separately confirm the time. Use the stated date despite the email's weekday mismatch.
 
-- Plan to **1 January at 10 am IST**. Aim for a usable submission package on **30 December by 10 pm**. The email's weekday mismatch warrants a check of the live form when authorised. Do not rely on 2 January.
-- Kalpak should reconcile the latest written organiser guidance and live form when authorised. Keep a record of date, time zone, contributor fields and number of entries. No outreach in this planning phase.
-- Prepare one release, one set of links and four accurate individual contribution statements. If the leader-only instruction is confirmed, use a single authorised submitter. If individual filings are confirmed, each person files their own entry. Escalate unresolved contradictions to the team before filing. Never send speculative duplicates.
-- With the earlier date still in force for planning, target **31 December by 10 pm** for submission if permitted. Keep 1 January morning for contingency. An earlier confirmed close overrides all later blocks.
+**Historical note.** When previously reviewed, the [CodeOfDuty event page](https://wecodecoders.in/events/codeofduty) listed 2 January 2027 at 10 am IST and individual submissions. This records the earlier discrepancy only. The page has not been rechecked for this update.
+
+The opening is 29 December at 10 am IST. Around 12:37 pm on the 29th, roughly 69 hours remained to the email's planning cutoff, including rest. Recalculate from the real start. Do not restart the 72-hour clock or rely on a fourth day.
+
+- Aim for a usable package by **30 December, 10 pm IST**. When authorised, Kalpak checks the form fields and any displayed closing time. No outreach in this planning phase.
+- Prepare one release, one set of links and four accurate contribution statements. Each member verifies their own statement. Kalpak hands the combined package to the team leader.
+- Target **31 December, 10 pm IST** for the leader's submission if permitted. Keep 1 January morning for contingency only. Check for an existing confirmation before any retry.
 
 ## 3. What earns the points
 
@@ -124,13 +123,13 @@ State the actual shipped baseline. Replace a commitment if already delivered in 
 - **Repository.** Verify judge access without sign-in, exact release identity, required dependencies and reproducible setup. The private repository and the requested public access currently conflict. Only the owner can authorise exposure. Review the full history and secrets before any later publication decision.
 - **Updated Round 2 PDF.** Keep separate from Round 1. Show completed features, deployed architecture, actual technologies and external services, reasoned changes, tests and limitations, individual contributions, licences, reused material, significant AI assistance and three Round 3 improvements.
 - **Evidence.** Keep a local register with proposal page, promise, implementation status, test ID, observed outcome, release identifier, owner and explanation of any change. Keep untested work explicitly marked. Distinguish team trials, simulations and genuine feedback.
-- **Git policy.** The owner will handle one private BriefReady handoff covering the 11 Markdown files in [00](00%20Start%20here.md) and root `.gitignore`. The handoff gives agents and teammates no standing authority to stage, commit, push or share files. Future Git work is limited to separately authorised product code and code tests. Other non-code configuration needs an explicit user decision.
+- **Git policy.** The owner handles the private BriefReady handoff. The Markdown files listed in [00](00%20Start%20here.md), including the [project guide](PROJECT.md) and [research notes](RESEARCH.md), sit alongside `.gitignore` at the repository root. The handoff gives agents and teammates no standing authority to stage, commit, push or share files. Future Git work is limited to separately authorised product code and code tests. Other non-code configuration needs an explicit user decision.
 - **Setup documentation.** A clone containing the handoff includes the working instructions. Original Word sources, submission PDFs, ZIPs, personal `agent.md`, credentials and private records stay outside Git. Keep README files, example environment files and standalone JSON fixtures outside this handoff. If judges need more setup material, propose a separate PDF or approved channel. Flag an in-repository requirement for the owner before changing scope.
-- **Filing.** Confirm the actual form, deadline and submitter count, then test the app, source and PDF links signed out. Only authorised humans file when ready. Retain evidence of each required filing.
+- **Filing.** Check the official form and test the app, source and PDF links signed out. Only the team leader submits the single team entry and retains its confirmation.
 
 ### Existing ignore rules and remaining decisions
 
-The root `.gitignore` excludes personal `agent.md` and all numbered materials except the 11 named handoff files. The following pre-existing non-code or mixed-purpose exceptions are outside this handoff. Visibility grants no permission to include them.
+The root `.gitignore` excludes personal `agent.md` and every numbered material folder. Its Markdown exceptions match exact filenames at the repository root. The following pre-existing non-code or mixed-purpose exceptions are outside this handoff. Visibility grants no permission to include them.
 
 | Purpose | Existing exceptions outside protected folders |
 |---|---|

@@ -1,6 +1,6 @@
 # Kalpak Vinod Arage | Product, research, testing and submission preparation
 
-**Round 2 assignment · Work unstarted.** Own the product policy, private evaluation design, independent checks and the evidence that will support submission. Preparing the package does not appoint you as submitter. No outreach, filing or publication is authorised now.
+**Round 2 assignment · Work unstarted.** Own the product policy, private evaluation design, independent checks and the evidence that will support submission. Prepare the package for the team leader. No outreach, filing or publication is authorised now.
 
 **[Private team handoff](00%20Start%20here.md).** Use [Kalpak's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. Keep private research, evaluation records, evidence, original documents and personal guides outside Git. No staging, commit or push is authorised here.
 
@@ -45,13 +45,13 @@ Select only questions that the actual request leaves open. Keep other unresolved
 
 | Target IST | Output and acceptance |
 |---|---|
-| First working hour | Deliver public policy and labels, begin independent case freeze and flag the filing conflict. Do not block UI and service simulation |
+| First working hour | Deliver public policy and labels, begin independent case freeze and list the evidence needed for the team leader's entry. Do not block UI and service simulation |
 | 29 Dec, 5 pm | Paste a fresh non-holdout message. Confirm the source, quantities and findings change. A fixture-only screen does not pass |
 | 29 Dec, 10 pm | Record the first point a new user needs help. Inspect the actual copied results. Open the promise register locally when authorised |
 | 30 Dec, 10 am | Run the first-request walkthrough without narration and with API blocked. Have the tester identify promised work, inspect a quote and copy a question |
 | 30 Dec, 2–6 pm | Complete AT13 steps 1–7 with Mansi. Check AT08–10, AT18, AT19 and AT24. Verify separate asset duties, unchanged acceptance and the two-to-ten warning |
 | 30 Dec, 10 pm | Prepare a candidate package using actual features, screens, contributions and limitations. Record AT20 access status and AT21–22 or an explicit save/reopen deferral. API outage survival alone never proves restoration. List any filing or evidence blocker |
-| 31 Dec if the deadline permits | Freeze the candidate, run and score the comparison, separate retests, verify final links with Mansi and hand off to the confirmed submitter or submitters |
+| 31 Dec | Freeze the candidate, run and score the comparison, separate retests, verify final links with Mansi and hand the single package to the team leader for the 10 pm IST submission target |
 
 If an independent tester becomes available and participation is authorised, use a fictional request and consented anonymous notes. Record unassisted, assisted or incomplete, hesitation and concrete wrong turns. Do not count team trials, AI personas or public online reports as direct freelancer validation.
 
@@ -63,8 +63,8 @@ If the build arrives late, shorten the trial transparently. If a feature is unav
 
 ## Submission decisions
 
-- The team confirms **1 January 2027**. Use the email's **10 am IST** cutoff. The email asks for one leader entry while the [event page](https://wecodecoders.in/events/codeofduty) lists individual entries and a later date. Keep the earlier deadline. When authorised, check the latest written group instruction and live form before choosing who files. Do not send a message or file an entry now.
-- Prepare one set of links and four factual contribution statements. Use TechBloom and the full names in the four shared role headings. The owner can cross-check them against p. 14 of the locally retained proposal. Each member verifies their own account.
+- **Only the team leader submits one entry by 1 January 2027.** Use the selection email's **10 am IST** as the planning cutoff. The team did not separately confirm the time. See the [submission plan](01%20Updated%20Round%202%20plan.md) for the historical discrepancy. When authorised, check the form fields and any displayed closing time.
+- Prepare one set of links and four factual contribution statements for the same entry. Use TechBloom and the full names in the four shared role headings. The owner can cross-check them against p. 14 of the locally retained proposal. Each member verifies their own statement without filing separately.
 - Preserve Round 1. The separate updated PDF should cover the shipped workflow, technology and data flow, actual AI use, changes from the proposal, user evidence, limitations, licences, contributions and three verifiable Round 3 improvements. Link each assertion to a release and test ID.
 - Verify the app, repository and PDF signed out when authorised. Flag a private link, ignored README or requested source documentation for an owner decision. The private team handoff does not authorise making the repository public. Submission PDFs and actual assessment records stay outside Git. No access changes or uploads by default.
 

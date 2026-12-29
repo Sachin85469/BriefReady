@@ -2,7 +2,7 @@
 
 **Round 2 assignment · Work unstarted.** Own independent static delivery, API validation, privacy controls, recovery tests and release identity. No installation, service activation, spending, deployment, scheduling, access change or publication is authorised by this document.
 
-**[Private team handoff](00%20Start%20here.md).** Use [Mansi's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. No staging, commit or push is authorised here. Identify any required manifest, lockfile, workflow or hosting setting by path and explain the effect on reproducibility. Those files need a separate user decision. Use the [exception list and filing assumptions](01%20Updated%20Round%202%20plan.md).
+**[Private team handoff](00%20Start%20here.md).** Use [Mansi's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. No staging, commit or push is authorised here. Identify any required manifest, lockfile, workflow or hosting setting by path and explain the effect on reproducibility. Those files need a separate user decision. See the [exception list and leader-only submission instructions](01%20Updated%20Round%202%20plan.md).
 
 Use the [contracts](02%20Architecture%20and%20contracts.md), [checkpoints](03%20Roadmap%20and%20integration.md) and [tests](04%20Tests%20and%20demo.md). The submitted proposal's pp. 7–13 describe the intended network boundary and fallback.
 

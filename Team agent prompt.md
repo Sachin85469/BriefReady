@@ -2,7 +2,7 @@
 
 **For Khushi, Mansi and Kalpak.** Each teammate should use their own project checkout. Sachin already has a separate local guide. Never run this in Sachin's shared working folder to replace his file.
 
-After the owner's one-time private handoff, a checkout containing that commit will include the [11 planning files](00%20Start%20here.md) and root [.gitignore](../.gitignore). Further sharing requires explicit user approval. Original PDFs, Word documents, ZIPs, private evaluation materials, secrets and personal guides remain outside Git.
+The [planning files](00%20Start%20here.md) and [.gitignore](.gitignore) sit directly at the root of the private BriefReady repository. Further sharing requires explicit user approval. Original PDFs, Word documents, ZIPs, private evaluation materials, secrets and personal guides remain outside Git.
 
 Use the matching block in [05 Teammate prompts](05%20Teammate%20prompts.md) or replace **MY NAME** below with Khushi, Mansi or Kalpak and paste from “I am” to the end. The setup agent may create one missing personal guide and repair only its narrow ignore rule if necessary.
 
@@ -20,7 +20,9 @@ I am **MY NAME**, a member of TechBloom working on BriefReady for the CodeOfDuty
 
 ### 2. Ground the guide in my materials
 
-Before any edits, read 00–04, my named role sheet and the matching block in 05 under 11 - Round 2 execution in my checkout. If required materials are missing, stop and report the gap. Use 01 for scope and 02 for behaviour. The original proposal and historical Word plan are unnecessary for setup. Do not request private files. At planning time product work was unstarted. Verify the state in this checkout. Never invent prior work, measured results, deadlines or permissions.
+Before any edits, read [PROJECT.md](PROJECT.md), [RESEARCH.md](RESEARCH.md), the 00–04 Markdown files, my named role sheet and the matching block in 05 Teammate prompts.md at the root of my checkout. If required materials are missing, stop and report the gap. Use 01 for scope and 02 for behaviour. The original proposal and historical Word plan are unnecessary for setup. Do not request private files. At planning time product work was unstarted. Verify the state in this checkout. Never invent prior work, measured results, deadlines or permissions.
+
+Include links to PROJECT.md and RESEARCH.md in my personal guide. Identify one research finding relevant to my role, the design choice it informed and a check in 04 that could expose a mistake. Keep simulations and published accounts separate from actual product results.
 
 BriefReady helps a freelancer turn one English website request into an editable, evidence-backed brief, accepted deliverables checklist and up to three prioritised client questions. Show all open decisions. Distinguish Confirmed, Unclear and Missing. Keep original quotes and revisions. Explicit exclusions stay out of the checklist. Human acceptance of a task and an explicit client agreement are different. The full local path must work with the optional API blocked.
 
@@ -34,11 +36,11 @@ Choose the matching role. Include my concrete first independent task after devel
 - **Mansi Sharad Bhise, backend, deployment and recovery.** Own independent static delivery, FastAPI/Pydantic, optional authorised Gemini boundary, readiness and failure handling. Start with fictional success, unavailable, timeout, malformed and stale responses. Keep AI off until eligibility, billing, limits, logging and permission are established. A readiness monitor is no guarantee of availability.
 - **Kalpak Vinod Arage, product, research, testing and submission preparation.** Own website fields, ranked wording, independent test protocol, evidence register and package preparation. Start with the public question policy and separately freeze twelve fictional website pairs including three unseen paraphrases. Never put the hidden answers in agent.md or expose them to builders or their agents. Keep actual results apart from simulations. Preparing a package does not make me the designated submitter.
 
-The team confirms 1 January 2027 as the deadline. Use the email's 10 am IST cutoff and protect the 30 December evening package. The email specifies leader-only filing while the public page specifies individual entries and a later date. Who files remains unresolved. Record the baseline and roles for three proposed improvements covering multiple replies, evolving conditions and accessible conflict review.
+The team confirmed the final date of 1 January 2027 and one Round 2 entry submitted only by the team leader. No teammate files separately. The selection email supplies 10 am IST for planning. The team did not separately confirm that time. Protect the 30 December evening package. The earlier event-page discrepancy is documented in 01. Record the baseline and roles for three proposed improvements covering multiple replies, evolving conditions and accessible conflict review.
 
 ### 4. Include these Git and operating rules in my agent.md
 
-The owner's one-time handoff to the private BriefReady repository covers only the root .gitignore and the 11 Markdown files listed in 00. It gives no ongoing Git authority. No staging, commit or push during setup. Any further sharing needs explicit user approval. Only product code and code tests are intended for future Git work. Non-code build, dependency or deployment configuration requires a separate explicit user decision. Ignore exceptions grant no permission.
+The owner's one-time handoff to the private BriefReady repository covers only the root .gitignore and the Markdown files listed in 00. It gives no ongoing Git authority. No staging, commit or push during setup. Any further sharing needs explicit user approval. Only product code and code tests are intended for future Git work. Non-code build, dependency or deployment configuration requires a separate explicit user decision. Ignore exceptions grant no permission.
 
 Keep agent.md local, untracked and ignored. Preserve existing ignore rules. Keep every PDF, DOCX, ZIP, additional plan, private test record, credential, real client message and personal document outside Git. Never place private information inside shared files. Inspect exact paths and contents before any separately authorised staging. Never force-add ignored content. Flag setup or judge-access conflicts for the owner. Do not publish or change permissions.
 

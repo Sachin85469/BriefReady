@@ -4,12 +4,14 @@
 
 The first release should let a freelancer paste an unfamiliar website request, inspect the client's words, correct the draft, choose the work they accept and copy a usable result. The judge should be able to do this alone with the optional API switched off.
 
-These files capture the team's two design discussions for a one-time handoff through the private BriefReady repository. The owner will review, stage, commit and push the handoff personally. This pack grants no ongoing Git authority or permission to implement, install, deploy, publish or submit. All checkpoints and tests are targets until someone records real evidence.
+These files capture the team's two design discussions for a one-time handoff through the private BriefReady repository. The owner handles Git changes. This pack grants no ongoing Git authority or permission to implement, install, deploy, publish or submit. All checkpoints and tests are targets until someone records real evidence.
 
 ## Choose your starting point
 
 | Read | Use it for |
 |---|---|
+| [PROJECT.md](PROJECT.md) | Start here for the freelancer's problem, one worked decision, boundaries and open questions |
+| [RESEARCH.md](RESEARCH.md) | Read next for the sources behind the choices, competitor overlap and risks to test |
 | [01 Updated Round 2 plan](01%20Updated%20Round%202%20plan.md) | Current scope, scoring, changes from Round 1, trade-offs, cuts and submission requirements |
 | [02 Architecture and contracts](02%20Architecture%20and%20contracts.md) | Shared meanings, source identity, state transitions, client output and API boundaries |
 | [03 Roadmap and integration](03%20Roadmap%20and%20integration.md) | Parallel starts, dependencies, deadlines and integration failures |
@@ -32,13 +34,13 @@ Open your own file and the shared contracts. Use the **public** examples in 04 i
 
 ## Which material governs?
 
-1. The team has confirmed **1 January 2027** as the deadline. Plan to the selection email's **10 am IST** cutoff and prepare an early package by **30 December, 10 pm IST**. Do not rely on the public page's later date. Who submits remains open. The email specifies one leader entry and the page specifies individual entries. Kalpak checks the latest instructions when authorised.
+1. **Only the team leader submits one Round 2 entry for TechBloom by 1 January 2027.** Other members do not submit separately. Use **10 am IST** from the selection email for planning. The team confirmed the date and filing rule, without separately confirming the time. Prepare an early package by **30 December, 10 pm IST**. See the [plan](01%20Updated%20Round%202%20plan.md) for the earlier event-page discrepancy.
 2. The official problem statement defines the expected product and scoring. The submitted 14-page PDF records the team's promises. The original Round 2 Word plan is the historical baseline. These source documents stay on the owner's machine. The local files 01–04 contain the working decisions needed to start without the originals.
 3. References such as “proposal p. 10” identify the local source, not a file expected in a clone. Use 01 for scope, 02 for behaviour, 03 for coordination and 04 for tests. If a decision needs the exact original wording, flag it for the owner. Treat older handoffs and mixed-domain cases as rehearsal material.
 
 ## One-time private handoff
 
-The handoff covers exactly 12 paths. These are the root [.gitignore](../.gitignore) and 11 Markdown files in `11 - Round 2 execution` — this index, 01–05, the four named role sheets and Team agent prompt.md. A checkout containing the owner's handoff commit includes the pack. Start with the links above. If materials are missing, check the checkout before setup.
+The private handoff contains 13 Markdown files and [.gitignore](.gitignore) at the repository root. The Markdown files are this index, PROJECT.md, RESEARCH.md, 01–05, the four named role sheets and Team agent prompt.md. If any files are missing from the root, check the checkout before setup.
 
 Personal `agent.md` files, original PDFs and DOCX files, ZIPs, older material, screenshots, exports, credentials, client messages, private cases, answers and scoring records stay outside Git. The development examples in 04 are fictional. Keep sensitive records out of any synced or shared folder.
 
