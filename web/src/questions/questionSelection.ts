@@ -1,5 +1,5 @@
 import { rankQuestions } from "./rankQuestions.ts"
-import type { DecisionRef, QuestionDecision, RankedQuestion } from "./rankQuestions.ts"
+import type { DecisionRef, QuestionDecisionInput, RankedQuestion } from "./rankQuestions.ts"
 
 const selectionLimit = 3
 
@@ -29,7 +29,7 @@ export type QuestionSelectionEvent = { readonly draftRevision: number } & (
 export interface QuestionDecisionUpdate {
   readonly type: "decisionsChanged"
   readonly draftRevision: number
-  readonly decisions: readonly QuestionDecision[]
+  readonly decisions: readonly QuestionDecisionInput[]
 }
 
 export interface QuestionOption extends RankedQuestion {
@@ -43,7 +43,7 @@ function defaultIds(ranked: readonly RankedQuestion[]): string[] {
   return ranked.slice(0, selectionLimit).map(question => question.questionId)
 }
 
-export function createQuestionState(decisions: readonly QuestionDecision[], draftRevision: number): QuestionState {
+export function createQuestionState(decisions: readonly QuestionDecisionInput[], draftRevision: number): QuestionState {
   const rankedQuestions = rankQuestions(decisions)
   return { draftRevision, mode: "default", rankedQuestions, selectedIds: defaultIds(rankedQuestions), edits: {} }
 }
@@ -56,9 +56,12 @@ function versionKey(decisions: readonly DecisionRef[]): string {
   ]))
 }
 
-function reconcileDecisions(state: QuestionState, update: QuestionDecisionUpdate): QuestionState {
-  if (update.draftRevision < state.draftRevision) return state
-  const rankedQuestions = rankQuestions(update.decisions)
+/** Restore the same choices from either a previous panel state or project question records. */
+export function reconcileRankedQuestions(
+  state: Pick<QuestionState, "mode" | "selectedIds" | "edits">,
+  rankedQuestions: readonly RankedQuestion[],
+  draftRevision: number,
+): QuestionState {
   const openIds = new Set(rankedQuestions.map(q => q.questionId))
   const edits: Record<string, WordingEdit> = {}
 
@@ -71,15 +74,18 @@ function reconcileDecisions(state: QuestionState, update: QuestionDecisionUpdate
 
   const selectedIds = state.mode === "default"
     ? defaultIds(rankedQuestions)
-    : state.selectedIds.filter(id => openIds.has(id))
-  return { draftRevision: update.draftRevision, mode: state.mode, rankedQuestions, selectedIds, edits }
+    : [...new Set(state.selectedIds)].filter(id => openIds.has(id)).slice(0, selectionLimit)
+  return { draftRevision, mode: state.mode, rankedQuestions, selectedIds, edits }
 }
 
 export function reduceQuestionSelection(
   state: QuestionState,
   action: QuestionSelectionEvent | QuestionDecisionUpdate,
 ): QuestionState {
-  if (action.type === "decisionsChanged") return reconcileDecisions(state, action)
+  if (action.type === "decisionsChanged") {
+    if (action.draftRevision < state.draftRevision) return state
+    return reconcileRankedQuestions(state, rankQuestions(action.decisions), action.draftRevision)
+  }
   if (action.draftRevision !== state.draftRevision) return state
   if (action.type === "reset") {
     return { ...state, mode: "default", selectedIds: defaultIds(state.rankedQuestions), edits: {} }

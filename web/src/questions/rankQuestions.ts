@@ -1,5 +1,5 @@
-import { fieldOrder, fieldReasons, priorityOrder, questionBank } from "./questionBank.ts"
-import type { FieldGroup, PriorityGroup, QuestionField, QuoteImpact } from "./questionBank.ts"
+import { fieldOrder, fieldReasons, isBankField, otherFieldPrompt, priorityOrder, questionBank } from "./questionBank.ts"
+import type { FieldGroup, PriorityGroup, QuoteImpact } from "./questionBank.ts"
 
 export type { PriorityGroup, QuestionField, QuoteImpact } from "./questionBank.ts"
 
@@ -10,26 +10,31 @@ export interface FindingRef {
 
 export interface DecisionRef {
   readonly decisionId: string
-  readonly decisionRevision: number
+  /** Null when the source supplies only finding revisions. */
+  readonly decisionRevision: number | null
   readonly affectedFindings: readonly FindingRef[]
 }
 
 /** The current decision record, including missing fields with no linked quote. */
-export interface QuestionDecision extends DecisionRef {
-  readonly field: QuestionField
+export interface QuestionDecision<Revision extends number | null = number> extends DecisionRef {
+  readonly decisionRevision: Revision
+  readonly field: string
   readonly subject: string
   readonly release: string
   readonly conflict: boolean
   readonly possibleFeeChange: boolean
   readonly sourceOrder?: number
   readonly status: "open" | "answered" | "irrelevant"
-  readonly threatenedCommitment: boolean
-  readonly newInReply: boolean
+  readonly threatenedCommitment: boolean | null
+  readonly newInReply: boolean | null
 }
+
+/** The shared OpenDecision producer may omit its own revision. Local versioned callers keep a numeric revision. */
+export type QuestionDecisionInput = QuestionDecision<number | null>
 
 export interface RankedQuestion {
   readonly questionId: string
-  readonly field: QuestionField
+  readonly field: string
   readonly subject: string
   readonly release: string
   readonly affectedDecisions: readonly DecisionRef[]
@@ -40,7 +45,8 @@ export interface RankedQuestion {
   readonly quoteImpact: readonly QuoteImpact[]
 }
 
-type DecisionGroup = [QuestionDecision, ...QuestionDecision[]]
+type DecisionGroup = [QuestionDecisionInput, ...QuestionDecisionInput[]]
+const fieldPositions = new Map<string, number>(fieldOrder.map((field, index) => [field, index]))
 
 function compareText(left: string, right: string): number {
   if (left === right) return 0
@@ -49,7 +55,7 @@ function compareText(left: string, right: string): number {
 
 function priorityFor(
   group: FieldGroup,
-  decisions: readonly QuestionDecision[],
+  decisions: readonly QuestionDecisionInput[],
 ): Pick<RankedQuestion, "priorityGroup" | "reason"> {
   if (decisions.some(decision => decision.conflict)) {
     return { priorityGroup: "conflict", reason: "The linked terms conflict and need clarification." }
@@ -63,8 +69,8 @@ function priorityFor(
   return { priorityGroup: group, reason: fieldReasons[group] }
 }
 
-function linkedDecisions(members: readonly QuestionDecision[]): DecisionRef[] {
-  const byVersion = new Map<string, { decision: QuestionDecision; findings: Map<string, FindingRef> }>()
+function linkedDecisions(members: readonly QuestionDecisionInput[]): DecisionRef[] {
+  const byVersion = new Map<string, { decision: QuestionDecisionInput; findings: Map<string, FindingRef> }>()
   for (const decision of members) {
     const key = JSON.stringify([decision.decisionId, decision.decisionRevision])
     let links = byVersion.get(key)
@@ -82,12 +88,12 @@ function linkedDecisions(members: readonly QuestionDecision[]): DecisionRef[] {
     affectedFindings: Array.from(findings.values()).sort((a, b) =>
       compareText(a.findingId, b.findingId) || a.findingRevision - b.findingRevision),
   }))
-  return refs.sort((a, b) => compareText(a.decisionId, b.decisionId) || a.decisionRevision - b.decisionRevision)
+  return refs.sort((a, b) => compareText(a.decisionId, b.decisionId) || (a.decisionRevision ?? -1) - (b.decisionRevision ?? -1))
 }
 
 function rankGroup(questionId: string, members: Readonly<DecisionGroup>): RankedQuestion {
   const { field, subject, release } = members[0]
-  const entry = questionBank[field]
+  const entry = isBankField(field) ? questionBank[field] : otherFieldPrompt
   const quoteImpact = [...entry.quoteImpact]
   if (members.some(decision => decision.possibleFeeChange) && !quoteImpact.includes("price")) {
     quoteImpact.unshift("price")
@@ -116,11 +122,13 @@ function compareQuestions(left: RankedQuestion, right: RankedQuestion): number {
   const leftOrder = left.sourceOrder ?? Infinity
   const rightOrder = right.sourceOrder ?? Infinity
   if (leftOrder !== rightOrder) return leftOrder - rightOrder
-  return fieldOrder.indexOf(left.field) - fieldOrder.indexOf(right.field) || compareText(left.questionId, right.questionId)
+  const leftField = fieldPositions.get(left.field) ?? fieldOrder.length
+  const rightField = fieldPositions.get(right.field) ?? fieldOrder.length
+  return leftField - rightField || compareText(left.questionId, right.questionId)
 }
 
 /** Rank all open questions from one current decision snapshot, before selection. */
-export function rankQuestions(decisions: readonly QuestionDecision[]): RankedQuestion[] {
+export function rankQuestions(decisions: readonly QuestionDecisionInput[]): RankedQuestion[] {
   const groups = new Map<string, DecisionGroup>()
   for (const decision of decisions) {
     if (decision.status !== "open") continue

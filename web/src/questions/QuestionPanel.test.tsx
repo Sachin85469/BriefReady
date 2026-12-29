@@ -184,6 +184,21 @@ test("The warning above the selected list focuses each unselected conflict witho
   expect(selected.queryByRole("alert")).toBeNull()
 })
 
+test("an empty selected question explains how to restore it without changing the selection", async () => {
+  const user = userEvent.setup({ delay: null })
+  const owner = mountOwner(request())
+  const ids = owner.state.selectedIds
+  const editor = wording("Images")
+  await user.clear(editor)
+  expect(editor.getAttribute("aria-invalid")).toBe("true")
+  const warning = screen.getByText(/Enter client wording or remove this question/)
+  expect(editor.getAttribute("aria-describedby")).toBe(warning.id)
+  await user.keyboard("Who provides the photos?")
+  expect(editor.hasAttribute("aria-invalid")).toBe(false)
+  expect(warning.isConnected).toBe(false)
+  expect(owner.state.selectedIds).toEqual(ids)
+})
+
 test("Keyboard removal focuses the open question, and keyboard selection focuses it in the chosen list", async () => {
   const user = userEvent.setup({ delay: null })
   const owner = mountOwner(request())

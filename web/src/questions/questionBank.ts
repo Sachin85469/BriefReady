@@ -1,6 +1,6 @@
 export const priorityOrder = [
   "conflict", "replyFee", "purpose", "launch", "images", "budget",
-  "hostingAndCopy", "signOff", "style",
+  "hostingAndCopy", "signOff", "style", "other",
 ] as const
 
 export type PriorityGroup = (typeof priorityOrder)[number]
@@ -15,6 +15,7 @@ export const fieldReasons: Readonly<Record<FieldGroup, string>> = {
   hostingAndCopy: "Responsibility for hosting and text affects the work to include.",
   signOff: "The approval process determines when the work is complete.",
   style: "A design reference gives the reviewer and designer a common target.",
+  other: "This open decision needs clarification before its scope is clear.",
 }
 
 function prompt(group: FieldGroup, wording: string, ...quoteImpact: readonly QuoteImpact[]) {
@@ -51,3 +52,10 @@ export const questionBank = {
 
 export type QuestionField = keyof typeof questionBank
 export const fieldOrder: readonly QuestionField[] = Object.keys(questionBank) as QuestionField[]
+
+export function isBankField(field: string): field is QuestionField {
+  return Object.prototype.hasOwnProperty.call(questionBank, field)
+}
+
+// Keep an unfamiliar field visible and editable without putting an unchecked field label into client text.
+export const otherFieldPrompt = prompt("other", "What should we clarify about this part of the website request?")
