@@ -1,0 +1,175 @@
+import { useEffect, useRef, useState } from 'react';
+import { Menu, X } from 'lucide-react';
+import type { AppView } from '../state/reducer';
+import { useLanguage } from '../i18n';
+import { BrandMark } from './BrandMark';
+import { LanguageSelect } from './LanguageSelect';
+
+interface SiteHeaderProps {
+  readonly activeView: AppView;
+  readonly onNavigateView: (view: AppView) => void;
+  readonly onJumpToSection: (sectionId: string) => void;
+}
+
+export function SiteHeader({
+  activeView,
+  onNavigateView,
+  onJumpToSection,
+}: SiteHeaderProps) {
+  const { t } = useLanguage();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [activeView]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuBtnRef.current?.focus();
+      }
+    };
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (
+        headerRef.current &&
+        !headerRef.current.contains(event.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handlePointerDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handlePointerDown);
+    };
+  }, [menuOpen]);
+
+  const handleSection = (sectionId: string) => {
+    setMenuOpen(false);
+    onJumpToSection(sectionId);
+  };
+
+  const handleWorkspace = () => {
+    setMenuOpen(false);
+    onNavigateView('workspace');
+  };
+
+  return (
+    <header className="site-header" ref={headerRef}>
+      <div className="container site-header__inner">
+        <button
+          type="button"
+          className="brand-button"
+          onClick={() => {
+            setMenuOpen(false);
+            onNavigateView('landing');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        >
+          <BrandMark />
+        </button>
+
+        {/* Desktop navigation: How it works, Examples, Language, Get started */}
+        <div className="desktop-controls">
+          <nav className="desktop-nav" aria-label={t.nav.primaryAria}>
+            <button
+              type="button"
+              className="nav-link"
+              onClick={() => handleSection('how-it-works')}
+            >
+              {t.nav.howItWorks}
+            </button>
+            <button
+              type="button"
+              className="nav-link"
+              onClick={() => handleSection('examples')}
+            >
+              {t.nav.examples}
+            </button>
+          </nav>
+
+          <LanguageSelect />
+
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleWorkspace}
+          >
+            {activeView === 'workspace' ? t.nav.workspace : t.nav.getStarted}
+          </button>
+        </div>
+
+        {/* Mobile: Language selector + hamburger menu on the right */}
+        <div className="mobile-controls">
+          <LanguageSelect />
+          <button
+            ref={menuBtnRef}
+            type="button"
+            className="mobile-menu-toggle"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-nav-drawer"
+            aria-label={menuOpen ? t.nav.closeMenu : t.nav.openMenu}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            {menuOpen ? (
+              <X size={20} aria-hidden="true" />
+            ) : (
+              <Menu size={20} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="mobile-nav-drawer"
+        className="mobile-drawer"
+        hidden={!menuOpen}
+      >
+        <nav className="container mobile-drawer__nav" aria-label={t.nav.mobileAria}>
+          <button
+            type="button"
+            className="mobile-drawer__link"
+            aria-current={activeView === 'landing' ? 'page' : undefined}
+            onClick={() => {
+              setMenuOpen(false);
+              onNavigateView('landing');
+            }}
+          >
+            {t.nav.overview}
+          </button>
+          <button
+            type="button"
+            className="mobile-drawer__link"
+            onClick={() => handleSection('how-it-works')}
+          >
+            {t.nav.howItWorks}
+          </button>
+          <button
+            type="button"
+            className="mobile-drawer__link"
+            onClick={() => handleSection('examples')}
+          >
+            {t.nav.examples}
+          </button>
+          <div className="mobile-drawer__cta">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleWorkspace}
+            >
+              {t.nav.getStarted}
+            </button>
+          </div>
+        </nav>
+      </div>
+    </header>
+  );
+}

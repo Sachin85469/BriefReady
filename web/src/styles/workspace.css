@@ -1,0 +1,246 @@
+/* UI2–UI5 Workspace extension styles — extends the existing white/navy/blue system */
+
+.exact-highlight {
+  background-color: var(--color-blue-soft);
+  box-shadow: inset 0 -2px 0 var(--color-blue);
+  color: var(--color-ink);
+  border-radius: 3px;
+  padding-inline: 0.14em;
+}
+
+.exact-highlight--exclusion {
+  background-color: var(--color-excluded-bg);
+  box-shadow: inset 0 -2px 0 var(--color-excluded-border);
+}
+
+.inline-form-box {
+  padding: var(--sp-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-blue-border);
+  background-color: var(--color-bg-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.field-group label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.field-input,
+.field-select {
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-white);
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+}
+
+.field-input:focus,
+.field-select:focus {
+  border-color: var(--color-blue);
+  box-shadow: 0 0 0 3px var(--color-blue-soft);
+  outline: none;
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.checkbox-row input {
+  margin-block-start: 0.2rem;
+  inline-size: 1rem;
+  block-size: 1rem;
+  accent-color: var(--color-blue);
+  flex-shrink: 0;
+}
+
+.phrase-picker {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.phrase-option {
+  inline-size: 100%;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-white);
+  color: var(--color-ink);
+  text-align: start;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.phrase-option:hover {
+  border-color: var(--color-blue);
+  background-color: var(--color-blue-soft);
+}
+
+/* Output Preview Panel (UI3) */
+.output-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  padding: var(--sp-1);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg-muted);
+  border: 1px solid var(--color-border);
+}
+
+.output-tab {
+  min-block-size: 2.375rem;
+  padding: 0.35rem var(--sp-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.output-tab[aria-selected='true'] {
+  background-color: var(--color-white);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-xs);
+}
+
+.output-preview-box {
+  inline-size: 100%;
+  min-block-size: 12rem;
+  padding: var(--sp-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: 0.96rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  resize: vertical;
+}
+
+.snapshot-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.snapshot-card {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.snapshot-card strong {
+  font-size: 0.8125rem;
+  color: var(--color-ink-secondary);
+}
+
+.snapshot-card span {
+  font-size: 0.9rem;
+  color: var(--color-ink);
+}
+
+/* Reply comparison table/grid (UI4) */
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: var(--sp-3);
+  border-block-end: 1px solid var(--color-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.compare-table th {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-ink-secondary);
+  background-color: var(--color-bg-secondary);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.private-notes-box {
+  padding: var(--sp-4);
+  border: 1px dashed var(--color-amber-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-amber-bg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.private-notes-box textarea {
+  inline-size: 100%;
+  min-block-size: 5.5rem;
+  padding: var(--sp-3);
+  border: 1px solid var(--color-amber-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-white);
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.suggestion-card {
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--color-blue-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-blue-soft);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+@media (max-width: 720px) {
+  .form-grid-2,
+  .snapshot-strip {
+    grid-template-columns: 1fr;
+  }
+}
