@@ -2361,3 +2361,619 @@ describe('recovery module — hardened security and integrity regressions', () =
     expect(detailed.metadata.exportedAtIso).toBe('2026-12-29T19:00:00.000Z');
   });
 });
+
+describe('recovery module — replyCompare IDs, invisible/bidi hardening, surrogates, and subject cap', () => {
+  it('accepts replyCompare slug d-reply-* IDs for matching reply.sourceId and open d-licences-* decisions, while rejecting malformed, oversized, cross-source, forged d-licences-*, and replyless IDs', () => {
+    const base = createCleanFullProject();
+    const withReplyCompareIds: Project = {
+      ...base,
+      openDecisions: [
+        ...base.openDecisions,
+        {
+          decisionId: 'd-licences-OD-01',
+          affectedFindingIds: [],
+          affectedFindingRevisions: {},
+          field: 'licences',
+          subject: 'Image licences',
+          release: 'launch',
+          hasConflict: false,
+          possibleFeeChange: true,
+          sourceOrder: 2,
+        },
+      ],
+      questions: [
+        ...base.questions,
+        {
+          questionId: 'Q-rc-basic',
+          affectedDecisionIds: ['d-reply-src-reply-1-featurescope-banner-images-launch'],
+          release: 'launch',
+          priorityGroup: 'reply',
+          wording: 'Are banner images in launch scope?',
+          selected: true,
+          reviewedRevision: 3,
+        },
+        {
+          questionId: 'Q-rc-suffix-2',
+          affectedDecisionIds: ['d-reply-src-reply-1-featurescope-banner-images-later-2'],
+          release: 'later',
+          priorityGroup: 'reply',
+          wording: 'Should the second banner set wait until later?',
+          selected: false,
+          reviewedRevision: 3,
+        },
+        {
+          questionId: 'Q-rc-suffix-10',
+          affectedDecisionIds: ['d-reply-src-reply-1-date-launch-launch-10'],
+          release: 'launch',
+          priorityGroup: 'reply',
+          wording: 'Which launch date applies?',
+          selected: false,
+          reviewedRevision: 3,
+        },
+        {
+          questionId: 'Q-rc-item-fallback',
+          affectedDecisionIds: ['d-reply-src-reply-1-item-item-unknown'],
+          release: 'unknown',
+          priorityGroup: 'reply',
+          wording: 'Can you clarify this reply item?',
+          selected: false,
+          reviewedRevision: 3,
+        },
+        {
+          questionId: 'Q-rc-licences-open',
+          affectedDecisionIds: ['d-licences-OD-01'],
+          release: 'launch',
+          priorityGroup: 'reply',
+          wording: 'Who covers image licences?',
+          selected: false,
+          reviewedRevision: 3,
+        },
+      ],
+    };
+
+    expect(
+      validateAndParseImportDetailed(serializePublicProject(withReplyCompareIds))
+        .ok
+    ).toBe(true);
+
+    // Malformed, cross-source, invalid-suffix, uppercase, and forged d-licences-* IDs rejected.
+    for (const badId of [
+      'd-reply-src-reply-1-featurescope-banner-images-launch-1',
+      'd-reply-src-reply-1-featurescope-banner-images-launch-0',
+      'd-reply-src-reply-1-featurescope-banner-images-launch-02',
+      'd-reply-src-reply-1-onlyone-launch',
+      'd-reply-src-reply-1-a--b-launch',
+      'd-reply-src-reply-1-FeatureScope-banner-launch',
+      'd-reply-src-reply-1-featurescope-banner-someday',
+      'd-reply-src-reply-1-featurescope-banner-launch-extra',
+      'd-reply-src-other-featurescope-banner-images-launch',
+      'd-licences-OD-999',
+    ]) {
+      const env = JSON.parse(
+        serializePublicProject(withReplyCompareIds)
+      ) as Record<string, unknown>;
+      (
+        ((env['project'] as Record<string, unknown>)['questions'] as Array<
+          Record<string, unknown>
+        >)[3]!
+      )['affectedDecisionIds'] = [badId];
+      const res = validateAndParseImportDetailed(JSON.stringify(env));
+      expect(res.ok, badId).toBe(false);
+      if (!res.ok) {
+        expect(
+          res.issues.some((i) => i.code === 'unknown_decision_reference'),
+          badId
+        ).toBe(true);
+      }
+    }
+
+    // Oversized d-reply-* ID (> MAX_RECOVERY_ID_LENGTH) rejected as invalid_decision_id.
+    const oversizedEnv = JSON.parse(
+      serializePublicProject(withReplyCompareIds)
+    ) as Record<string, unknown>;
+    const oversizedId = `d-reply-src-reply-1-featurescope-${'a'.repeat(MAX_RECOVERY_ID_LENGTH)}-launch`;
+    expect(oversizedId.length).toBeGreaterThan(MAX_RECOVERY_ID_LENGTH);
+    (
+      ((oversizedEnv['project'] as Record<string, unknown>)['questions'] as Array<
+        Record<string, unknown>
+      >)[3]!
+    )['affectedDecisionIds'] = [oversizedId];
+    const oversizedRes = validateAndParseImportDetailed(
+      JSON.stringify(oversizedEnv)
+    );
+    expect(oversizedRes.ok).toBe(false);
+    if (!oversizedRes.ok) {
+      expect(
+        oversizedRes.issues.some((i) => i.code === 'invalid_decision_id')
+      ).toBe(true);
+    }
+
+    // Regex metacharacters in reply.sourceId match literally for slug IDs too.
+    const specialSourceId = 'reply-proj alpha-café.(v1)+[a]';
+    const specialReply: Source = {
+      sourceId: specialSourceId,
+      kind: 'reply',
+      sourceRevision: 2,
+      originalText: 'Confirm cafe scope.',
+    };
+    const specialProject: Project = {
+      projectId: 'proj alpha-café',
+      draftRevision: 2,
+      activeRequest: SAMPLE_SOURCE,
+      clauses: [
+        ...SAMPLE_CLAUSES,
+        {
+          sourceId: specialSourceId,
+          sourceRevision: 2,
+          clauseId: 'cl-special-slug-1',
+          displayLabel: 'Reply 2',
+          start: 0,
+          end: specialReply.originalText.length,
+          text: specialReply.originalText,
+        },
+      ],
+      reply: specialReply,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [
+        {
+          questionId: 'Q-special-slug',
+          affectedDecisionIds: [
+            `d-reply-${specialSourceId}-featurescope-cafe-scope-unknown`,
+          ],
+          release: 'unknown',
+          priorityGroup: 'reply',
+          wording: 'Confirm cafe scope?',
+          selected: true,
+          reviewedRevision: 2,
+        },
+      ],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    expect(
+      validateAndParseImportDetailed(serializePublicProject(specialProject)).ok
+    ).toBe(true);
+
+    const wildcardProject: Project = {
+      ...specialProject,
+      questions: [
+        {
+          ...specialProject.questions[0]!,
+          affectedDecisionIds: [
+            'd-reply-reply-proj alpha-caféX(v1)+[a]-featurescope-cafe-scope-unknown',
+          ],
+        },
+      ],
+    };
+    const wildcardRes = validateAndParseImportDetailed(
+      serializePublicProject(wildcardProject)
+    );
+    expect(wildcardRes.ok).toBe(false);
+    if (!wildcardRes.ok) {
+      expect(
+        wildcardRes.issues.some((i) => i.code === 'unknown_decision_reference')
+      ).toBe(true);
+    }
+
+    // Slug d-reply-* rejected when reply is null.
+    const noReplyProject: Project = {
+      projectId: 'proj-no-reply',
+      draftRevision: 1,
+      activeRequest: SAMPLE_SOURCE,
+      clauses: [...SAMPLE_CLAUSES],
+      reply: null,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [
+        {
+          questionId: 'Q-no-reply-slug',
+          affectedDecisionIds: ['d-reply-src-reply-1-featurescope-banner-launch'],
+          release: 'launch',
+          priorityGroup: 'reply',
+          wording: 'Orphan reply decision?',
+          selected: false,
+          reviewedRevision: 1,
+        },
+      ],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const noReplyRes = validateAndParseImportDetailed(
+      serializePublicProject(noReplyProject)
+    );
+    expect(noReplyRes.ok).toBe(false);
+    if (!noReplyRes.ok) {
+      expect(
+        noReplyRes.issues.some((i) => i.code === 'unknown_decision_reference')
+      ).toBe(true);
+    }
+  });
+
+  it('rejects invisible/bidi/line-separator characters in IDs, invisible-only structural strings, and obfuscated keys while preserving ZWJ emoji sequences', () => {
+    const invisibleChars = [
+      '\u034F',
+      '\u115F',
+      '\u1160',
+      '\u17B4',
+      '\u17B5',
+      '\u180E',
+      '\u200B',
+      '\u2028',
+      '\u2029',
+      '\u2060',
+      '\u2800',
+      '\u3164',
+      '\uFEFF',
+      '\u061C',
+      '\u202A',
+      '\u202E',
+      '\u2066',
+      '\u2069',
+    ];
+
+    for (const ch of invisibleChars) {
+      const env = createValidEnvelope() as unknown as Record<string, unknown>;
+      const dirtyId = `F${ch}01`;
+      (
+        (env['project'] as Record<string, unknown>)['findings'] as Array<
+          Record<string, unknown>
+        >
+      )[0]!['findingId'] = dirtyId;
+      const res = validateAndParseImportDetailed(JSON.stringify(env));
+      expect(res.ok, `codepoint U+${ch.charCodeAt(0).toString(16)}`).toBe(false);
+      if (!res.ok) {
+        expect(
+          res.issues.some((i) => i.code === 'invalid_finding_id'),
+          `codepoint U+${ch.charCodeAt(0).toString(16)}`
+        ).toBe(true);
+        expect(res.error).not.toContain(ch);
+        for (const issue of res.issues) {
+          expect(issue.path).not.toContain(ch);
+          expect(issue.message).not.toContain(ch);
+        }
+      }
+
+      // Also inject as an unknown decisions map key to prove sanitizeForMessage strips ch.
+      const mapEnv = createValidEnvelope() as unknown as Record<string, unknown>;
+      (
+        (mapEnv['project'] as Record<string, unknown>)['decisions'] as Record<
+          string,
+          unknown
+        >
+      )[dirtyId] = {
+        findingId: dirtyId,
+        reviewedRevision: 1,
+        acceptState: 'Pending',
+        agreementState: 'Unverified',
+        conflictEvidence: [],
+        dependencyIds: [],
+      };
+      const mapRes = validateAndParseImportDetailed(JSON.stringify(mapEnv));
+      expect(mapRes.ok, `map U+${ch.charCodeAt(0).toString(16)}`).toBe(false);
+      if (!mapRes.ok) {
+        expect(mapRes.error).not.toContain(ch);
+        expect(mapRes.error).toContain('F01');
+        for (const issue of mapRes.issues) {
+          expect(issue.path).not.toContain(ch);
+          expect(issue.message).not.toContain(ch);
+        }
+      }
+    }
+
+    // Invisible-only structural fields rejected.
+    for (const [label, mutate] of [
+      [
+        'clause.displayLabel',
+        (p: Record<string, unknown>) => {
+          (p['clauses'] as Array<Record<string, unknown>>)[0]!['displayLabel'] =
+            '\u200B\u2800';
+        },
+      ],
+      [
+        'finding.field',
+        (p: Record<string, unknown>) => {
+          (p['findings'] as Array<Record<string, unknown>>)[0]!['field'] =
+            '\u3164';
+        },
+      ],
+      [
+        'openDecision.field',
+        (p: Record<string, unknown>) => {
+          (p['openDecisions'] as Array<Record<string, unknown>>)[0]!['field'] =
+            '\uFEFF';
+        },
+      ],
+      [
+        'question.priorityGroup',
+        (p: Record<string, unknown>) => {
+          (p['questions'] as Array<Record<string, unknown>>)[0]![
+            'priorityGroup'
+          ] = '\u115F\u1160';
+        },
+      ],
+    ] as const) {
+      const env = createValidEnvelope() as unknown as Record<string, unknown>;
+      mutate(env['project'] as Record<string, unknown>);
+      expect(validateAndParseImportDetailed(JSON.stringify(env)).ok, label).toBe(
+        false
+      );
+    }
+
+    // Newly added extra invisible chars cannot obfuscate forbidden keys.
+    for (const key of [
+      'api\u115FKey',
+      'private\u1160Notes',
+      'mask\u17B4Map',
+      'mask\u17B5Map',
+      'api\u2060Key',
+      'api\u2800Key',
+      'private\u3164Notes',
+      'private\uFEFFNotes',
+    ]) {
+      const env = createValidEnvelope() as unknown as Record<string, unknown>;
+      (env['project'] as Record<string, unknown>)[key] = 'hidden-secret-42';
+      const res = validateAndParseImportDetailed(JSON.stringify(env));
+      expect(res.ok, key).toBe(false);
+      if (!res.ok) {
+        expect(res.issues[0]?.code).toBe('forbidden_key');
+        expect(res.error).not.toContain('hidden-secret-42');
+      }
+    }
+
+    // Valid ZWJ emoji sequences (\u200D) must be preserved in client text, quotes, values, wording, and derived questionId.
+    const zwjText = 'Team 👨‍👩‍👧 and engineer 👩‍💻 launch site 🚀';
+    const zwjSource: Source = {
+      sourceId: 'src-zwj',
+      kind: 'request',
+      sourceRevision: 1,
+      originalText: zwjText,
+    };
+    const zwjProject: Project = {
+      projectId: 'proj-zwj',
+      draftRevision: 1,
+      activeRequest: zwjSource,
+      clauses: [
+        {
+          sourceId: zwjSource.sourceId,
+          sourceRevision: 1,
+          clauseId: 'cl-zwj-1',
+          displayLabel: 'R1 👨‍👩‍👧',
+          start: 0,
+          end: zwjText.length,
+          text: zwjText,
+        },
+      ],
+      reply: null,
+      findings: [
+        {
+          findingId: 'F-zwj-1',
+          findingRevision: 1,
+          field: 'audience',
+          subject: 'Families 👨‍👩‍👧 & devs 👩‍💻',
+          kind: 'fact',
+          value: zwjText,
+          unit: null,
+          owner: 'client',
+          release: 'launch',
+          condition: 'If 👩‍💻 confirms',
+          evidenceStatus: 'Confirmed',
+          evidence: [
+            {
+              sourceId: zwjSource.sourceId,
+              sourceRevision: 1,
+              clauseId: 'cl-zwj-1',
+              start: 0,
+              end: zwjText.length,
+              quote: zwjText,
+            },
+          ],
+          priorSupportedValue: 'Old 👨‍👩‍👧 copy',
+        },
+      ],
+      openDecisions: [
+        {
+          decisionId: 'OD-zwj-1',
+          affectedFindingIds: ['F-zwj-1'],
+          affectedFindingRevisions: { 'F-zwj-1': 1 },
+          field: 'audience',
+          subject: 'Families 👨‍👩‍👧 & devs 👩‍💻',
+          release: 'launch',
+          hasConflict: false,
+          possibleFeeChange: false,
+          sourceOrder: 0,
+        },
+      ],
+      decisions: {},
+      questions: [
+        {
+          questionId: JSON.stringify([
+            'audience',
+            'Families 👨‍👩‍👧 & devs 👩‍💻',
+            'launch',
+          ]),
+          affectedDecisionIds: ['OD-zwj-1'],
+          release: 'launch',
+          priorityGroup: 'clarity',
+          wording: 'Confirm content for 👨‍👩‍👧 and 👩‍💻?',
+          selected: true,
+          reviewedRevision: 1,
+        },
+      ],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const zwjRes = validateAndParseImportDetailed(
+      serializePublicProject(zwjProject)
+    );
+    expect(zwjRes.ok).toBe(true);
+    if (zwjRes.ok) {
+      expect(zwjRes.project).toEqual(zwjProject);
+    }
+  });
+
+  it('rejects lone UTF-16 surrogates across IDs, findings, history, openDecisions, and questions', () => {
+    const cases: Array<{
+      label: string;
+      code: string;
+      mutate: (env: Record<string, unknown>) => void;
+    }> = [
+      {
+        label: 'finding.findingId',
+        code: 'invalid_finding_id',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)['findings'] as Array<
+              Record<string, unknown>
+            >
+          )[0]!['findingId'] = 'F-\uD83D-1';
+        },
+      },
+      {
+        label: 'finding.subject',
+        code: 'invalid_finding_subject',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)['findings'] as Array<
+              Record<string, unknown>
+            >
+          )[0]!['subject'] = 'Website \uD83D';
+        },
+      },
+      {
+        label: 'finding.value',
+        code: 'invalid_finding_value',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)['findings'] as Array<
+              Record<string, unknown>
+            >
+          )[0]!['value'] = 'Modern \uDE80 site';
+        },
+      },
+      {
+        label: 'finding.unit',
+        code: 'invalid_finding_unit',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)['findings'] as Array<
+              Record<string, unknown>
+            >
+          )[0]!['unit'] = 'page\uD83D';
+        },
+      },
+      {
+        label: 'finding.condition',
+        code: 'invalid_finding_condition',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)['findings'] as Array<
+              Record<string, unknown>
+            >
+          )[0]!['condition'] = 'if \uDE80 approved';
+        },
+      },
+      {
+        label: 'finding.priorSupportedValue',
+        code: 'invalid_prior_value',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)['findings'] as Array<
+              Record<string, unknown>
+            >
+          )[0]!['priorSupportedValue'] = 'Basic \uD83D';
+        },
+      },
+      {
+        label: 'history[].priorSupportedValue',
+        code: 'invalid_history_entry',
+        mutate: (env) => {
+          (env['history'] as Array<Record<string, unknown>>)[0]![
+            'priorSupportedValue'
+          ] = 'Basic \uD83D';
+        },
+      },
+      {
+        label: 'history[].currentValue',
+        code: 'invalid_history_entry',
+        mutate: (env) => {
+          (env['history'] as Array<Record<string, unknown>>)[0]![
+            'currentValue'
+          ] = 'Modern \uDE80';
+        },
+      },
+      {
+        label: 'openDecision.subject',
+        code: 'invalid_subject',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)[
+              'openDecisions'
+            ] as Array<Record<string, unknown>>
+          )[0]!['subject'] = 'Banner \uD83D';
+        },
+      },
+      {
+        label: 'question.questionId',
+        code: 'invalid_question_id',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)['questions'] as Array<
+              Record<string, unknown>
+            >
+          )[0]!['questionId'] = 'Q-\uDE80';
+        },
+      },
+      {
+        label: 'question.wording',
+        code: 'invalid_wording',
+        mutate: (env) => {
+          (
+            (env['project'] as Record<string, unknown>)['questions'] as Array<
+              Record<string, unknown>
+            >
+          )[0]!['wording'] = 'Confirm \uD83D scope?';
+        },
+      },
+    ];
+
+    for (const c of cases) {
+      const env = createValidEnvelope() as unknown as Record<string, unknown>;
+      c.mutate(env);
+      const res = validateAndParseImportDetailed(JSON.stringify(env));
+      expect(res.ok, c.label).toBe(false);
+      if (!res.ok) {
+        expect(
+          res.issues.some((i) => i.code === c.code),
+          `${c.label}: ${JSON.stringify(res.issues)}`
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('caps openDecision.subject at MAX_RECOVERY_QUESTION_ID_LENGTH (1024)', () => {
+    const okEnv = createValidEnvelope() as unknown as Record<string, unknown>;
+    (
+      (okEnv['project'] as Record<string, unknown>)['openDecisions'] as Array<
+        Record<string, unknown>
+      >
+    )[0]!['subject'] = 's'.repeat(MAX_RECOVERY_QUESTION_ID_LENGTH);
+    expect(validateAndParseImportDetailed(JSON.stringify(okEnv)).ok).toBe(true);
+
+    const badEnv = createValidEnvelope() as unknown as Record<string, unknown>;
+    (
+      (badEnv['project'] as Record<string, unknown>)['openDecisions'] as Array<
+        Record<string, unknown>
+      >
+    )[0]!['subject'] = 's'.repeat(MAX_RECOVERY_QUESTION_ID_LENGTH + 1);
+    const badRes = validateAndParseImportDetailed(JSON.stringify(badEnv));
+    expect(badRes.ok).toBe(false);
+    if (!badRes.ok) {
+      expect(badRes.issues.some((i) => i.code === 'invalid_subject')).toBe(
+        true
+      );
+    }
+  });
+});

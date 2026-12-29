@@ -107,7 +107,8 @@ export function formatChecklist(project: Project): string {
         ? 'agreed'
         : 'unverified';
 
-    lines.push(`- [x] ${subject} (Client agreement: ${agreementLabel})`);
+    const releaseSuffix = entry.finding.release === 'later' ? ' (later release)' : '';
+    lines.push(`- [x] ${subject}${releaseSuffix} (Client agreement: ${agreementLabel})`);
   }
 
   if (lines.length === 0) {

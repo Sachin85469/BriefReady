@@ -590,6 +590,43 @@ describe('evaluateMaterialEdit (AT08 & targeted invalidation)', () => {
     expect(result.invalidatedFindingIds).toEqual(['A', 'B']);
     expect(result.preservedFindingIds).toEqual([]);
   });
+
+  it('deduplicates reopenedDecision.decisionId against existing project.openDecisions only on collision', () => {
+    const { project } = createBaseScenario();
+
+    const first = evaluateMaterialEdit({
+      project,
+      findingId: 'F05',
+      proposed: { value: '10 banner images' },
+    });
+    const baseId = first.reopenedDecisions[0]!.decisionId;
+    expect(baseId).not.toMatch(/-\d+$/);
+
+    const projectWithBase: Project = {
+      ...project,
+      openDecisions: [first.reopenedDecisions[0]!],
+    };
+    const second = evaluateMaterialEdit({
+      project: projectWithBase,
+      findingId: 'F05',
+      proposed: { value: '10 banner images' },
+    });
+    expect(second.reopenedDecisions[0]?.decisionId).toBe(`${baseId}-2`);
+
+    const projectWithBaseAnd2: Project = {
+      ...project,
+      openDecisions: [
+        first.reopenedDecisions[0]!,
+        second.reopenedDecisions[0]!,
+      ],
+    };
+    const third = evaluateMaterialEdit({
+      project: projectWithBaseAnd2,
+      findingId: 'F05',
+      proposed: { value: '10 banner images' },
+    });
+    expect(third.reopenedDecisions[0]?.decisionId).toBe(`${baseId}-3`);
+  });
 });
 
 describe('recheckFindingsAfterSourceEdit', () => {

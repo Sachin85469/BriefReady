@@ -4,6 +4,7 @@ import asyncio
 import ipaddress
 import logging
 import re
+import threading
 import time
 from collections.abc import AsyncIterable, Sequence
 from typing import Any
@@ -417,7 +418,7 @@ def create_app(
         ) from None
 
     service = ReviewService(config=config, provider=provider)
-    provider_semaphore = asyncio.Semaphore(_MAX_CONCURRENT_REVIEWS)
+    provider_semaphore = threading.BoundedSemaphore(_MAX_CONCURRENT_REVIEWS)
     app = FastAPI(
         title="BriefReady Optional Review API",
         docs_url=None,
@@ -739,13 +740,67 @@ def create_app(
 
         client_ip = normalize_client_ip(request.client.host if request.client is not None else None)
 
-        async def _run_bounded() -> tuple[dict[str, Any], int]:
-            async with provider_semaphore:
-                return await asyncio.to_thread(service.handle_review, raw_body, client_ip)
+        if not provider_semaphore.acquire(blocking=False):
+            safe_log_event(
+                service.logger,
+                logging.WARNING,
+                "provider_unavailable",
+                status_code=503,
+                store=False,
+            )
+            return _json_response(
+                SafeErrorResponse(
+                    error="provider_unavailable",
+                    message="Optional review provider is temporarily busy.",
+                ).to_dict(),
+                503,
+            )
+
+        state_lock = threading.Lock()
+        state = "pending"  # "pending" -> "running" -> "done", or "pending" -> "cancelled"
+        submitted = False
+
+        def _run_and_release() -> tuple[dict[str, Any], int]:
+            nonlocal state
+            with state_lock:
+                if state == "cancelled":
+                    return (
+                        SafeErrorResponse(
+                            error="provider_unavailable",
+                            message="Optional review request was cancelled before execution.",
+                        ).to_dict(),
+                        503,
+                    )
+                state = "running"
+            try:
+                return service.handle_review(raw_body, client_ip)
+            finally:
+                with state_lock:
+                    should_release = state != "done"
+                    state = "done"
+                if should_release:
+                    provider_semaphore.release()
+
+        def _on_worker_done(fut: asyncio.Future[tuple[dict[str, Any], int]]) -> None:
+            nonlocal state
+            if fut.cancelled():
+                with state_lock:
+                    should_release = state == "pending"
+                    if should_release:
+                        state = "cancelled"
+                if should_release:
+                    provider_semaphore.release()
+                return
+            # Retrieve any unhandled exception so detached timed-out futures do not log warnings.
+            fut.exception()
 
         try:
+            loop = asyncio.get_running_loop()
+            worker_future = loop.run_in_executor(None, _run_and_release)
+            submitted = True
+            worker_future.add_done_callback(_on_worker_done)
             body, status = await asyncio.wait_for(
-                _run_bounded(),
+                asyncio.shield(worker_future),
                 timeout=service.config.timeout_seconds + 1.0,
             )
         except asyncio.TimeoutError:
@@ -763,6 +818,9 @@ def create_app(
                 ).to_dict(),
                 504,
             )
+        finally:
+            if not submitted:
+                provider_semaphore.release()
         return _json_response(body, status)
 
     return app

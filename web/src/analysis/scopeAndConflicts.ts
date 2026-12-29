@@ -510,8 +510,19 @@ export function evaluateMaterialEdit(input: MaterialEditInput): MaterialEditResu
     project.activeRequest?.sourceId ??
     project.projectId;
 
+  const baseDecisionId = `d-${slugifyDecisionPart(decisionSourceId)}-${slugifyDecisionPart(reopenedField)}-${slugifyDecisionPart(updatedFinding.subject)}-${slugifyDecisionPart(updatedFinding.release)}`;
+  const existingDecisionIds = new Set(
+    project.openDecisions.map((d) => d.decisionId),
+  );
+  let decisionId = baseDecisionId;
+  let suffix = 2;
+  while (existingDecisionIds.has(decisionId)) {
+    decisionId = `${baseDecisionId}-${suffix}`;
+    suffix += 1;
+  }
+
   const reopenedDecision: OpenDecision = {
-    decisionId: `d-${slugifyDecisionPart(decisionSourceId)}-${slugifyDecisionPart(reopenedField)}-${slugifyDecisionPart(updatedFinding.subject)}-${slugifyDecisionPart(updatedFinding.release)}`,
+    decisionId,
     affectedFindingIds: invalidatedFindingIds,
     affectedFindingRevisions,
     field: reopenedField,

@@ -1685,4 +1685,62 @@ describe('compareReply — Wave A S4 hardening regressions', () => {
       'd-prior-access',
     );
   });
+
+  it('clamps oversized d-licences fallback decisionId to <= 200 chars deterministically while keeping normal IDs exact', () => {
+    const makeMissingImageScenario = (decisionId: string) => {
+      const fMissingImages = makeFinding({
+        findingId: 'F-img-miss-long',
+        field: 'imageSupply',
+        subject: 'Images',
+        kind: 'asset',
+        value: 'Missing images',
+        evidenceStatus: 'Missing',
+      });
+      const project = makeBaseProject({
+        sentCopy: makeSnapshot(),
+        findings: [fMissingImages],
+        openDecisions: [
+          makeOpenDecision(decisionId, 'images', 'Images sourcing and licences', {
+            affectedFindingIds: ['F-img-miss-long'],
+            affectedFindingRevisions: { 'F-img-miss-long': 1 },
+          }),
+        ],
+      });
+      const reply = makeSource(
+        'rep-img-long-id',
+        'reply',
+        1,
+        'We will send the product shots.',
+      );
+      return compareReply({
+        sentSnapshot: project.sentCopy,
+        currentProject: project,
+        reply,
+      });
+    };
+
+    const maxNormalId = 'x'.repeat(189);
+    const normalRes = makeMissingImageScenario(maxNormalId);
+    const normalLic = normalRes.openDecisions.find((d) => d.field === 'licences');
+    expect(normalLic?.decisionId).toBe(`d-licences-${maxNormalId}`);
+    expect(normalLic?.decisionId.length).toBe(200);
+
+    const longIdA = 'a'.repeat(190) + '-one';
+    const longIdB = 'a'.repeat(190) + '-two';
+    const resA1 = makeMissingImageScenario(longIdA);
+    const resA2 = makeMissingImageScenario(longIdA);
+    const resB = makeMissingImageScenario(longIdB);
+
+    const idA1 = resA1.openDecisions.find((d) => d.field === 'licences')?.decisionId;
+    const idA2 = resA2.openDecisions.find((d) => d.field === 'licences')?.decisionId;
+    const idB = resB.openDecisions.find((d) => d.field === 'licences')?.decisionId;
+
+    expect(idA1).toBeDefined();
+    expect(idA1!.startsWith('d-licences-')).toBe(true);
+    expect(idA1!.length).toBeLessThanOrEqual(200);
+    expect(idA1).toBe(idA2);
+    expect(idB).toBeDefined();
+    expect(idB!.length).toBeLessThanOrEqual(200);
+    expect(idA1).not.toBe(idB);
+  });
 });

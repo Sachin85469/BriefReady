@@ -69,10 +69,19 @@ export interface PublicQuestionProjection {
 
 const SINGLE_LINE_SEPARATOR_RE = /[\r\n\t\v\f\u0085\u2028\u2029]+/g;
 const SINGLE_LINE_CONTROL_RE = /[\u0000-\u0008\u000E-\u001F\u007F-\u009F]/g;
-const SINGLE_LINE_INVISIBLE_RE = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+const SINGLE_LINE_INVISIBLE_RE =
+  /[\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\u2800\u3164\uFEFF]/g;
 const MULTI_LINE_CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
-const MULTI_LINE_INVISIBLE_RE = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+const MULTI_LINE_INVISIBLE_RE =
+  /[\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\u2800\u3164\uFEFF]/g;
+const SURROGATE_PAIR_OR_LONE_RE = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
 const REPEATED_SPACES_RE = / {2,}/g;
+
+function stripLoneSurrogates(text: string): string {
+  return text.replace(SURROGATE_PAIR_OR_LONE_RE, (match) =>
+    match.length === 2 ? match : ''
+  );
+}
 
 export interface RawFindingValidation {
   readonly hasMalformedCondition: boolean;
@@ -149,15 +158,16 @@ function projectPublicEvidenceList(value: unknown): Evidence[] {
 
 /**
  * Normalizes text for single-line plain-text output. Preserves normal Unicode
- * (e.g. currency symbols like ₹, Devanagari, curly quotes, em-dashes) while
- * turning line/paragraph/tab separators (including \u0085, \u2028, \u2029)
- * into single spaces and stripping control, zero-width, BOM, and bidi chars.
+ * (e.g. currency symbols like ₹, Devanagari, curly quotes, em-dashes, ZWNJ/ZWJ,
+ * and valid emoji surrogate pairs) while turning line/paragraph/tab separators
+ * (including \u0085, \u2028, \u2029) into single spaces and stripping control,
+ * zero-width/invisible filler, BOM, bidi chars, and lone UTF-16 surrogates.
  */
 export function sanitizePublicLine(text: string): string {
   if (typeof text !== 'string') {
     return '';
   }
-  return text
+  return stripLoneSurrogates(text)
     .replace(SINGLE_LINE_SEPARATOR_RE, ' ')
     .replace(SINGLE_LINE_CONTROL_RE, '')
     .replace(SINGLE_LINE_INVISIBLE_RE, '')
@@ -168,14 +178,15 @@ export function sanitizePublicLine(text: string): string {
 /**
  * Normalizes text for multi-line plain-text output (such as custom question
  * wording). Normalizes CRLF/CR to LF and strips non-newline control, line/para
- * separator (\u2028/\u2029), zero-width, BOM, and bidi characters while
- * preserving valid Unicode and intentional line breaks.
+ * separator (\u2028/\u2029), zero-width/invisible filler, BOM, bidi chars,
+ * and lone UTF-16 surrogates while preserving valid Unicode (including
+ * ZWNJ/ZWJ and valid emoji surrogate pairs) and intentional line breaks.
  */
 export function sanitizePublicMultiline(text: string): string {
   if (typeof text !== 'string') {
     return '';
   }
-  return text
+  return stripLoneSurrogates(text)
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
     .replace(/[\u0085\u2028\u2029]/g, '\n')

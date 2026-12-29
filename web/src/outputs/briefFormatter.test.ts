@@ -1135,4 +1135,254 @@ describe('briefFormatter', () => {
     expect(brief).toContain('- Second site: Modern website requested (conflict to resolve; to be confirmed)');
     expect(brief).toContain('Client agreement: Unverified');
   });
+
+  it('strips extended invisible fillers and lone UTF-16 surrogates while preserving valid ZWJ emoji and rejecting invisible-only evidence', () => {
+    const invisibleOnlyCases = [
+      '\u034F',
+      '\u115F',
+      '\u1160',
+      '\u17B4',
+      '\u17B5',
+      '\u180E',
+      '\u2800',
+      '\u3164',
+      '\u180E\u2800\u034F',
+      '\uD800',
+      '\uDC00',
+      '\uDC00\uD800',
+      '\uD800\u200B\uDC00',
+      '\uD800\u180E\uDC00',
+    ];
+
+    for (const sample of invisibleOnlyCases) {
+      expect(sanitizePublicLine(sample)).toBe('');
+      expect(sanitizePublicMultiline(sample)).toBe('');
+      expect(hasValidEvidenceRecord({ ...SAMPLE_EVIDENCE, quote: sample })).toBe(false);
+    }
+
+    // Preserves ZWJ family emoji and valid surrogate pairs while stripping adjacent lone surrogates and fillers
+    expect(
+      sanitizePublicLine(
+        '\uD800\u180E\u2800\u034F\u115F\u1160\u17B4\u17B5\u3164Hello \uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67\u200D\uD83D\uDC66🚀🎉\uDC00'
+      )
+    ).toBe('Hello 👨‍👩‍👧‍👦🚀🎉');
+    expect(
+      sanitizePublicMultiline(
+        'Line 1\u180E\u2800\u034F\n\uD800Line 2 👨‍👩‍👧‍👦🚀🎉\uDC00\u3164'
+      )
+    ).toBe('Line 1\nLine 2 👨‍👩‍👧‍👦🚀🎉');
+
+    const invisibleSubjectProject = deepFreeze(
+      makeProject({
+        findings: [
+          {
+            ...UI1_SAMPLE_FINDINGS[0]!,
+            findingId: 'F-invis-subj',
+            subject: '\u180E\u2800\u034F\uD800',
+            value: 'Valid value',
+          },
+        ],
+        decisions: {},
+      })
+    );
+    expect(formatBrief(invisibleSubjectProject)).toContain(
+      '- Untitled item: Valid value (freelancer)'
+    );
+  });
+
+  it('normalizes "Not stated in request", deduplicates "Excluded: " on resolved exclusions, deduplicates "(pending confirmation)" on reopened items, and surfaces "later release" on open/reopened findings', () => {
+    const project = deepFreeze(
+      makeProject({
+        draftRevision: 2,
+        findings: [
+          {
+            findingId: 'F-budget-missing',
+            findingRevision: 1,
+            field: 'budget',
+            subject: 'Project budget',
+            kind: 'budget',
+            value: 'Not stated in request',
+            unit: null,
+            owner: 'unknown',
+            release: 'unknown',
+            condition: null,
+            evidenceStatus: 'Missing',
+            evidence: [],
+            priorSupportedValue: null,
+          },
+          {
+            findingId: 'F-payments-missing-later',
+            findingRevision: 1,
+            field: 'payments',
+            subject: 'Payments timeline',
+            kind: 'constraint',
+            value: 'not stated in request',
+            unit: null,
+            owner: 'unknown',
+            release: 'later',
+            condition: null,
+            evidenceStatus: 'Missing',
+            evidence: [],
+            priorSupportedValue: null,
+          },
+          {
+            findingId: 'F-payments-unclear-later',
+            findingRevision: 1,
+            field: 'payments',
+            subject: 'Payments',
+            kind: 'constraint',
+            value: 'Maybe add payments later.',
+            unit: null,
+            owner: 'unknown',
+            release: 'later',
+            condition: null,
+            evidenceStatus: 'Unclear',
+            evidence: [SAMPLE_EVIDENCE],
+            priorSupportedValue: null,
+          },
+          {
+            findingId: 'F-excl-resolved',
+            findingRevision: 1,
+            field: 'access',
+            subject: 'Login / user accounts',
+            kind: 'exclusion',
+            value: 'Excluded: login/accounts',
+            unit: null,
+            owner: 'unknown',
+            release: 'launch',
+            condition: null,
+            evidenceStatus: 'Confirmed',
+            evidence: [SAMPLE_EVIDENCE],
+            priorSupportedValue: null,
+          },
+          {
+            findingId: 'F-excl-empty-after-prefix',
+            findingRevision: 1,
+            field: 'blog',
+            subject: 'Blog module',
+            kind: 'exclusion',
+            value: 'Excluded:   ',
+            unit: null,
+            owner: 'unknown',
+            release: 'launch',
+            condition: null,
+            evidenceStatus: 'Confirmed',
+            evidence: [SAMPLE_EVIDENCE],
+            priorSupportedValue: null,
+          },
+          {
+            findingId: 'F-excl-conflicted',
+            findingRevision: 1,
+            field: 'forum',
+            subject: 'Community forum',
+            kind: 'exclusion',
+            value: 'Excluded: forum',
+            unit: null,
+            owner: 'unknown',
+            release: 'launch',
+            condition: null,
+            evidenceStatus: 'Confirmed',
+            evidence: [SAMPLE_EVIDENCE],
+            priorSupportedValue: null,
+          },
+          {
+            findingId: 'F-reopen-dedup',
+            findingRevision: 2,
+            field: 'images',
+            subject: 'Banner images',
+            kind: 'deliverable',
+            value: '10 banner images requested (pending confirmation)',
+            unit: 'images',
+            owner: 'freelancer',
+            release: 'later',
+            condition: null,
+            evidenceStatus: 'Unclear',
+            evidence: [SAMPLE_EVIDENCE],
+            priorSupportedValue: '2 banner images requested',
+          },
+          {
+            findingId: 'F-reopen-only-suffix',
+            findingRevision: 2,
+            field: 'pages',
+            subject: 'Landing pages',
+            kind: 'deliverable',
+            value: '(pending confirmation)',
+            unit: 'pages',
+            owner: 'freelancer',
+            release: 'unknown',
+            condition: null,
+            evidenceStatus: 'Unclear',
+            evidence: [SAMPLE_EVIDENCE],
+            priorSupportedValue: '5 pages',
+          },
+        ],
+        openDecisions: [
+          {
+            decisionId: 'od-budget-fee',
+            affectedFindingIds: ['F-budget-missing'],
+            affectedFindingRevisions: { 'F-budget-missing': 1 },
+            field: 'budget',
+            subject: 'Budget decision',
+            release: 'unknown',
+            hasConflict: false,
+            possibleFeeChange: true,
+            sourceOrder: 1,
+          },
+          {
+            decisionId: 'od-reopen-conflict',
+            affectedFindingIds: ['F-reopen-dedup'],
+            affectedFindingRevisions: { 'F-reopen-dedup': 2 },
+            field: 'images',
+            subject: 'Banner count conflict',
+            release: 'unknown',
+            hasConflict: true,
+            possibleFeeChange: true,
+            sourceOrder: 2,
+          },
+        ],
+        decisions: {
+          'F-excl-conflicted': makeAcceptedDecision('F-excl-conflicted', 1, {
+            acceptState: 'Pending',
+            conflictEvidence: [SAMPLE_EVIDENCE],
+          }),
+        },
+      })
+    );
+
+    const brief = formatBrief(project);
+
+    // Not stated in request normalized cleanly without redundant "missing" tag
+    expect(brief).toContain(
+      '- Project budget: Not provided (possible fee impact; to be confirmed)'
+    );
+    expect(brief).not.toContain('Not stated in request');
+    expect(brief).not.toContain('(missing, possible fee impact');
+
+    // Missing and Unclear findings with release === 'later' and no linked decision surface "later release"
+    expect(brief).toContain(
+      '- Payments timeline: Not provided (later release; to be confirmed)'
+    );
+    expect(brief).toContain(
+      '- Payments: Maybe add payments later. (unclear, later release; to be confirmed)'
+    );
+
+    // Resolved exclusions strip redundant leading "Excluded: "
+    expect(brief).toContain('Excluded from launch:\n- Login / user accounts: login/accounts');
+    expect(brief).not.toContain('- Login / user accounts: Excluded: login/accounts');
+    expect(brief).toContain('- Blog module\n');
+
+    // Conflicted exclusion under Open items keeps "Excluded: " for clarity
+    expect(brief).toContain(
+      '- Community forum: Excluded: forum (conflict to resolve; to be confirmed)'
+    );
+
+    // Reopened items strip redundant trailing "(pending confirmation)" and surface "later release"
+    expect(brief).toContain(
+      '- Banner images: previously 2 banner images requested; proposed change: 10 banner images requested (later release, conflict to resolve, possible fee impact; to be confirmed)'
+    );
+    expect(brief).not.toContain('(pending confirmation)');
+    expect(brief).toContain(
+      '- Landing pages: previously 5 pages; proposed change pending (to be confirmed)'
+    );
+  });
 });
