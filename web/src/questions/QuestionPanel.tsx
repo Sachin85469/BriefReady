@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { getQuestionChoices } from "./questionSelection.ts"
+import { isBankField } from "./questionBank.ts"
 import type { QuestionOption, QuestionSelectionEvent, QuestionState } from "./questionSelection.ts"
-import type { DecisionRef, FindingRef, QuestionDecision, QuestionField, RankedQuestion } from "./rankQuestions.ts"
+import type { DecisionRef, FindingRef, QuestionDecisionInput, QuestionField, RankedQuestion } from "./rankQuestions.ts"
 import "./QuestionPanel.css"
 
 export type QuestionPanelEvent = QuestionSelectionEvent | {
@@ -13,7 +14,7 @@ export type QuestionPanelEvent = QuestionSelectionEvent | {
 }
 
 export interface QuestionPanelProps {
-  readonly decisions: readonly QuestionDecision[]
+  readonly decisions: readonly QuestionDecisionInput[]
   readonly draftRevision: number
   readonly state: QuestionState
   readonly onEvent: (event: QuestionPanelEvent) => void
@@ -32,7 +33,8 @@ const fieldLabels: Record<QuestionField, string> = {
 function titleFor(question: RankedQuestion) {
   const subject = question.subject === "website" ? "" : question.subject
   const release = question.release === "unknown" ? "" : question.release
-  return [fieldLabels[question.field], subject, release].filter(Boolean).join(" · ")
+  const fieldLabel = isBankField(question.field) ? fieldLabels[question.field] : question.field || "Other website detail"
+  return [fieldLabel, subject, release].filter(Boolean).join(" · ")
 }
 
 function linkKey(decision: DecisionRef, finding: FindingRef) {
@@ -40,7 +42,7 @@ function linkKey(decision: DecisionRef, finding: FindingRef) {
 }
 
 // A focus event must point to the same version in both the ranked question and the current draft.
-function currentQuestionDetails(questions: readonly RankedQuestion[], decisions: readonly QuestionDecision[]) {
+function currentQuestionDetails(questions: readonly RankedQuestion[], decisions: readonly QuestionDecisionInput[]) {
   const live = new Set<string>()
   const conflicts = new Set<string>()
   for (const decision of decisions) {
@@ -101,21 +103,28 @@ function QuestionRow({ question, selected, findings, hasConflict, editorId, draf
   const [swapOpen, setSwapOpen] = useState(false)
   const title = titleFor(question)
   const id = question.questionId
+  const missingWording = question.selected && !question.wording.trim()
   const edit = (wording: string) => onEvent({ type: "edit", questionId: id, wording, draftRevision })
 
   return <li className="brq-row">
     <article aria-labelledby={editorId + "-title"}>
       <div className="brq-row-heading">
         <h4 id={editorId + "-title"}>{title}</h4>
-        {question.priorityGroup === "conflict" && <span className="brq-flag">{hasConflict ? "Conflict" : "Commitment at risk"}</span>}
+        {question.priorityGroup === "conflict" && <span className="brq-flag brq-conflict">
+          <span aria-hidden="true">⚠ </span>{hasConflict ? "Conflict" : "Commitment at risk"}
+        </span>}
         {question.priorityGroup === "replyFee" && <span className="brq-flag">Possible fee change</span>}
         {question.edited && !question.needsReview && <span className="brq-edited">Edited</span>}
       </div>
       <label className="brq-label" htmlFor={editorId}>Client wording<span className="brq-sr"> for {title}</span></label>
       <textarea id={editorId} rows={2} value={question.wording}
-        aria-describedby={question.needsReview ? editorId + "-review" : undefined}
+        aria-invalid={missingWording || undefined}
+        aria-describedby={missingWording || question.needsReview ? editorId + "-review" : undefined}
         onChange={event => edit(event.currentTarget.value)} />
-      {question.needsReview && <div className="brq-review">
+      {missingWording && <p className="brq-review" id={editorId + "-review"} role="status">
+        Enter client wording or remove this question before copying.
+      </p>}
+      {!missingWording && question.needsReview && <div className="brq-review">
         <span id={editorId + "-review"}>Wording needs review. A linked decision or finding changed.</span>
         <button type="button" className="brq-link" aria-label={`Mark wording reviewed for ${title}`}
           onClick={event => {
@@ -208,7 +217,7 @@ export function QuestionPanel({ decisions, draftRevision, state, onEvent }: Ques
         {state.rankedQuestions.length === 0 ? <p className="brq-empty">No open questions.</p> : <>
           <section aria-labelledby={prefix + "-selected"}>
             <h3 id={prefix + "-selected"}>Selected questions</h3>
-            {unselectedConflicts.length > 0 && <div className="brq-review">
+            {unselectedConflicts.length > 0 && <div className="brq-review brq-conflict">
               <p role="alert">{unselectedConflicts.length === 1
                 ? "One open conflict is outside your selection."
                 : `${unselectedConflicts.length} open conflicts are outside your selection.`}</p>

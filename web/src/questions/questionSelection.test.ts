@@ -1,10 +1,7 @@
-import assert from "node:assert/strict"
+import { expect, test } from "vitest"
 import { createQuestionState, getQuestionChoices, reduceQuestionSelection } from "./questionSelection.ts"
 import type { QuestionSelectionEvent, QuestionState } from "./questionSelection.ts"
 import type { QuestionDecision, QuestionField } from "./rankQuestions.ts"
-
-const runner = process.env.VITEST ? await import("vitest") : await import("node:test")
-const test: (name: string, run: () => void) => void = runner.test
 
 function decision(field: QuestionField, changes: Partial<QuestionDecision> = {}): QuestionDecision {
   return {
@@ -34,7 +31,7 @@ function publicReply() {
 function option(state: QuestionState, field: QuestionField) {
   const { selected, remaining } = getQuestionChoices(state)
   const question = [...selected, ...remaining].find(q => q.field === field)
-  assert.ok(question, "Expected an open question for " + field)
+  if (!question) throw new Error("Expected an open question for " + field)
   return question
 }
 
@@ -61,14 +58,14 @@ function refresh(state: QuestionState, decisions: readonly QuestionDecision[]) {
 
 test("Untouched selection follows the latest top three even after a wording edit", () => {
   const initial = createQuestionState(request(), 1)
-  assert.deepEqual(selectedFields(initial), ["purpose", "launch", "images"])
-  assert.deepEqual(getQuestionChoices(initial).remaining.map(q => q.field), ["budget", "style"])
+  expect(selectedFields(initial)).toStrictEqual(["purpose", "launch", "images"])
+  expect(getQuestionChoices(initial).remaining.map(q => q.field)).toStrictEqual(["budget", "style"])
   const edited = edit(initial, "purpose", "Who will use this site most?")
   const after = refresh(edited, publicReply())
-  assert.equal(after.mode, "default")
-  assert.deepEqual(selectedFields(after), ["accessTiming", "orderScope", "purpose"])
-  assert.equal(option(after, "purpose").wording, "Who will use this site most?")
-  assert.equal(option(after, "purpose").needsReview, false)
+  expect(after.mode).toBe("default")
+  expect(selectedFields(after)).toStrictEqual(["accessTiming", "orderScope", "purpose"])
+  expect(option(after, "purpose").wording).toBe("Who will use this site most?")
+  expect(option(after, "purpose").needsReview).toBe(false)
 })
 
 test("Swapping images for budget survives an unrelated style edit and reordered inputs", () => {
@@ -76,38 +73,38 @@ test("Swapping images for budget survives an unrelated style edit and reordered 
   const manual = swapImagesForBudget(initial)
   const reordered = request().reverse().map(d => d.field === "style" ? { ...d, decisionRevision: 2 } : d)
   const after = refresh(manual, reordered)
-  assert.equal(after.mode, "manual")
-  assert.deepEqual(after.selectedIds, manual.selectedIds)
-  assert.deepEqual(selectedFields(after), ["purpose", "launch", "budget"])
-  assert.deepEqual(getQuestionChoices(after).remaining.map(q => q.field), ["images", "style"])
-  assert.deepEqual(selectedFields(initial), ["purpose", "launch", "images"])
+  expect(after.mode).toBe("manual")
+  expect(after.selectedIds).toStrictEqual(manual.selectedIds)
+  expect(selectedFields(after)).toStrictEqual(["purpose", "launch", "budget"])
+  expect(getQuestionChoices(after).remaining.map(q => q.field)).toStrictEqual(["images", "style"])
+  expect(selectedFields(initial)).toStrictEqual(["purpose", "launch", "images"])
 })
 
 test("Reset after the public reply restores access timing, order scope and purpose and clears every edit", () => {
   const manual = swapImagesForBudget(createQuestionState(request(), 1))
   const edited = edit(edit(manual, "budget", "What can you spend?"), "style", "Which designs do you prefer?")
   const after = refresh(edited, publicReply())
-  assert.deepEqual(selectedFields(after), ["purpose", "launch", "budget"])
+  expect(selectedFields(after)).toStrictEqual(["purpose", "launch", "budget"])
   const [conflict] = getQuestionChoices(after).remaining
-  assert.equal(conflict!.field, "accessTiming")
-  assert.equal(conflict!.selected, false)
-  assert.equal(conflict!.priorityGroup, "conflict")
+  expect(conflict!.field).toBe("accessTiming")
+  expect(conflict!.selected).toBe(false)
+  expect(conflict!.priorityGroup).toBe("conflict")
 
   const reset = reduceQuestionSelection(after, { type: "reset", draftRevision: after.draftRevision })
-  assert.equal(reset.mode, "default")
-  assert.deepEqual(selectedFields(reset), ["accessTiming", "orderScope", "purpose"])
-  assert.deepEqual(reset.edits, {})
-  assert.equal(option(reset, "budget").edited, false)
-  assert.equal(option(reset, "style").wording, option(manual, "style").wording)
+  expect(reset.mode).toBe("default")
+  expect(selectedFields(reset)).toStrictEqual(["accessTiming", "orderScope", "purpose"])
+  expect(reset.edits).toStrictEqual({})
+  expect(option(reset, "budget").edited).toBe(false)
+  expect(option(reset, "style").wording).toBe(option(manual, "style").wording)
 })
 
 test("Selecting a fourth question returns the identical state in default and manual mode", () => {
   const untouched = createQuestionState(request(), 1)
   const manual = edit(swapImagesForBudget(untouched), "style", "What style do you prefer?")
   for (const state of [untouched, manual]) {
-    assert.strictEqual(reduceQuestionSelection(state, {
+    expect(reduceQuestionSelection(state, {
       type: "select", draftRevision: 1, questionId: option(state, "style").questionId,
-    }), state)
+    })).toBe(state)
   }
 })
 
@@ -117,14 +114,14 @@ test("Swap replaces its named slot, remove preserves open wording, and select ap
   const swapped = reduceQuestionSelection(initial, {
     type: "swap", draftRevision: 1, outId: option(initial, "purpose").questionId, inId: option(initial, "style").questionId,
   })
-  assert.deepEqual(selectedFields(swapped), ["style", "launch", "images"])
+  expect(selectedFields(swapped)).toStrictEqual(["style", "launch", "images"])
   const removed = reduceQuestionSelection(swapped, { type: "remove", draftRevision: 1, questionId: launch.questionId })
-  assert.deepEqual(selectedFields(removed), ["style", "images"])
-  assert.equal(option(removed, "launch").wording, launch.wording)
+  expect(selectedFields(removed)).toStrictEqual(["style", "images"])
+  expect(option(removed, "launch").wording).toBe(launch.wording)
   const added = reduceQuestionSelection(removed, {
     type: "select", draftRevision: 1, questionId: option(removed, "budget").questionId,
   })
-  assert.deepEqual(selectedFields(added), ["style", "images", "budget"])
+  expect(selectedFields(added)).toStrictEqual(["style", "images", "budget"])
 })
 
 test("A resolved manual choice leaves an empty slot, and reopening it does not revive its edit or selection", () => {
@@ -133,31 +130,31 @@ test("A resolved manual choice leaves an empty slot, and reopening it does not r
   const updated = request().map((d): QuestionDecision => d.field === "launch" ? { ...d, status: "answered" } : d)
   const conflict = decision("accessTiming", { conflict: true, newInReply: true })
   const after = refresh(manual, [...updated, conflict])
-  assert.deepEqual(selectedFields(after), ["purpose", "budget"])
-  assert.equal(after.edits[launchId], undefined)
-  assert.ok(!after.rankedQuestions.some(q => q.questionId === launchId))
-  assert.equal(getQuestionChoices(after).remaining[0]!.questionId, option(after, "accessTiming").questionId)
-  assert.equal(option(after, "accessTiming").selected, false)
+  expect(selectedFields(after)).toStrictEqual(["purpose", "budget"])
+  expect(after.edits[launchId]).toBe(undefined)
+  expect(!after.rankedQuestions.some(q => q.questionId === launchId)).toBeTruthy()
+  expect(getQuestionChoices(after).remaining[0]!.questionId).toBe(option(after, "accessTiming").questionId)
+  expect(option(after, "accessTiming").selected).toBe(false)
 
   const reopened = refresh(after, [...request(), conflict])
-  assert.deepEqual(reopened.selectedIds, after.selectedIds)
-  assert.equal(option(reopened, "launch").selected, false)
-  assert.equal(option(reopened, "launch").edited, false)
+  expect(reopened.selectedIds).toStrictEqual(after.selectedIds)
+  expect(option(reopened, "launch").selected).toBe(false)
+  expect(option(reopened, "launch").edited).toBe(false)
 })
 
 test("A complete draft has no options, and a deliberate zero selection survives new open decisions", () => {
   const answered = request().map((d): QuestionDecision => ({ ...d, status: "answered" }))
-  assert.deepEqual(getQuestionChoices(createQuestionState(answered, 1)), { selected: [], remaining: [] })
+  expect(getQuestionChoices(createQuestionState(answered, 1))).toStrictEqual({ selected: [], remaining: [] })
   let state = createQuestionState(request(), 1)
   for (const questionId of state.selectedIds) {
     state = reduceQuestionSelection(state, { type: "remove", draftRevision: 1, questionId })
   }
-  assert.equal(state.mode, "manual")
-  assert.deepEqual(state.selectedIds, [])
+  expect(state.mode).toBe("manual")
+  expect(state.selectedIds).toStrictEqual([])
   const after = refresh(refresh(state, answered), publicReply())
-  assert.deepEqual(getQuestionChoices(after).selected, [])
-  assert.equal(getQuestionChoices(after).remaining.length, after.rankedQuestions.length)
-  assert.equal(option(after, "accessTiming").selected, false)
+  expect(getQuestionChoices(after).selected).toStrictEqual([])
+  expect(getQuestionChoices(after).remaining.length).toBe(after.rankedQuestions.length)
+  expect(option(after, "accessTiming").selected).toBe(false)
 })
 
 test("Manually restoring the original three IDs does not re-enable default selection", () => {
@@ -165,9 +162,9 @@ test("Manually restoring the original three IDs does not re-enable default selec
   const imagesId = option(initial, "images").questionId
   const removed = reduceQuestionSelection(initial, { type: "remove", draftRevision: 1, questionId: imagesId })
   const restored = reduceQuestionSelection(removed, { type: "select", draftRevision: 1, questionId: imagesId })
-  assert.deepEqual(restored.selectedIds, initial.selectedIds)
-  assert.equal(restored.mode, "manual")
-  assert.deepEqual(selectedFields(refresh(restored, publicReply())), ["purpose", "launch"])
+  expect(restored.selectedIds).toStrictEqual(initial.selectedIds)
+  expect(restored.mode).toBe("manual")
+  expect(selectedFields(refresh(restored, publicReply()))).toStrictEqual(["purpose", "launch"])
 })
 
 test("All five stale user events and an older decision snapshot return the current state unchanged", () => {
@@ -182,8 +179,8 @@ test("All five stale user events and an older decision snapshot return the curre
     { type: "edit", draftRevision: 7, questionId: purpose, wording: "Older wording" },
     { type: "reset", draftRevision: 7 },
   ]
-  for (const event of stale) assert.strictEqual(reduceQuestionSelection(current, event), current)
-  assert.strictEqual(reduceQuestionSelection(current, { type: "decisionsChanged", draftRevision: 7, decisions: [] }), current)
+  for (const event of stale) expect(reduceQuestionSelection(current, event)).toBe(current)
+  expect(reduceQuestionSelection(current, { type: "decisionsChanged", draftRevision: 7, decisions: [] })).toBe(current)
 })
 
 test("A changed decision revision keeps the exact wording and its review revision until a current edit", () => {
@@ -192,17 +189,17 @@ test("A changed decision revision keeps the exact wording and its review revisio
   const changed = request().map(d => d.field === "images" ? { ...d, decisionRevision: 2 } : d)
   const after = refresh(edited, changed)
   const images = option(after, "images")
-  assert.equal(images.wording, wording)
-  assert.equal(images.needsReview, true)
-  assert.equal(images.reviewedRevision, 1)
-  assert.equal(after.edits[images.questionId]!.reviewedDecisions[0]!.decisionRevision, 1)
-  assert.equal(option(edited, "images").needsReview, false)
+  expect(images.wording).toBe(wording)
+  expect(images.needsReview).toBe(true)
+  expect(images.reviewedRevision).toBe(1)
+  expect(after.edits[images.questionId]!.reviewedDecisions[0]!.decisionRevision).toBe(1)
+  expect(option(edited, "images").needsReview).toBe(false)
   const later = refresh(after, changed)
-  assert.equal(option(later, "images").needsReview, true)
+  expect(option(later, "images").needsReview).toBe(true)
   const reviewed = edit(later, "images", wording)
-  assert.equal(option(reviewed, "images").needsReview, false)
-  assert.equal(option(reviewed, "images").reviewedRevision, later.draftRevision)
-  assert.equal(reviewed.edits[images.questionId]!.reviewedDecisions[0]!.decisionRevision, 2)
+  expect(option(reviewed, "images").needsReview).toBe(false)
+  expect(option(reviewed, "images").reviewedRevision).toBe(later.draftRevision)
+  expect(reviewed.edits[images.questionId]!.reviewedDecisions[0]!.decisionRevision).toBe(2)
 })
 
 test("An independently changed finding revision in a merged question flags only its linked edit", () => {
@@ -212,11 +209,11 @@ test("An independently changed finding revision in a merged question flags only 
   const initial = createQuestionState([...request(), extra], 3)
   const edited = edit(edit(initial, "purpose", "Who are the users?"), "images", "Who handles licensing?")
   const reordered = refresh(edited, [{ ...extra, affectedFindings: [owner, licence] }, ...request().reverse()])
-  assert.equal(option(reordered, "images").needsReview, false)
+  expect(option(reordered, "images").needsReview).toBe(false)
   const changed = refresh(reordered, [...request(), { ...extra, affectedFindings: [owner, { ...licence, findingRevision: 2 }] }])
-  assert.equal(option(changed, "images").wording, "Who handles licensing?")
-  assert.equal(option(changed, "images").needsReview, true)
-  assert.equal(option(changed, "purpose").needsReview, false)
+  expect(option(changed, "images").wording).toBe("Who handles licensing?")
+  expect(option(changed, "images").needsReview).toBe(true)
+  expect(option(changed, "purpose").needsReview).toBe(false)
 })
 
 test("An unselected edit stays flagged after linked evidence changes until it is reviewed or reset", () => {
@@ -225,12 +222,12 @@ test("An unselected edit stays flagged after linked evidence changes until it is
   const extra = decision("style", { decisionId: "second-style-decision", affectedFindings: [] })
   const changed = refresh(edited, [...request(), extra])
   const after = refresh(changed, request())
-  assert.equal(option(after, "style").selected, false)
-  assert.equal(option(after, "style").wording, "")
-  assert.equal(option(after, "style").needsReview, true)
+  expect(option(after, "style").selected).toBe(false)
+  expect(option(after, "style").wording).toBe("")
+  expect(option(after, "style").needsReview).toBe(true)
   const reset = reduceQuestionSelection(after, { type: "reset", draftRevision: after.draftRevision })
-  assert.equal(option(reset, "style").needsReview, false)
-  assert.equal(option(reset, "style").wording, option(initial, "style").wording)
+  expect(option(reset, "style").needsReview).toBe(false)
+  expect(option(reset, "style").wording).toBe(option(initial, "style").wording)
 })
 
 test("Unknown IDs, duplicate selections and invalid swaps are no-ops", () => {
@@ -248,15 +245,15 @@ test("Unknown IDs, duplicate selections and invalid swaps are no-ops", () => {
     { type: "swap", draftRevision: 1, outId: purpose, inId: "absent" },
     { type: "swap", draftRevision: 1, outId: purpose, inId: option(state, "launch").questionId },
   ]
-  for (const event of invalid) assert.strictEqual(reduceQuestionSelection(state, event), state)
+  for (const event of invalid) expect(reduceQuestionSelection(state, event)).toBe(state)
 })
 
 test("AT10 selection — an unrelated reply preserves deliberate choices and their wording", () => {
   const manual = edit(swapImagesForBudget(createQuestionState(request(), 1)), "budget", "What budget is available?")
   const after = refresh(manual, [...request(), decision("copy", { newInReply: true })])
-  assert.deepEqual(after.selectedIds, manual.selectedIds)
-  assert.deepEqual(option(after, "budget"), option(manual, "budget"))
-  assert.equal(option(after, "copy").selected, false)
+  expect(after.selectedIds).toStrictEqual(manual.selectedIds)
+  expect(option(after, "budget")).toStrictEqual(option(manual, "budget"))
+  expect(option(after, "copy").selected).toBe(false)
 })
 
 test("AT10 selection — tentative later accounts remain open alongside an answered launch exclusion", () => {
@@ -265,9 +262,9 @@ test("AT10 selection — tentative later accounts remain open alongside an answe
   const manual = swapImagesForBudget(createQuestionState(records, 1))
   const later = decision("featureScope", { decisionId: "later-accounts", subject: "accounts", release: "later", newInReply: true })
   const after = refresh(manual, [...records, later])
-  assert.deepEqual(after.selectedIds, manual.selectedIds)
+  expect(after.selectedIds).toStrictEqual(manual.selectedIds)
   const features = getQuestionChoices(after).remaining.filter(q => q.field === "featureScope")
-  assert.deepEqual(features.map(q => [q.release, q.selected]), [["later", false]])
+  expect(features.map(q => [q.release, q.selected])).toStrictEqual([["later", false]])
 })
 
 test("AT10 selection — a bare OK with no resolved decisions keeps all three questions open", () => {
@@ -275,7 +272,7 @@ test("AT10 selection — a bare OK with no resolved decisions keeps all three qu
   const initial = edit(createQuestionState(three, 1), "launch", "When should the site go live?")
   // DEV-08 supplies no specific answer. The next snapshot carries the same open decisions.
   const after = refresh(initial, [...three].reverse())
-  assert.deepEqual(getQuestionChoices(after), getQuestionChoices(initial))
-  assert.equal(after.selectedIds.length, 3)
-  assert.equal(after.draftRevision, 2)
+  expect(getQuestionChoices(after)).toStrictEqual(getQuestionChoices(initial))
+  expect(after.selectedIds.length).toBe(3)
+  expect(after.draftRevision).toBe(2)
 })
