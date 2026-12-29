@@ -1,0 +1,57 @@
+# Mansi Sharad Bhise | Backend, delivery and recovery
+
+**Round 2 assignment · Work unstarted.** Own independent static delivery, API validation, privacy controls, recovery tests and release identity. No installation, service activation, spending, deployment, scheduling, access change or publication is authorised by this document.
+
+**[Private team handoff](00%20Start%20here.md).** Use [Mansi's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. No staging, commit or push is authorised here. Identify any required manifest, lockfile, workflow or hosting setting by path and explain the effect on reproducibility. Those files need a separate user decision. Use the [exception list and filing assumptions](01%20Updated%20Round%202%20plan.md).
+
+Use the [contracts](02%20Architecture%20and%20contracts.md), [checkpoints](03%20Roadmap%20and%20integration.md) and [tests](04%20Tests%20and%20demo.md). The submitted proposal's pp. 7–13 describe the intended network boundary and fallback.
+
+## Start independently after approval
+
+Use B1 revision 2, “Let buyers review past purchases.” A simulated valid response selects check_scope, field order history and the exact phrase “review past purchases”. Prepare separate simulation cases for an invalid tool, a different clause, an invented quote, a delayed result, an unavailable server and a refused request.
+
+Give Khushi and Sachin the expected outcome for each before a model or account is available. A valid suggestion requires human review. Every failure preserves the working draft. Label simulations in tests and evidence. Never return a fabricated success from a normal product action.
+
+## Priorities
+
+| Priority | Deliverable | Pass condition |
+|---|---|---|
+| P0 | Frontend delivery independent of the API | The static editor opens signed out, even when the API host is blocked. Initial local use makes no request carrying client text |
+| P0 | Release identity and recovery route | Record actual deployed version, dependencies, public routes and last known working release when one exists. Verify the app matches the intended version |
+| P0 | Safe disabled state | Unconfigured, ineligible, unavailable or unfunded AI stays off. No dead control, secret in frontend assets or silent upload |
+| P1 | GET /healthz and POST /review interface | Readiness is text-free and invokes no model. Review rejects wrong shape, excessive size, unknown IDs, invalid declarations and unsupported tools |
+| P1 conditional | One approved masked model request | Protect credentials, constrain allowed arguments and reject unsupported evidence. Return a suggestion with version references. No direct writes |
+| P1 conditional | Recovery and monitoring evidence | Simulate failures honestly, then separately measure genuine service behaviour if shipped. Test current draft preservation and real clipboard operation during failure |
+
+## Live AI go/no-go
+
+Target the initial decision by 29 December at 10 pm. Leave AI off until every necessary check is supported by evidence. Review the [Gemini terms](https://ai.google.dev/gemini-api/terms), [supported regions](https://ai.google.dev/gemini-api/docs/available-regions), [model capabilities](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) and [storage behaviour](https://ai.google.dev/gemini-api/docs/interactions) before enabling the service.
+
+- Establish whether the intended professional audience, age restrictions and supported regions fit a public hackathon demonstration. A checkbox cannot resolve a service likely to attract minors. If uncertain, keep the public model path disabled.
+- Verify actual account access, an approved paid project, available funds and an agreed cost limit. Do not assume event sponsor credits cover Gemini. Check the January billing changeover. No purchase or account change without permission.
+- Define input and output limits, rate limits per IP and project, bounded waits and an operational off switch. Record real configured values later. A client-side attempt counter is insufficient to control spend.
+- Keep bodies, client text and sensitive fields out of server logs, error reports and analytics. Confirm logging and sharing settings. Request store=false on the proposed Interactions route. Report applicable provider safety retention accurately.
+- Require an approved masked preview and eligibility declarations. Forward only approved clauses, opaque clause references and tool instructions. Reject unsupported tools, altered quotes, ambiguous matches and irrelevant IDs. The browser alone can check the unmasked original and current local revision.
+- Test an authorised fictional excerpt before considering any permitted live use. The scored trial permits one approved call per message with no retry or refinement. Outside it, a retry needs fresh permission and counts toward the two-attempt ceiling per message. Never retry automatically after reconnecting.
+
+## Recovery is three separate problems
+
+| Failure | Action and expected evidence |
+|---|---|
+| Backend outage or cold start | Open a new signed-out session with API blocked. Check all three outputs and manual changes. If the API returns, no old permission or result is automatically applied |
+| Broken deployment | Identify the failing release and previous verified release. When authorised, isolate the failing feature or restore a known good deployment. Run the same reproduction again and record actual version |
+| Tab closure or bad import | Work with Khushi on AT21–22. The API stores no draft. Only validated local JSON can provide the proposed restoration. Without it, disclose that unsaved work can be lost |
+
+**Monitoring decision.** Only if an API ships and monitoring is separately approved, use a ten-minute external GET /healthz check for diagnosis and alerts. No credentials, user text or Gemini calls. [Render's free-service documentation](https://render.com/docs/free) describes a 15-minute inactivity threshold. Missing one check leaves a 20-minute gap. A monitor cannot guarantee uptime. The proposal's 90-second startup allowance and 15-second model wait are planned limits to assess, not measurements. Keep local controls available throughout.
+
+## Checkpoints and handoffs
+
+- **First hour to 29 Dec, 5 pm.** Settle request and failure meanings with Sachin and Khushi. Get static build settings. Verify a real link only after deployment is authorised. If frontend delivery is late, finish service-independent checks first.
+- **29 Dec, 10 pm to 30 Dec, 10 am.** Present account readiness or explicit AI-off reasons. Block the API and have Kalpak try AT13 steps 1–3 in a fresh session. Record partial coverage. Test simulated messages independently of actual eligibility.
+- **30 Dec, 2–6 pm.** Complete AT13 steps 1–7 with Kalpak. Separately pair on AT14–15. Show that changed masks, unknown IDs, wrong revisions, quota errors and delayed results leave the editor intact. Resolve AT21–22 with Khushi or explicitly defer save/reopen. If the API is late, remove its dependency from release.
+- **30 Dec, 10 pm.** Give Kalpak actual release identity, access status, technical choices, failures and untested controls. Check that the repository contains no secrets, private fixtures or materials beyond the authorised files. Do not bundle the planning pack into the public web application. A private repository remains a judge-access blocker until the owner authorises a solution.
+- **31 Dec if permitted.** Complete the assigned comparison slots before AT23. If a service is available, observe the missed-check sequence. Recheck AT13 and AT20 after final fixes on another device or network.
+
+If Sachin is late, validate the approved masked input separately. If Khushi is late, prepare independent readiness and rejection tests. If Kalpak is late, retain factual release evidence without opening his private evaluation answers. **Done** means an independently usable editor, a tested failure path and a truthful deployment record, even if live model integration is deferred.
+
+Use [Team agent prompt](Team%20agent%20prompt.md) for a local personal guide in your own checkout.

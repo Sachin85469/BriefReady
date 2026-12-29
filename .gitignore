@@ -1,0 +1,95 @@
+# BriefReady keeps project materials local except for the named private team handoff.
+# A visible path is not authorisation to stage, commit or push.
+*
+!*/
+!/.gitignore
+
+# Python API and tests
+!*.py
+!*.pyi
+!pyproject.toml
+!requirements.txt
+!requirements-dev.txt
+!uv.lock
+!poetry.lock
+!pytest.ini
+
+# React, TypeScript, styles and build configuration
+!*.js
+!*.jsx
+!*.ts
+!*.tsx
+!*.mjs
+!*.cjs
+!*.mts
+!*.cts
+!*.html
+!*.css
+!*.scss
+!package.json
+!package-lock.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!yarn.lock
+!tsconfig*.json
+!jsconfig.json
+
+# Database, deployment and automation
+!*.sql
+!*.sh
+!Dockerfile
+!.dockerignore
+!Makefile
+!render.yaml
+!vercel.json
+!/.github/workflows/*.yml
+!/.github/workflows/*.yaml
+
+# Exclude numbered local materials, including otherwise visible source types.
+/00 - Start here.txt
+/[0-9][0-9] - */
+
+# Allow only these eleven files inside the execution folder.
+!/11 - Round 2 execution/
+/11 - Round 2 execution/**
+!/11 - Round 2 execution/00 Start here.md
+!/11 - Round 2 execution/01 Updated Round 2 plan.md
+!/11 - Round 2 execution/02 Architecture and contracts.md
+!/11 - Round 2 execution/03 Roadmap and integration.md
+!/11 - Round 2 execution/04 Tests and demo.md
+!/11 - Round 2 execution/05 Teammate prompts.md
+!/11 - Round 2 execution/Sachin.md
+!/11 - Round 2 execution/Khushi.md
+!/11 - Round 2 execution/Mansi.md
+!/11 - Round 2 execution/Kalpak.md
+!/11 - Round 2 execution/Team agent prompt.md
+
+/TechBloom - Project archive.zip
+*.zip
+*.pdf
+*.docx
+
+# Secrets, local settings, downloaded dependencies and generated files
+.env
+.env.*
+.envrc
+*.pem
+*.key
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+node_modules/
+dist/
+build/
+coverage/
+.next/
+.vite/
+.vercel/
+.idea/
+.vscode/
+# Local personal agent instructions (never commit)
+agent.md
