@@ -1021,32 +1021,94 @@ describe('AT14 paired B1 rev 2 verification (mirrors api/provider.py)', () => {
       assertPreservedAcceptedAndPending(ctx.project, beforeProject);
     });
 
-    it.fails(
-      'EXTERNAL BLOCKER (Khushi reducer.ts:985-989,1026-1052): late RECEIVE_API_SUGGESTIONS after SET_API_CONSENT(false) should be dropped',
-      () => {
-        const ctx = makePairedContext({
-          requestOverrides: { permissionState: 'revoked' },
-        });
-        const state = makeAppStateWithActiveRequest();
-        const beforeReducerProject = JSON.stringify(state.project);
-        const revokedState = appReducer(state, {
-          type: 'SET_API_CONSENT',
-          granted: false,
-        });
-        const afterLate = appReducer(revokedState, {
-          type: 'RECEIVE_API_SUGGESTIONS',
-          requestId: ctx.request.requestId,
-          projectId: ctx.project.projectId,
-          draftRevision: ctx.request.draftRevision,
-          sourceRevision: 2,
-          maskRevision: ctx.request.maskRevision,
-          suggestions: [ctx.suggestion],
-        });
-        expect(afterLate.apiConsentGranted).toBe(false);
-        expect(afterLate.pendingSuggestions).toEqual([]);
-        assertPreservedAcceptedAndPending(afterLate.project, beforeReducerProject);
-      },
-    );
+    it('(f) reducer clears active request on SET_API_CONSENT(false), preserves unavailable status, and drops late or unconsented RECEIVE_API_SUGGESTIONS', () => {
+      const ctx = makePairedContext({
+        requestOverrides: { permissionState: 'revoked' },
+      });
+      const state = makeAppStateWithActiveRequest();
+      const beforeReducerProject = JSON.stringify(state.project);
+      expect(state.apiStatus).toBe('pending');
+
+      const revokedState = appReducer(state, {
+        type: 'SET_API_CONSENT',
+        granted: false,
+      });
+      expect(revokedState.apiConsentGranted).toBe(false);
+      expect(revokedState.activeAiRequest).toBeNull();
+      expect(revokedState.pendingSuggestions).toEqual([]);
+      expect(revokedState.apiStatus).toBe('idle');
+
+      // 'unavailable' stays 'unavailable' when consent is set false
+      const unavailableState = appReducer(
+        { ...state, apiStatus: 'unavailable' },
+        { type: 'SET_API_CONSENT', granted: false },
+      );
+      expect(unavailableState.apiStatus).toBe('unavailable');
+      expect(unavailableState.activeAiRequest).toBeNull();
+      expect(unavailableState.pendingSuggestions).toEqual([]);
+
+      const afterLate = appReducer(revokedState, {
+        type: 'RECEIVE_API_SUGGESTIONS',
+        requestId: ctx.request.requestId,
+        projectId: ctx.project.projectId,
+        draftRevision: ctx.request.draftRevision,
+        sourceRevision: 2,
+        maskRevision: ctx.request.maskRevision,
+        suggestions: [ctx.suggestion],
+      });
+      expect(afterLate.apiConsentGranted).toBe(false);
+      expect(afterLate.activeAiRequest).toBeNull();
+      expect(afterLate.pendingSuggestions).toEqual([]);
+      assertPreservedAcceptedAndPending(afterLate.project, beforeReducerProject);
+
+      // Direct negative check 1: apiConsentGranted false with permissionState 'granted' drops suggestions
+      const consentOffWithGrantedReq = {
+        ...state,
+        apiConsentGranted: false,
+        activeAiRequest: {
+          ...state.activeAiRequest!,
+          permissionState: 'granted' as const,
+        },
+      };
+      const droppedNoConsent = appReducer(consentOffWithGrantedReq, {
+        type: 'RECEIVE_API_SUGGESTIONS',
+        requestId: state.activeAiRequest!.requestId,
+        projectId: state.project.projectId,
+        draftRevision: state.project.draftRevision,
+        sourceRevision: 2,
+        maskRevision: state.maskRevision,
+        suggestions: [ctx.suggestion],
+      });
+      expect(droppedNoConsent.pendingSuggestions).toEqual([]);
+      assertPreservedAcceptedAndPending(
+        droppedNoConsent.project,
+        beforeReducerProject,
+      );
+
+      // Direct negative check 2: apiConsentGranted true with permissionState 'revoked' drops suggestions
+      const consentOnWithRevokedReq = {
+        ...state,
+        apiConsentGranted: true,
+        activeAiRequest: {
+          ...state.activeAiRequest!,
+          permissionState: 'revoked' as const,
+        },
+      };
+      const droppedRevokedPermission = appReducer(consentOnWithRevokedReq, {
+        type: 'RECEIVE_API_SUGGESTIONS',
+        requestId: state.activeAiRequest!.requestId,
+        projectId: state.project.projectId,
+        draftRevision: state.project.draftRevision,
+        sourceRevision: 2,
+        maskRevision: state.maskRevision,
+        suggestions: [ctx.suggestion],
+      });
+      expect(droppedRevokedPermission.pendingSuggestions).toEqual([]);
+      assertPreservedAcceptedAndPending(
+        droppedRevokedPermission.project,
+        beforeReducerProject,
+      );
+    });
 
     it('(g) rejects after cancellation', () => {
       const ctx = makePairedContext({

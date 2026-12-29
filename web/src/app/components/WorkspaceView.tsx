@@ -49,6 +49,7 @@ import { OutputPreviewPanel } from './OutputPreviewPanel';
 import { PrivacyPanel } from './PrivacyPanel';
 import { QuestionPanelSlot } from './QuestionPanelSlot';
 import type { QuestionPanelEvent } from '../../questions/QuestionPanel';
+import { getReviewedSelection } from '../../questions/adapter';
 import { ReplyPanel } from './ReplyPanel';
 import { StatusBadge } from './StatusBadge';
 
@@ -276,14 +277,35 @@ export function WorkspaceView({
     }
   };
 
-  // Prefer Mansi's formatter when connected; otherwise clearly labelled supplied preview strings.
+  const reviewedQuestions =
+    state.questionState !== null
+      ? getReviewedSelection(state.questionState, state.project.draftRevision)
+      : null;
+  const questionsBlockReason: 'stale' | 'needs_review' | null =
+    state.questionState !== null && reviewedQuestions === null
+      ? state.questionState.draftRevision !== state.project.draftRevision
+        ? 'stale'
+        : 'needs_review'
+      : null;
+  const selectedQuestionsForOutput =
+    state.questionState !== null
+      ? (reviewedQuestions ?? [])
+      : state.project.questions;
+
+  // Prefer the connected formatter without falling back to example preview text.
+  // Use supplied preview strings only when the outputs adapter is explicitly unavailable.
   const outputBundle =
-    adapters.outputs.available
-      ? adapters.outputs.formatAll({
-          project: state.project,
-          selectedQuestions: state.project.questions,
-        }) ?? buildSuppliedPreviewBundle(state.project, state.project.questions)
-      : buildSuppliedPreviewBundle(state.project, state.project.questions);
+    step !== 'outputs'
+      ? null
+      : adapters.outputs.available
+        ? adapters.outputs.formatAll({
+            project: state.project,
+            selectedQuestions: selectedQuestionsForOutput,
+          })
+        : buildSuppliedPreviewBundle(
+            state.project,
+            selectedQuestionsForOutput
+          );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -1400,6 +1422,7 @@ export function WorkspaceView({
           <OutputPreviewPanel
             project={state.project}
             bundle={outputBundle}
+            questionsBlockReason={questionsBlockReason}
             lastCopyStatus={state.lastCopyStatus}
             onRecordBriefCopySuccess={onRecordBriefCopySuccess}
             onSetCopyStatus={onSetCopyStatus}

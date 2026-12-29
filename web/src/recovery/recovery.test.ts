@@ -2592,6 +2592,134 @@ describe('recovery module — replyCompare IDs, invisible/bidi hardening, surrog
     }
   });
 
+  it('accepts manual reply change d-reply-manual-rc-<positive-int> IDs only when reply is present, rejecting malformed, forged, oversized, and replyless variants', () => {
+    const base = createCleanFullProject();
+    expect(
+      base.openDecisions.some((d) =>
+        d.decisionId.startsWith('d-reply-manual-rc-')
+      )
+    ).toBe(false);
+
+    const withManualIds: Project = {
+      ...base,
+      questions: [
+        ...base.questions,
+        {
+          questionId: 'Q-manual-rc-seq',
+          affectedDecisionIds: ['d-reply-manual-rc-1'],
+          release: 'unknown',
+          priorityGroup: 'reply',
+          wording: 'Should this manual reply change be confirmed?',
+          selected: true,
+          reviewedRevision: 3,
+        },
+        {
+          questionId: 'Q-manual-rc-legacy',
+          affectedDecisionIds: ['d-reply-manual-rc-1735500000000'],
+          release: 'unknown',
+          priorityGroup: 'reply',
+          wording: 'Should this legacy manual reply change be confirmed?',
+          selected: false,
+          reviewedRevision: 3,
+        },
+      ],
+    };
+
+    const okRes = validateAndParseImportDetailed(
+      serializePublicProject(withManualIds)
+    );
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      const qIds = okRes.project.questions.flatMap(
+        (q) => q.affectedDecisionIds
+      );
+      expect(qIds).toContain('d-reply-manual-rc-1');
+      expect(qIds).toContain('d-reply-manual-rc-1735500000000');
+    }
+
+    // Malformed / forged variants rejected even when reply is present.
+    for (const badId of [
+      'd-reply-manual-rc-0',
+      'd-reply-manual-rc-01',
+      'd-reply-manual-rc-abc',
+      'd-reply-manual-rc-',
+      'd-reply-manual-rc-1;evil',
+      'd-reply-manual-rc-1-extra',
+    ]) {
+      const env = JSON.parse(
+        serializePublicProject(withManualIds)
+      ) as Record<string, unknown>;
+      (
+        ((env['project'] as Record<string, unknown>)['questions'] as Array<
+          Record<string, unknown>
+        >)[3]!
+      )['affectedDecisionIds'] = [badId];
+      const res = validateAndParseImportDetailed(JSON.stringify(env));
+      expect(res.ok, badId).toBe(false);
+      if (!res.ok) {
+        expect(
+          res.issues.some((i) => i.code === 'unknown_decision_reference'),
+          badId
+        ).toBe(true);
+      }
+    }
+
+    // Oversized manual ID (> MAX_RECOVERY_ID_LENGTH) rejected as invalid_decision_id.
+    const oversizedId = `d-reply-manual-rc-${'1'.repeat(200)}`;
+    expect(oversizedId.length).toBeGreaterThan(MAX_RECOVERY_ID_LENGTH);
+    const oversizedEnv = JSON.parse(
+      serializePublicProject(withManualIds)
+    ) as Record<string, unknown>;
+    (
+      ((oversizedEnv['project'] as Record<string, unknown>)['questions'] as Array<
+        Record<string, unknown>
+      >)[3]!
+    )['affectedDecisionIds'] = [oversizedId];
+    const oversizedRes = validateAndParseImportDetailed(
+      JSON.stringify(oversizedEnv)
+    );
+    expect(oversizedRes.ok).toBe(false);
+    if (!oversizedRes.ok) {
+      expect(
+        oversizedRes.issues.some((i) => i.code === 'invalid_decision_id')
+      ).toBe(true);
+    }
+
+    // Manual d-reply-manual-rc-* rejected when reply is null.
+    const noReplyProject: Project = {
+      projectId: 'proj-no-reply-manual',
+      draftRevision: 1,
+      activeRequest: SAMPLE_SOURCE,
+      clauses: [...SAMPLE_CLAUSES],
+      reply: null,
+      findings: [],
+      openDecisions: [],
+      decisions: {},
+      questions: [
+        {
+          questionId: 'Q-no-reply-manual',
+          affectedDecisionIds: ['d-reply-manual-rc-1'],
+          release: 'unknown',
+          priorityGroup: 'reply',
+          wording: 'Orphan manual reply decision?',
+          selected: false,
+          reviewedRevision: 1,
+        },
+      ],
+      lastCopy: null,
+      sentCopy: null,
+    };
+    const noReplyRes = validateAndParseImportDetailed(
+      serializePublicProject(noReplyProject)
+    );
+    expect(noReplyRes.ok).toBe(false);
+    if (!noReplyRes.ok) {
+      expect(
+        noReplyRes.issues.some((i) => i.code === 'unknown_decision_reference')
+      ).toBe(true);
+    }
+  });
+
   it('rejects invisible/bidi/line-separator characters in IDs, invisible-only structural strings, and obfuscated keys while preserving ZWJ emoji sequences', () => {
     const invisibleChars = [
       '\u034F',

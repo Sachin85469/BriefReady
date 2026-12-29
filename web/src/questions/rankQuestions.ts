@@ -45,7 +45,16 @@ export interface RankedQuestion {
   readonly quoteImpact: readonly QuoteImpact[]
 }
 
-type DecisionGroup = [QuestionDecisionInput, ...QuestionDecisionInput[]]
+interface SanitizedQuestionKey {
+  readonly field: string
+  readonly subject: string
+  readonly release: string
+}
+
+interface DecisionGroup {
+  readonly key: SanitizedQuestionKey
+  readonly members: [QuestionDecisionInput, ...QuestionDecisionInput[]]
+}
 const fieldPositions = new Map<string, number>(fieldOrder.map((field, index) => [field, index]))
 
 function compareText(left: string, right: string): number {
@@ -91,8 +100,9 @@ function linkedDecisions(members: readonly QuestionDecisionInput[]): DecisionRef
   return refs.sort((a, b) => compareText(a.decisionId, b.decisionId) || (a.decisionRevision ?? -1) - (b.decisionRevision ?? -1))
 }
 
-function rankGroup(questionId: string, members: Readonly<DecisionGroup>): RankedQuestion {
-  const { field, subject, release } = members[0]
+function rankGroup(questionId: string, group: Readonly<DecisionGroup>): RankedQuestion {
+  const { field, subject, release } = group.key
+  const { members } = group
   const entry = isBankField(field) ? questionBank[field] : otherFieldPrompt
   const quoteImpact = [...entry.quoteImpact]
   if (members.some(decision => decision.possibleFeeChange) && !quoteImpact.includes("price")) {
@@ -127,17 +137,103 @@ function compareQuestions(left: RankedQuestion, right: RankedQuestion): number {
   return leftField - rightField || compareText(left.questionId, right.questionId)
 }
 
+const MAX_QUESTION_ID_LENGTH = 1024
+
+// Strips C0/C1 controls, bidi marks/overrides/isolates, line/paragraph separators, BOM,
+// and invisible filler/operator characters while preserving U+200C (ZWNJ) and U+200D (ZWJ).
+const FORBIDDEN_QUESTION_ID_CHARS_RE =
+  /[\u0000-\u001F\u007F-\u009F\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\u2800\u3164\uFEFF]+/g
+
+function isHighSurrogate(codeUnit: number): boolean {
+  return codeUnit >= 0xd800 && codeUnit <= 0xdbff
+}
+
+function isLowSurrogate(codeUnit: number): boolean {
+  return codeUnit >= 0xdc00 && codeUnit <= 0xdfff
+}
+
+function stripLoneSurrogates(value: string): string {
+  let result = ""
+  let segmentStart = 0
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i)
+    if (isHighSurrogate(code)) {
+      if (i + 1 < value.length && isLowSurrogate(value.charCodeAt(i + 1))) {
+        i += 1
+        continue
+      }
+      result += value.slice(segmentStart, i)
+      segmentStart = i + 1
+    } else if (isLowSurrogate(code)) {
+      result += value.slice(segmentStart, i)
+      segmentStart = i + 1
+    }
+  }
+  return segmentStart === 0 ? value : result + value.slice(segmentStart)
+}
+
+function sanitizeQuestionIdPart(value: string): string {
+  // Strip lone surrogates first so removing an invisible char between two lone surrogates cannot fuse them.
+  return stripLoneSurrogates(value).replace(FORBIDDEN_QUESTION_ID_CHARS_RE, "")
+}
+
+function fnv1a32(value: string, seed: number, reverse = false): string {
+  let hash = seed >>> 0
+  const start = reverse ? value.length - 1 : 0
+  const end = reverse ? -1 : value.length
+  const step = reverse ? -1 : 1
+  for (let i = start; i !== end; i += step) {
+    const code = value.charCodeAt(i)
+    hash ^= code & 0xff
+    hash = Math.imul(hash, 0x01000193)
+    hash ^= code >>> 8
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0")
+}
+
+function clampQuestionId(serialized: string): string {
+  if (serialized.length <= MAX_QUESTION_ID_LENGTH) return serialized
+  const hash1 = fnv1a32(serialized, 0x811c9dc5)
+  const hash2 = fnv1a32(serialized, 0x9e3779b9, true)
+  const suffix = `#h:${serialized.length.toString(16)}:${hash1}${hash2}`
+  let prefixEnd = Math.max(0, MAX_QUESTION_ID_LENGTH - suffix.length)
+  if (
+    prefixEnd > 0 &&
+    prefixEnd < serialized.length &&
+    isHighSurrogate(serialized.charCodeAt(prefixEnd - 1)) &&
+    isLowSurrogate(serialized.charCodeAt(prefixEnd))
+  ) {
+    prefixEnd -= 1
+  }
+  return serialized.slice(0, prefixEnd) + suffix
+}
+
+function sanitizeQuestionKey(decision: QuestionDecisionInput): SanitizedQuestionKey {
+  return {
+    field: sanitizeQuestionIdPart(decision.field),
+    subject: sanitizeQuestionIdPart(decision.subject),
+    release: sanitizeQuestionIdPart(decision.release),
+  }
+}
+
+function buildQuestionId(key: SanitizedQuestionKey): string {
+  // Tuple encoding keeps boundaries even when a subject or release contains punctuation.
+  const serialized = JSON.stringify([key.field, key.subject, key.release])
+  return clampQuestionId(serialized)
+}
+
 /** Rank all open questions from one current decision snapshot, before selection. */
 export function rankQuestions(decisions: readonly QuestionDecisionInput[]): RankedQuestion[] {
   const groups = new Map<string, DecisionGroup>()
   for (const decision of decisions) {
     if (decision.status !== "open") continue
-    // Tuple encoding keeps boundaries even when a subject or release contains punctuation.
-    const questionId = JSON.stringify([decision.field, decision.subject, decision.release])
-    const members = groups.get(questionId)
-    if (members) members.push(decision)
-    else groups.set(questionId, [decision])
+    const key = sanitizeQuestionKey(decision)
+    const questionId = buildQuestionId(key)
+    const group = groups.get(questionId)
+    if (group) group.members.push(decision)
+    else groups.set(questionId, { key, members: [decision] })
   }
 
-  return Array.from(groups, ([id, members]) => rankGroup(id, members)).sort(compareQuestions)
+  return Array.from(groups, ([id, group]) => rankGroup(id, group)).sort(compareQuestions)
 }

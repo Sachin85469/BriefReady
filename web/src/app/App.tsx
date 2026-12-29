@@ -127,27 +127,34 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
   // Keep Kalpak's controlled QuestionPanel reconciled after edits, acceptances, or replies.
   useEffect(() => {
     if (!adapters.questions.available || !state.project.activeRequest) return;
-    if (state.project.openDecisions.length === 0 && state.replyChanges.length === 0) {
-      return;
-    }
     const nextDecisions = toQuestionDecisions({
       openDecisions: state.project.openDecisions,
       findings: state.project.findings,
       replyChanges: state.replyChanges,
-      decisionRevision: Math.max(1, state.project.draftRevision),
     });
+    if (
+      nextDecisions.length === 0 &&
+      state.questionDecisions.length === 0 &&
+      state.project.questions.length === 0 &&
+      (state.questionState === null ||
+        (state.questionState.rankedQuestions.length === 0 &&
+          state.questionState.draftRevision === state.project.draftRevision))
+    ) {
+      return;
+    }
     dispatch({
       type: 'SYNC_QUESTION_DECISIONS',
       decisions: nextDecisions,
     });
-    // Trigger strictly on draftRevision or reply-change count shifts to avoid loops.
+    // Trigger strictly on source, draftRevision, openDecisions, or reply-change shifts to avoid loops.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     adapters.questions.available,
     state.project.activeRequest?.sourceId,
     state.project.activeRequest?.sourceRevision,
     state.project.draftRevision,
-    state.replyChanges.length,
+    state.project.openDecisions,
+    state.replyChanges,
   ]);
 
   const handleSelectExample = (item: ExampleRequestItem) => {
@@ -169,7 +176,6 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
             decisions: toQuestionDecisions({
               openDecisions: result.openDecisions,
               findings: result.findings,
-              decisionRevision: 1,
             }),
           });
         }
@@ -214,7 +220,6 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
           decisions: toQuestionDecisions({
             openDecisions: result.openDecisions,
             findings: result.findings,
-            decisionRevision: state.project.draftRevision + 1,
           }),
         });
       }
@@ -239,6 +244,9 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
         clauses: diff.clauses,
         changes: diff.changes,
         newFindings: diff.findings,
+        openDecisions: diff.openDecisions,
+        updatedFindings: diff.updatedFindings,
+        invalidatedFindingIds: diff.invalidatedFindingIds,
       });
       return;
     }

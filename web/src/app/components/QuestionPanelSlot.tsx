@@ -4,14 +4,14 @@ import {
   type QuestionPanelEvent,
 } from '../../questions/QuestionPanel';
 import type { QuestionState } from '../../questions/questionSelection';
-import type { QuestionDecision } from '../../questions/rankQuestions';
+import type { QuestionDecisionInput } from '../../questions/rankQuestions';
 import { useLanguage } from '../i18n';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 
 interface QuestionPanelSlotProps {
   readonly questions: readonly Question[];
   readonly questionState: QuestionState | null;
-  readonly questionDecisions: readonly QuestionDecision[];
+  readonly questionDecisions: readonly QuestionDecisionInput[];
   readonly draftRevision: number;
   readonly isModuleConnected: boolean;
   readonly onPanelEvent: (event: QuestionPanelEvent) => void;

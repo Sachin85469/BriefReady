@@ -23,8 +23,22 @@ export function createAnalysisAdapter(): AnalysisAdapter {
       return { clauses, findings, openDecisions };
     },
     compareReply(params) {
-      const { clauses, changes, findings } = compareReply(params);
-      return { clauses, changes, findings };
+      const {
+        clauses,
+        changes,
+        findings,
+        openDecisions,
+        updatedFindings,
+        invalidatedFindingIds,
+      } = compareReply(params);
+      return {
+        clauses,
+        changes,
+        findings,
+        openDecisions,
+        updatedFindings,
+        invalidatedFindingIds,
+      };
     },
     validateSuggestion(params) {
       return validateSuggestion(params);

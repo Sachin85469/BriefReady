@@ -1,10 +1,98 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Download, Info, ShieldCheck, Upload, X } from 'lucide-react';
 import type { Project } from '../../contracts';
+import { MAX_RECOVERY_FILE_BYTES } from '../../recovery/schema';
 import type { RecoveryAdapter } from '../integration/adapters';
 import { useLanguage } from '../i18n';
+import type { LanguageCode } from '../i18n/translations';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 import type { AppState } from '../state/reducer';
+
+const MAX_FILE_BYTES_LABEL = MAX_RECOVERY_FILE_BYTES.toLocaleString('en-US');
+
+type PrivacyErrorState =
+  | { readonly kind: 'oversized' }
+  | { readonly kind: 'invalid_utf8' }
+  | { readonly kind: 'invalid_file'; readonly detail?: string }
+  | { readonly kind: 'read_failed' }
+  | { readonly kind: 'export_failed' };
+
+const PRIVACY_LOCAL_COPY: Record<
+  LanguageCode,
+  {
+    readonly oversizedFile: string;
+    readonly invalidUtf8: string;
+    readonly invalidProjectFile: string;
+    readonly unableToReadFile: string;
+    readonly exportFailed: string;
+    readonly unsentCopyNotice: string;
+    readonly copyDiffersFromSentNotice: string;
+    readonly importSuccessNotice: string;
+  }
+> = {
+  en: {
+    oversizedFile: `File is larger than the ${MAX_FILE_BYTES_LABEL}-byte (1 MB) limit.`,
+    invalidUtf8: 'File is not valid UTF-8 text.',
+    invalidProjectFile: 'Invalid project file.',
+    unableToReadFile: 'Unable to read file.',
+    exportFailed:
+      'Could not save the project file. Please try again or copy your brief text manually.',
+    unsentCopyNotice:
+      'Your latest copied brief has not been marked as sent yet. Mark it as sent in Outputs after sending so reply checks compare against the right version.',
+    copyDiffersFromSentNotice:
+      'Your latest copied brief differs from the version marked as sent. Check which version you actually sent before comparing a client reply.',
+    importSuccessNotice:
+      'Project file opened. External review permission is turned off, private notes were cleared, and please review the brief before sending.',
+  },
+  hi: {
+    oversizedFile: `फ़ाइल ${MAX_FILE_BYTES_LABEL} बाइट्स (1 MB) की सीमा से बड़ी है।`,
+    invalidUtf8: 'फ़ाइल मान्य UTF-8 पाठ नहीं है।',
+    invalidProjectFile: 'अमान्य प्रोजेक्ट फ़ाइल।',
+    unableToReadFile: 'फ़ाइल पढ़ी नहीं जा सकी।',
+    exportFailed:
+      'प्रोजेक्ट फ़ाइल सहेजी नहीं जा सकी। कृपया फिर से प्रयास करें या ब्रीफ़ का पाठ मैन्युअल रूप से कॉपी करें।',
+    unsentCopyNotice:
+      'आपका आखिरी बार कॉपी किया ब्रीफ़ अभी भेजा हुआ चिह्नित नहीं है। भेजने के बाद इसे आउटपुट में भेजा हुआ चिह्नित करें ताकि जवाब की तुलना सही संस्करण से हो।',
+    copyDiffersFromSentNotice:
+      'आपका आखिरी बार कॉपी किया ब्रीफ़ भेजे हुए चिह्नित संस्करण से अलग है। क्लाइंट के जवाब की तुलना करने से पहले जाँच लें कि आपने कौन-सा संस्करण भेजा था।',
+    importSuccessNotice:
+      'प्रोजेक्ट फ़ाइल खुल गई। बाहरी समीक्षा की अनुमति बंद है, निजी नोट्स हटा दिए गए हैं, और कृपया भेजने से पहले ब्रीफ़ की समीक्षा करें।',
+  },
+  mr: {
+    oversizedFile: `फाइल ${MAX_FILE_BYTES_LABEL} बाइट्स (1 MB) च्या मर्यादेपेक्षा मोठी आहे.`,
+    invalidUtf8: 'फाइल वैध UTF-8 मजकूर नाही.',
+    invalidProjectFile: 'अवैध प्रोजेक्ट फाइल.',
+    unableToReadFile: 'फाइल वाचता आली नाही.',
+    exportFailed:
+      'प्रोजेक्ट फाइल जतन करता आली नाही. कृपया पुन्हा प्रयत्न करा किंवा ब्रीफचा मजकूर स्वतः कॉपी करा.',
+    unsentCopyNotice:
+      'तुम्ही शेवटी कॉपी केलेला ब्रीफ अजून पाठवला म्हणून चिन्हांकित केलेला नाही. पाठवल्यानंतर तो आउटपुटमध्ये चिन्हांकित करा म्हणजे उत्तरांची तुलना योग्य आवृत्तीशी होईल.',
+    copyDiffersFromSentNotice:
+      'तुम्ही शेवटी कॉपी केलेला ब्रीफ पाठवला म्हणून चिन्हांकित केलेल्या आवृत्तीपेक्षा वेगळा आहे. क्लायंटच्या उत्तराची तुलना करण्यापूर्वी कोणती आवृत्ती पाठवली ते तपासा.',
+    importSuccessNotice:
+      'प्रोजेक्ट फाइल उघडली. बाह्य तपासणीची परवानगी बंद आहे, खाजगी नोंदी काढून टाकल्या आहेत आणि कृपया पाठवण्यापूर्वी ब्रीफची तपासणी करा.',
+  },
+};
+
+function readFileBytes(file: File): Promise<ArrayBuffer> {
+  if (typeof file.arrayBuffer === 'function') {
+    return file.arrayBuffer();
+  }
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Expected ArrayBuffer result.'));
+      }
+    };
+    reader.onerror = () => {
+      reject(reader.error ?? new Error('Unable to read file.'));
+    };
+    reader.readAsArrayBuffer(file);
+  });
+}
 
 interface PrivacyPanelProps {
   readonly state: AppState;
@@ -25,7 +113,24 @@ export function PrivacyPanel({
 }: PrivacyPanelProps) {
   const { language } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
-  const [importError, setImportError] = useState<string | null>(null);
+  const localCopy = PRIVACY_LOCAL_COPY[language];
+  const [importError, setImportError] = useState<PrivacyErrorState | null>(null);
+  const [importSuccess, setImportSuccess] = useState(false);
+  const importSeqRef = useRef(0);
+  const revokeTimersRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const timers = revokeTimersRef.current;
+    return () => {
+      importSeqRef.current += 1;
+      if (typeof window !== 'undefined') {
+        for (const timerId of timers) {
+          window.clearTimeout(timerId);
+        }
+      }
+      timers.clear();
+    };
+  }, []);
 
   const apiMessage = (() => {
     switch (state.apiStatus) {
@@ -44,39 +149,103 @@ export function PrivacyPanel({
     }
   })();
 
+  const { lastCopy, sentCopy } = state.project;
+  const copyMismatchNotice =
+    lastCopy !== null && sentCopy === null
+      ? localCopy.unsentCopyNotice
+      : lastCopy !== null &&
+          sentCopy !== null &&
+          lastCopy.snapshotId !== sentCopy.snapshotId
+        ? localCopy.copyDiffersFromSentNotice
+        : null;
+
+  const errorMessage = (() => {
+    if (!importError) return null;
+    switch (importError.kind) {
+      case 'oversized':
+        return `${tx.importErrorTitle}: ${localCopy.oversizedFile}`;
+      case 'invalid_utf8':
+        return `${tx.importErrorTitle}: ${localCopy.invalidUtf8}`;
+      case 'invalid_file':
+        return `${tx.importErrorTitle}: ${
+          language === 'en' && importError.detail
+            ? importError.detail
+            : localCopy.invalidProjectFile
+        }`;
+      case 'read_failed':
+        return `${tx.importErrorTitle}: ${localCopy.unableToReadFile}`;
+      case 'export_failed':
+        return localCopy.exportFailed;
+    }
+  })();
+
   const handleExport = () => {
     if (!recoveryAdapter.available) return;
-    const serialized = recoveryAdapter.serializePublicProject(state.project);
-    const blob = new Blob([serialized], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${state.project.projectId}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    setImportError(null);
+    setImportSuccess(false);
+    let url: string | null = null;
+    try {
+      const serialized = recoveryAdapter.serializePublicProject(state.project);
+      const blob = new Blob([serialized], { type: 'application/json' });
+      url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${state.project.projectId}.json`;
+      link.click();
+      const createdUrl = url;
+      if (typeof window !== 'undefined') {
+        const timerId = window.setTimeout(() => {
+          revokeTimersRef.current.delete(timerId);
+          URL.revokeObjectURL(createdUrl);
+        }, 1000);
+        revokeTimersRef.current.add(timerId);
+      } else {
+        URL.revokeObjectURL(createdUrl);
+      }
+      url = null;
+    } catch {
+      if (url !== null) {
+        URL.revokeObjectURL(url);
+      }
+      setImportError({ kind: 'export_failed' });
+    }
   };
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    setImportError(null);
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !recoveryAdapter.available) return;
-    if (file.size > 1_000_000) {
-      setImportError(`${tx.importErrorTitle}: File is larger than 1 MB.`);
+    const seq = ++importSeqRef.current;
+    setImportError(null);
+    setImportSuccess(false);
+    if (file.size > MAX_RECOVERY_FILE_BYTES) {
+      setImportError({ kind: 'oversized' });
       return;
     }
     try {
-      const raw = await file.text();
-      const result = recoveryAdapter.validateAndParseImport(raw);
-      if (!result.ok || !result.project) {
-        setImportError(
-          `${tx.importErrorTitle}: ${result.error ?? 'Invalid project file.'}`
-        );
+      const bytes = await readFileBytes(file);
+      if (seq !== importSeqRef.current) return;
+      let raw: string;
+      try {
+        raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        if (seq !== importSeqRef.current) return;
+        setImportError({ kind: 'invalid_utf8' });
         return;
       }
+      if (seq !== importSeqRef.current) return;
+      const result = recoveryAdapter.validateAndParseImport(raw);
+      if (seq !== importSeqRef.current) return;
+      if (!result.ok || !result.project) {
+        setImportError({ kind: 'invalid_file', detail: result.error });
+        return;
+      }
+      setImportError(null);
+      setImportSuccess(true);
       onImportProject(result.project);
     } catch {
-      setImportError(`${tx.importErrorTitle}: Unable to read file.`);
+      if (seq !== importSeqRef.current) return;
+      setImportError({ kind: 'read_failed' });
     }
   };
 
@@ -99,6 +268,14 @@ export function PrivacyPanel({
         <div className="inline-info inline-info--example" role="status">
           <Info size={17} aria-hidden="true" />
           <span>{apiMessage}</span>
+        </div>
+      )}
+
+      {/* Snapshot mismatch warning when latest copied brief differs from sent baseline */}
+      {copyMismatchNotice && (
+        <div className="inline-info inline-info--example" role="status">
+          <Info size={17} aria-hidden="true" />
+          <span>{copyMismatchNotice}</span>
         </div>
       )}
 
@@ -180,9 +357,15 @@ export function PrivacyPanel({
                 />
               </label>
             </div>
-            {importError && (
+            {errorMessage && (
               <div className="inline-feedback" role="alert">
-                <span>{importError}</span>
+                <span>{errorMessage}</span>
+              </div>
+            )}
+            {importSuccess && !errorMessage && (
+              <div className="inline-info" role="status">
+                <ShieldCheck size={17} aria-hidden="true" />
+                <span>{localCopy.importSuccessNotice}</span>
               </div>
             )}
           </>
