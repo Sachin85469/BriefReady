@@ -32,8 +32,13 @@ import {
   type Source,
 } from '../contracts';
 import type { QuestionField } from '../questions/questionBank';
-import { canonicalizeAccessTerm, parseQuantity } from './extractors';
-import { extractNumericQuantity } from './scopeAndConflicts';
+import { canonicalizeAccessTerm } from './extractors';
+import {
+  QUANTITY_TOKEN_PATTERN_STR,
+  extractQuantityTokens,
+  hasQuantityDifference,
+  parseQuantityNumber,
+} from './quantity';
 import { createEvidenceFromRange, indexSource } from './sourceIndex';
 import {
   ALLOWED_CHECKS,
@@ -76,13 +81,6 @@ const CONDITION_PATTERN =
 const ORDER_SCOPE_PATTERN =
   /\b(?:see|view|check|review|track|show|browse|access)\s+(?:their\s+|past\s+|previous\s+|old\s+|customer\s+)?(?:orders?|order\s+history|past\s+purchases?|purchase\s+history)\b|\border\s+history\b|\bpast\s+purchases?\b/i;
 
-const UNIT_PATTERN_STR =
-  '(?:nineteen|eighteen|seventeen|sixteen|fifteen|fourteen|thirteen|twelve|eleven|ten|nine|eight|seven|six|five|four|three|two|one|zero)';
-const TENS_PATTERN_STR =
-  '(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)';
-const COMPOUND_WORD_PATTERN_STR = `(?:${TENS_PATTERN_STR}(?:[\\s\\-\u2013]+${UNIT_PATTERN_STR})?|${UNIT_PATTERN_STR})`;
-const QUANTITY_TOKEN_PATTERN_STR = `(?:\\d+(?:,\\d{2,3})+|\\d+|(?:(?:a|${UNIT_PATTERN_STR})\\s+)?hundred(?:(?:\\s+and)?[\\s\\-\u2013]+${COMPOUND_WORD_PATTERN_STR})?|${COMPOUND_WORD_PATTERN_STR})`;
-
 const CLIENT_SUPPLY_PATTERN = new RegExp(
   `\\b(?:we|i|client|clients|they|our\\s+team|(?:the|our)\\s+photographer)(?:['\u2019]ll|['\u2019]re\\s+going\\s+to|\\s+(?:will|shall|can|should|are\\s+going\\s+to|need(?:s)?\\s+to|want(?:s)?\\s+to|plan(?:s)?\\s+to|intend(?:s)?\\s+to))?\\s+(?:also\\s+)?(?:send|supply|supplies|provide|provides|share|shares|deliver|delivers|furnish|furnishes|give|gives)(?:\\s+over)?\\s+(?:the\\s+|all\\s+|our\\s+|some\\s+|final\\s+|updated\\s+)?(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(?:new\\s+|custom\\s+|hero\\s+|additional\\s+)?(product\\s+shots?|product\\s+photos?|product\\s+images?|stock\\s+photos?|stock\\s+images?|banner\\s+images?|banners?|hero\\s+images?|photos?|images?|pictures?|recipes?|copy|text|content|assets?)\\b`,
   'gi',
@@ -99,11 +97,13 @@ const CLIENT_GOVERNED_VERB_START_PATTERN =
 const CLIENT_SUBJECT_TAIL_PATTERN =
   /\b(?:we|i|client|clients|they|our\s+team|(?:the|our)\s+photographer)(?:['\u2019]ll|['\u2019]re\s+going\s+to|\s+(?:will|shall|can|should|are\s+going\s+to|need(?:s)?\s+to|want(?:s)?\s+to|plan(?:s)?\s+to|intend(?:s)?\s+to))?\s+(?:also\s+)?$/i;
 
-const ACCESS_TERM_LOCATE_PATTERN =
-  /(?<![\p{L}\p{N}])(?:log[\s-]?in|sign[\s-]?in|(?:(?:user|customer)\s+)?accounts?)(?![\p{L}\p{N}])/iu;
+const ACCESS_TERM_GLOBAL_PATTERN =
+  /(?<![\p{L}\p{N}])(?:log[\s-]?ins?|logged[\s-]?in|sign[\s-]?ins?|signed[\s-]?in|signing[\s-]?in|(?<!\b(?:bank|into|on)\s+)(?:(?:user|customer|buyer|member)\s+)?accounts?(?!\s+(?:manager|rep|representative|executive|team|number|details)\b))(?![\p{L}\p{N}])/giu;
 
 const REVISION_CUE_PATTERN =
   /\b(?:actually|instead|make\s+(?:it|that)|change\s+(?:it\s+)?to|bump\s+(?:it\s+)?to|increase\s+(?:it\s+)?to|decrease\s+(?:it\s+)?to|update\s+(?:it\s+)?to|now\s+need|we\s+need)\b/i;
+
+const BARE_REVISION_CUE_PATTERN = /^\s*(?:actually|instead)\s*$/i;
 
 const EXPLICIT_IMAGE_NOUN_PATTERN =
   /\b(?:banner\s+images?|banners?|hero\s+images?|stock\s+photos?|stock\s+images?|images?|photos?)\b/i;
@@ -112,7 +112,12 @@ const NON_IMAGE_UNIT_PATTERN =
   /\b(?:pages?|revisions?|rounds?|edits?|days?|weeks?|months?|years?|hours?|minutes?|dollars?|rupees?|pounds?|euros?|inr|usd|gbp|eur)\b/i;
 
 const CURRENCY_HINT_PATTERN =
-  /(?:₹|\$|£|€|\bRs\.?|\bINR|\bUSD|\bGBP|\bEUR)\s*\d/i;
+  /(?:₹|\$|£|€|\bRs\.?|\bINR|\bUSD|\bGBP|\bEUR)\s*\d|\b\d+(?:,\d{2,3})*(?:\.\d+)?\s*k\b|\b(?:budget|fee|cost|spend|quote|rate)\b/i;
+
+const COUNTABLE_DELIVERABLE_VALUE_PATTERN = new RegExp(
+  `^\\s*${QUANTITY_TOKEN_PATTERN_STR}\\s+(?:pages?|banners?|banner\\s+images?|images?|photos?|revisions?|rounds?|edits?|screens?|templates?|sections?|products?)\\b`,
+  'i',
+);
 
 const EXPLICIT_DATE_PATTERNS: readonly RegExp[] = [
   /\b\d{4}-\d{2}-\d{2}\b/i,
@@ -217,14 +222,37 @@ function lookupSentValue(
   return null;
 }
 
-function parseReplyQuantity(raw: string): number | null {
-  const groupedMatch =
-    /(?<![a-zA-Z0-9])(\d+(?:,\d{2,3})+)(?![a-zA-Z0-9])/.exec(raw);
-  if (groupedMatch?.[1] !== undefined) {
-    const parsed = Number.parseInt(groupedMatch[1].replace(/,/g, ''), 10);
-    return Number.isFinite(parsed) ? parsed : null;
+/**
+ * Canonical quantity parser for reply comparison. Strips ISO/calendar dates and
+ * version markers before delegating to `./quantity`'s `parseQuantityNumber` so
+ * document order, decimals, Indian lakh/crore grouping, em-dash compounds, and
+ * non-summing semantics stay unified across the analysis layer.
+ */
+export function parseReplyQuantity(raw: string): number | null {
+  if (raw.trim().length === 0) {
+    return null;
   }
-  return parseQuantity(raw);
+  return parseQuantityNumber(stripDatesAndVersions(raw));
+}
+
+function slugifyIdPart(value: string): string {
+  const slug = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug.length > 0 ? slug : 'item';
+}
+
+function hasReplyAccessTerm(text: string): boolean {
+  if (text.trim().length === 0) {
+    return false;
+  }
+  if (canonicalizeAccessTerm(text)) {
+    return true;
+  }
+  ACCESS_TERM_GLOBAL_PATTERN.lastIndex = 0;
+  return ACCESS_TERM_GLOBAL_PATTERN.test(text);
 }
 
 function detectRelease(text: string): ReleaseScope {
@@ -309,7 +337,8 @@ function hasLocalNegation(text: string): boolean {
 }
 
 function splitSubClauses(text: string): readonly SubClauseSpan[] {
-  const separator = /[,;]|(?:\b(?:but|however|while|whereas)\b)/gi;
+  // Do not split on numeric grouping commas (e.g. "50,000", "10,00,000").
+  const separator = /(?<!\d),|,(?!\d)|;|\b(?:but|however|while|whereas)\b/gi;
   const spans: SubClauseSpan[] = [];
   let cursor = 0;
   let m: RegExpExecArray | null;
@@ -377,6 +406,70 @@ function isImageDeliverableFinding(f: Finding): boolean {
       unitLower === 'photos' ||
       unitLower === 'photo' ||
       fieldCanonical === 'imageCount')
+  );
+}
+
+function isCountableDeliverableFinding(
+  f: Finding,
+  project: Project,
+  countableIdsHint?: ReadonlySet<string>,
+): boolean {
+  if (f.kind !== 'deliverable' || f.evidenceStatus === 'Missing') {
+    return false;
+  }
+  if (parseQuantityNumber(f.value) === null) {
+    return false;
+  }
+  const hasUnit = f.unit !== null && f.unit.trim().length > 0;
+  const fieldCanonical = canonicalizeFieldName(f.field);
+  if (hasUnit || fieldCanonical === 'imageCount') {
+    return true;
+  }
+  const deps = project.decisions[f.findingId]?.dependencyIds ?? [];
+  if (
+    countableIdsHint !== undefined &&
+    deps.some((depId) => countableIdsHint.has(depId))
+  ) {
+    return false;
+  }
+  return COUNTABLE_DELIVERABLE_VALUE_PATTERN.test(f.value);
+}
+
+function findDistinctCountableDeliverables(project: Project): Finding[] {
+  const primaryIds = new Set<string>();
+  for (const f of project.findings) {
+    if (f.kind !== 'deliverable' || f.evidenceStatus === 'Missing') {
+      continue;
+    }
+    const hasUnit = f.unit !== null && f.unit.trim().length > 0;
+    const fieldCanonical = canonicalizeFieldName(f.field);
+    if ((hasUnit || fieldCanonical === 'imageCount') && parseQuantityNumber(f.value) !== null) {
+      primaryIds.add(f.findingId);
+    }
+  }
+  return project.findings.filter((f) =>
+    isCountableDeliverableFinding(f, project, primaryIds),
+  );
+}
+
+function isMissingOpenDecision(d: OpenDecision, project: Project): boolean {
+  if (d.hasConflict) {
+    return false;
+  }
+  if (d.affectedFindingIds.length === 0) {
+    return true;
+  }
+  return d.affectedFindingIds.every((id) => {
+    const f = project.findings.find((item) => item.findingId === id);
+    return f !== undefined && f.evidenceStatus === 'Missing';
+  });
+}
+
+function hasConfirmedLicenceFinding(project: Project): boolean {
+  return project.findings.some(
+    (f) =>
+      canonicalizeFieldName(f.field) === 'licences' &&
+      f.evidenceStatus === 'Confirmed',
   );
 }
 
@@ -600,17 +693,19 @@ export function compareReply(params: {
   const changes: ReplyChangeItem[] = [];
   const newOpenDecisions: OpenDecision[] = [];
   const rootInvalidatedIds: string[] = [];
-  const supersededFields = new Set<string>();
+  const supersededDecisionIds = new Set<string>();
+  const emittedDecisionIds = new Set<string>();
+  const extraRetainedDecisions: OpenDecision[] = [];
+  let emittedLicencesFallback = false;
 
   let findingSeq = 0;
   let changeSeq = 0;
-  let decisionSeq = 0;
 
   const nextFindingId = (): string => {
     let candidate: string;
     do {
       findingSeq += 1;
-      candidate = `F-reply-rev${reply.sourceRevision}-${findingSeq}`;
+      candidate = `F-reply-${reply.sourceId}-rev${reply.sourceRevision}-${findingSeq}`;
     } while (existingFindingIdSet.has(candidate));
     existingFindingIdSet.add(candidate);
     return candidate;
@@ -621,14 +716,56 @@ export function compareReply(params: {
     return `chg-${reply.sourceId}-rev${reply.sourceRevision}-${changeSeq}`;
   };
 
-  const nextDecisionId = (): string => {
-    let candidate: string;
-    do {
-      decisionSeq += 1;
-      candidate = `d-reply-rev${reply.sourceRevision}-${decisionSeq}`;
-    } while (existingDecisionIdSet.has(candidate));
+  const nextDecisionId = (
+    field: QuestionField,
+    subject: string,
+    release: ReleaseScope,
+    affectedFindingIds: readonly string[],
+  ): string => {
+    const reusablePrior = currentProject.openDecisions.find(
+      (d) =>
+        !emittedDecisionIds.has(d.decisionId) &&
+        d.field === field &&
+        ((d.subject === subject && d.release === release) ||
+          d.affectedFindingIds.some((id) => affectedFindingIds.includes(id))),
+    );
+    if (reusablePrior !== undefined) {
+      emittedDecisionIds.add(reusablePrior.decisionId);
+      supersededDecisionIds.add(reusablePrior.decisionId);
+      return reusablePrior.decisionId;
+    }
+
+    const base = `d-reply-${reply.sourceId}-${slugifyIdPart(field)}-${slugifyIdPart(subject)}-${slugifyIdPart(release)}`;
+    let candidate = base;
+    let suffix = 1;
+    while (
+      existingDecisionIdSet.has(candidate) ||
+      emittedDecisionIds.has(candidate)
+    ) {
+      suffix += 1;
+      candidate = `${base}-${suffix}`;
+    }
     existingDecisionIdSet.add(candidate);
+    emittedDecisionIds.add(candidate);
     return candidate;
+  };
+
+  const markSupersededDecisionsByField = (
+    field: QuestionField,
+    options?: { readonly onlyMissing?: boolean },
+  ): readonly OpenDecision[] => {
+    const matched: OpenDecision[] = [];
+    for (const d of currentProject.openDecisions) {
+      if (d.field !== field) {
+        continue;
+      }
+      if (options?.onlyMissing && !isMissingOpenDecision(d, currentProject)) {
+        continue;
+      }
+      supersededDecisionIds.add(d.decisionId);
+      matched.push(d);
+    }
+    return matched;
   };
 
   const emitNewFinding = (input: {
@@ -701,7 +838,12 @@ export function compareReply(params: {
     sourceOrder: number | null;
   }): OpenDecision => {
     const decision: OpenDecision = {
-      decisionId: nextDecisionId(),
+      decisionId: nextDecisionId(
+        input.field,
+        input.subject,
+        input.release,
+        input.affectedFindingIds,
+      ),
       affectedFindingIds: input.affectedFindingIds,
       affectedFindingRevisions: input.affectedFindingRevisions,
       field: input.field,
@@ -775,7 +917,7 @@ export function compareReply(params: {
       resolution: 'open',
     });
 
-    supersededFields.add('imageCount');
+    markSupersededDecisionsByField('imageCount');
     emitOpenDecision({
       field: 'imageCount',
       subject: existing.subject,
@@ -791,6 +933,7 @@ export function compareReply(params: {
   const existingAccessExclusion = findLaunchAccessExclusion(currentProject);
   const existingDateFinding = findExistingLaunchDateFinding(currentProject);
   const existingUnresolvedImageFinding = findUnresolvedImageFinding(currentProject);
+  let emittedNegativeAccessExclusion = existingAccessExclusion !== undefined;
 
   for (let clauseIdx = 0; clauseIdx < clauses.length; clauseIdx += 1) {
     const clause = clauses[clauseIdx];
@@ -816,154 +959,197 @@ export function compareReply(params: {
     const isExplicitLaunch = LAUNCH_RELEASE_PATTERN.test(text);
 
     // -----------------------------------------------------------------------
-    // 1. Access terms: Rows 1, 2, 3, and 4 of Contract §5
+    // 1. Access terms: Rows 1, 2, 3, and 4 of Contract §5 (scan ALL sub-clauses)
     // -----------------------------------------------------------------------
-    if (canonicalizeAccessTerm(text)) {
-      const accessLocate = ACCESS_TERM_LOCATE_PATTERN.exec(text);
-      const accessSubClause =
-        accessLocate !== null
-          ? findSubClauseForRange(
-              subClauses,
-              accessLocate.index,
-              accessLocate.index + accessLocate[0].length,
-            )
-          : undefined;
-      const accessScopeText = accessSubClause?.text ?? text;
-      const accessNegative = hasLocalNegation(accessScopeText);
-      const accessLater = LATER_RELEASE_PATTERN.test(accessScopeText);
-      const accessTentative = TENTATIVE_PATTERN.test(accessScopeText);
-      const accessExplicitLaunch = LAUNCH_RELEASE_PATTERN.test(accessScopeText);
-      const accessRelease = detectRelease(accessScopeText);
-      const accessCondition = extractCondition(accessScopeText) ?? clauseCondition;
+    if (hasReplyAccessTerm(text)) {
+      const seenAccessSubClauses = new Set<string>();
+      const accessTargets: Array<{
+        readonly scopeText: string;
+        readonly evidence: Evidence;
+      }> = [];
 
-      if (accessNegative) {
-        // Row 2 (AT06): negative reinforcement matching existing exclusion ->
-        // preserve exclusion, NO conflict, NO duplicate exclusion, 0 invalidations.
-        if (existingAccessExclusion === undefined) {
-          emitNewFinding({
-            field: 'accessTiming',
-            subject: 'Login / user accounts',
-            kind: 'exclusion',
-            value: 'Excluded: login/accounts',
+      ACCESS_TERM_GLOBAL_PATTERN.lastIndex = 0;
+      let accessLocate: RegExpExecArray | null;
+      while ((accessLocate = ACCESS_TERM_GLOBAL_PATTERN.exec(text)) !== null) {
+        const accessSubClause = findSubClauseForRange(
+          subClauses,
+          accessLocate.index,
+          accessLocate.index + accessLocate[0].length,
+        );
+        const key =
+          accessSubClause !== undefined
+            ? `${accessSubClause.start}:${accessSubClause.end}`
+            : `clause:${clause.start}:${clause.end}`;
+        if (seenAccessSubClauses.has(key)) {
+          continue;
+        }
+        seenAccessSubClauses.add(key);
+
+        let targetEv = clauseEv;
+        if (accessSubClause !== undefined && subClauses.length > 1) {
+          const leadingWs =
+            accessSubClause.text.length - accessSubClause.text.trimStart().length;
+          const trailingWs =
+            accessSubClause.text.length - accessSubClause.text.trimEnd().length;
+          const trimmedStart = accessSubClause.start + leadingWs;
+          const trimmedEnd = accessSubClause.end - trailingWs;
+          if (trimmedEnd > trimmedStart) {
+            targetEv =
+              makeSubEvidence(reply, clause, trimmedStart, trimmedEnd) ?? clauseEv;
+          }
+        }
+        accessTargets.push({
+          scopeText: accessSubClause?.text ?? text,
+          evidence: targetEv,
+        });
+      }
+
+      if (accessTargets.length === 0) {
+        accessTargets.push({ scopeText: text, evidence: clauseEv });
+      }
+
+      const useClauseEvidence = accessTargets.length === 1;
+
+      for (const target of accessTargets) {
+        const accessScopeText = target.scopeText;
+        const accessEv = useClauseEvidence ? clauseEv : target.evidence;
+        const accessNegative = hasLocalNegation(accessScopeText);
+        const accessLater = LATER_RELEASE_PATTERN.test(accessScopeText);
+        const accessTentative = TENTATIVE_PATTERN.test(accessScopeText);
+        const accessExplicitLaunch = LAUNCH_RELEASE_PATTERN.test(accessScopeText);
+        const accessRelease = detectRelease(accessScopeText);
+        const accessCondition = extractCondition(accessScopeText) ?? clauseCondition;
+
+        if (accessNegative) {
+          // Row 2 (AT06): negative reinforcement matching existing exclusion ->
+          // preserve exclusion, NO conflict, NO duplicate exclusion, 0 invalidations.
+          if (!emittedNegativeAccessExclusion) {
+            emittedNegativeAccessExclusion = true;
+            emitNewFinding({
+              field: 'accessTiming',
+              subject: 'Login / user accounts',
+              kind: 'exclusion',
+              value: 'Excluded: login/accounts',
+              owner: 'unknown',
+              release: accessRelease !== 'unknown' ? accessRelease : clauseRelease,
+              evidenceStatus: 'Confirmed',
+              evidence: [accessEv],
+            });
+          }
+        } else if ((accessLater || accessTentative) && !accessExplicitLaunch) {
+          // Row 4 (AT10): tentative / later feature does NOT conflict with launch exclusion.
+          const tentativeCondition =
+            accessCondition ?? extractTentativeCondition(accessScopeText);
+          const tentativeFinding = emitNewFinding({
+            field: 'featureScope',
+            subject: 'Future accounts / login',
+            kind: 'constraint',
+            value: useClauseEvidence ? text : accessEv.quote,
             owner: 'unknown',
+            release: accessLater ? 'later' : 'unknown',
+            condition: tentativeCondition,
+            evidenceStatus: 'Unclear',
+            evidence: [accessEv],
+          });
+
+          emitChange({
+            field: 'featureScope',
+            subject: 'Future accounts / login',
+            kind: 'unresolved',
+            sentValue: null,
+            currentDraftValue: null,
+            replyQuote: accessEv.quote,
+            evidence: accessEv,
+            linkedFindingId: tentativeFinding.findingId,
+            resolution: 'open',
+          });
+        } else if (existingAccessExclusion !== undefined) {
+          // Row 1 (DEV-06 / AT09) and Row 3 (explicit launch reversal):
+          // Preserve BOTH quotes, emit conflict change & conflict OpenDecision.
+          const newSignInFinding = emitNewFinding({
+            field: 'accessTiming',
+            subject: 'Login / sign-in',
+            kind: 'deliverable',
+            value: useClauseEvidence ? text : accessEv.quote,
+            owner: 'freelancer',
+            release:
+              accessExplicitLaunch || isExplicitLaunch ? 'launch' : 'unknown',
+            condition: accessCondition,
+            evidenceStatus: 'Unclear',
+            evidence: [accessEv],
+          });
+
+          const sentValue = lookupSentValue(sentSnapshot, existingAccessExclusion);
+          emitChange({
+            field: 'accessTiming',
+            subject: 'Launch login',
+            kind: 'conflict',
+            sentValue,
+            currentDraftValue: existingAccessExclusion.value,
+            replyQuote: accessEv.quote,
+            evidence: accessEv,
+            linkedFindingId: existingAccessExclusion.findingId,
+            resolution: 'open',
+          });
+
+          markSupersededDecisionsByField('accessTiming');
+          emitOpenDecision({
+            field: 'accessTiming',
+            subject: 'Launch login',
+            release: 'launch',
+            hasConflict: true,
+            possibleFeeChange: true,
+            affectedFindingIds: [
+              existingAccessExclusion.findingId,
+              newSignInFinding.findingId,
+            ],
+            affectedFindingRevisions: {
+              [existingAccessExclusion.findingId]:
+                existingAccessExclusion.findingRevision,
+              [newSignInFinding.findingId]: newSignInFinding.findingRevision,
+            },
+            sourceOrder,
+          });
+        } else {
+          // Positive access request without prior launch exclusion
+          const newSignInFinding = emitNewFinding({
+            field: 'accessTiming',
+            subject: 'Login / sign-in',
+            kind: 'deliverable',
+            value: useClauseEvidence ? text : accessEv.quote,
+            owner: 'freelancer',
             release: accessRelease !== 'unknown' ? accessRelease : clauseRelease,
+            condition: accessCondition,
             evidenceStatus: 'Confirmed',
-            evidence: [clauseEv],
+            evidence: [accessEv],
+          });
+
+          emitChange({
+            field: 'accessTiming',
+            subject: 'Login / sign-in',
+            kind: 'added',
+            sentValue: null,
+            currentDraftValue: null,
+            replyQuote: accessEv.quote,
+            evidence: accessEv,
+            linkedFindingId: newSignInFinding.findingId,
+            resolution: 'open',
+          });
+
+          markSupersededDecisionsByField('accessTiming');
+          emitOpenDecision({
+            field: 'accessTiming',
+            subject: 'Login / sign-in',
+            release: accessRelease !== 'unknown' ? accessRelease : clauseRelease,
+            hasConflict: false,
+            possibleFeeChange: true,
+            affectedFindingIds: [newSignInFinding.findingId],
+            affectedFindingRevisions: {
+              [newSignInFinding.findingId]: newSignInFinding.findingRevision,
+            },
+            sourceOrder,
           });
         }
-      } else if ((accessLater || accessTentative) && !accessExplicitLaunch) {
-        // Row 4 (AT10): tentative / later feature does NOT conflict with launch exclusion.
-        const tentativeCondition =
-          accessCondition ?? extractTentativeCondition(accessScopeText);
-        const tentativeFinding = emitNewFinding({
-          field: 'featureScope',
-          subject: 'Future accounts / login',
-          kind: 'constraint',
-          value: text,
-          owner: 'unknown',
-          release: accessLater ? 'later' : 'unknown',
-          condition: tentativeCondition,
-          evidenceStatus: 'Unclear',
-          evidence: [clauseEv],
-        });
-
-        emitChange({
-          field: 'featureScope',
-          subject: 'Future accounts / login',
-          kind: 'unresolved',
-          sentValue: null,
-          currentDraftValue: null,
-          replyQuote: clauseEv.quote,
-          evidence: clauseEv,
-          linkedFindingId: tentativeFinding.findingId,
-          resolution: 'open',
-        });
-      } else if (existingAccessExclusion !== undefined) {
-        // Row 1 (DEV-06 / AT09) and Row 3 (explicit launch reversal):
-        // Preserve BOTH quotes, emit conflict change & conflict OpenDecision.
-        const newSignInFinding = emitNewFinding({
-          field: 'accessTiming',
-          subject: 'Login / sign-in',
-          kind: 'deliverable',
-          value: text,
-          owner: 'freelancer',
-          release:
-            accessExplicitLaunch || isExplicitLaunch ? 'launch' : 'unknown',
-          condition: accessCondition,
-          evidenceStatus: 'Unclear',
-          evidence: [clauseEv],
-        });
-
-        const sentValue = lookupSentValue(sentSnapshot, existingAccessExclusion);
-        emitChange({
-          field: 'accessTiming',
-          subject: 'Launch login',
-          kind: 'conflict',
-          sentValue,
-          currentDraftValue: existingAccessExclusion.value,
-          replyQuote: clauseEv.quote,
-          evidence: clauseEv,
-          linkedFindingId: existingAccessExclusion.findingId,
-          resolution: 'open',
-        });
-
-        supersededFields.add('accessTiming');
-        emitOpenDecision({
-          field: 'accessTiming',
-          subject: 'Launch login',
-          release: 'launch',
-          hasConflict: true,
-          possibleFeeChange: true,
-          affectedFindingIds: [
-            existingAccessExclusion.findingId,
-            newSignInFinding.findingId,
-          ],
-          affectedFindingRevisions: {
-            [existingAccessExclusion.findingId]:
-              existingAccessExclusion.findingRevision,
-            [newSignInFinding.findingId]: newSignInFinding.findingRevision,
-          },
-          sourceOrder,
-        });
-      } else {
-        // Positive access request without prior launch exclusion
-        const newSignInFinding = emitNewFinding({
-          field: 'accessTiming',
-          subject: 'Login / sign-in',
-          kind: 'deliverable',
-          value: text,
-          owner: 'freelancer',
-          release: accessRelease !== 'unknown' ? accessRelease : clauseRelease,
-          condition: accessCondition,
-          evidenceStatus: 'Confirmed',
-          evidence: [clauseEv],
-        });
-
-        emitChange({
-          field: 'accessTiming',
-          subject: 'Login / sign-in',
-          kind: 'added',
-          sentValue: null,
-          currentDraftValue: null,
-          replyQuote: clauseEv.quote,
-          evidence: clauseEv,
-          linkedFindingId: newSignInFinding.findingId,
-          resolution: 'open',
-        });
-
-        supersededFields.add('accessTiming');
-        emitOpenDecision({
-          field: 'accessTiming',
-          subject: 'Login / sign-in',
-          release: accessRelease !== 'unknown' ? accessRelease : clauseRelease,
-          hasConflict: false,
-          possibleFeeChange: true,
-          affectedFindingIds: [newSignInFinding.findingId],
-          affectedFindingRevisions: {
-            [newSignInFinding.findingId]: newSignInFinding.findingRevision,
-          },
-          sourceOrder,
-        });
       }
     }
 
@@ -1010,7 +1196,7 @@ export function compareReply(params: {
           resolution: 'open',
         });
 
-        supersededFields.add('orderScope');
+        markSupersededDecisionsByField('orderScope');
         emitOpenDecision({
           field: 'orderScope',
           subject: 'Order history',
@@ -1192,6 +1378,43 @@ export function compareReply(params: {
         linkedFindingId: linkedExisting?.findingId ?? supplyFinding.findingId,
         resolution: 'open',
       });
+
+      // Confirmed client supply supersedes prior Missing copy / imageSupply / images
+      // decisions while keeping licences open if unaddressed.
+      if (!isCond) {
+        if (isCopyNoun) {
+          markSupersededDecisionsByField('copy', { onlyMissing: true });
+        } else if (isImageNoun) {
+          markSupersededDecisionsByField('imageSupply', { onlyMissing: true });
+          const supersededImages = markSupersededDecisionsByField('images', {
+            onlyMissing: true,
+          });
+          if (
+            supersededImages.length > 0 &&
+            !emittedLicencesFallback &&
+            !hasConfirmedLicenceFinding(currentProject) &&
+            !currentProject.openDecisions.some((d) => d.field === 'licences')
+          ) {
+            emittedLicencesFallback = true;
+            const priorImg = supersededImages[0]!;
+            const fallbackId = `d-licences-${priorImg.decisionId}`;
+            if (!existingDecisionIdSet.has(fallbackId)) {
+              existingDecisionIdSet.add(fallbackId);
+            }
+            extraRetainedDecisions.push({
+              decisionId: fallbackId,
+              affectedFindingIds: [],
+              affectedFindingRevisions: {},
+              field: 'licences',
+              subject: 'Image licences',
+              release: priorImg.release,
+              hasConflict: false,
+              possibleFeeChange: true,
+              sourceOrder: priorImg.sourceOrder,
+            });
+          }
+        }
+      }
     }
 
     // -----------------------------------------------------------------------
@@ -1218,8 +1441,11 @@ export function compareReply(params: {
         : clauseEv;
 
       if (existingDeliverable !== undefined) {
-        const existingQty = extractNumericQuantity(existingDeliverable.value);
-        if (existingQty !== null && existingQty !== qty) {
+        const existingQty = parseQuantityNumber(existingDeliverable.value);
+        if (
+          existingQty !== null &&
+          hasQuantityDifference(existingDeliverable.value, String(qty))
+        ) {
           handledQuantityChange = true;
           applyQuantityRevision({
             existing: existingDeliverable,
@@ -1266,44 +1492,118 @@ export function compareReply(params: {
       handledQuantityChange = true;
     }
 
-    // Row 5 (DEV-07): Implicit quantity revision (e.g., "Actually ten by Friday.")
+    // Row 5 (DEV-07): Implicit quantity revision scoped per sub-clause
     if (
       !handledQuantityChange &&
       !skippedByClientGovernance &&
       pendingClientSupplies.length === 0 &&
-      !CURRENCY_HINT_PATTERN.test(text) &&
-      !canonicalizeAccessTerm(text)
+      !hasReplyAccessTerm(text)
     ) {
-      const hasRevisionCue = REVISION_CUE_PATTERN.test(text);
-      const hasImageNoun = EXPLICIT_IMAGE_NOUN_PATTERN.test(text);
-      const hasNonImageUnit = NON_IMAGE_UNIT_PATTERN.test(text);
+      const scanTargets =
+        subClauses.length > 0
+          ? subClauses
+          : [{ start: 0, end: text.length, text }];
 
-      if ((hasRevisionCue || hasImageNoun) && !hasNonImageUnit && !hasLocalNegation(text)) {
-        const stripped = stripDatesAndVersions(text);
-        const candidateQty =
-          parseReplyQuantity(stripped) ?? extractNumericQuantity(stripped);
+      for (let scIdx = 0; scIdx < scanTargets.length; scIdx += 1) {
+        const sc = scanTargets[scIdx]!;
+        const prevSc = scIdx > 0 ? scanTargets[scIdx - 1] : undefined;
+        const followsBareCue =
+          prevSc !== undefined && BARE_REVISION_CUE_PATTERN.test(prevSc.text);
+        const scHasRevisionCue = REVISION_CUE_PATTERN.test(sc.text);
+        const scHasImageNoun = EXPLICIT_IMAGE_NOUN_PATTERN.test(sc.text);
 
-        if (candidateQty !== null && candidateQty > 0) {
-          const preferBanner =
-            /banner/i.test(text) ||
-            currentProject.findings.some(
-              (f) => isImageDeliverableFinding(f) && isBannerLikeFinding(f),
-            );
-          const existingDeliverable = findExistingBannerOrImageDeliverable(
-            currentProject,
-            preferBanner,
-          );
+        if (!scHasRevisionCue && !scHasImageNoun && !followsBareCue) {
+          continue;
+        }
+        if (
+          NON_IMAGE_UNIT_PATTERN.test(sc.text) ||
+          CURRENCY_HINT_PATTERN.test(sc.text) ||
+          hasLocalNegation(sc.text)
+        ) {
+          continue;
+        }
 
-          if (existingDeliverable !== undefined) {
-            const existingQty = extractNumericQuantity(existingDeliverable.value);
-            if (existingQty !== null && existingQty !== candidateQty) {
-              applyQuantityRevision({
-                existing: existingDeliverable,
-                newQty: candidateQty,
-                clauseEv,
-                sourceOrder,
-              });
+        const stripped = stripDatesAndVersions(sc.text);
+        const tokens = extractQuantityTokens(stripped);
+        if (tokens.length === 0) {
+          continue;
+        }
+
+        const cueMatch = REVISION_CUE_PATTERN.exec(stripped);
+        const cueEnd =
+          cueMatch !== null ? cueMatch.index + cueMatch[0].length : -1;
+        const tokenAfterCue =
+          cueEnd >= 0 ? tokens.find((t) => t.start >= cueEnd) : undefined;
+        const candidateQty = (tokenAfterCue ?? tokens[0])?.value ?? null;
+        if (candidateQty === null || candidateQty <= 0) {
+          continue;
+        }
+
+        if (!scHasImageNoun) {
+          const countableDeliverables =
+            findDistinctCountableDeliverables(currentProject);
+          if (countableDeliverables.length >= 2) {
+            const allImages = countableDeliverables.every(isImageDeliverableFinding);
+            const decisionField: QuestionField = allImages
+              ? 'imageCount'
+              : 'launchScope';
+            const affectedIds = countableDeliverables.map((f) => f.findingId);
+            const affectedRevisions: Record<string, number> = {};
+            for (const f of countableDeliverables) {
+              affectedRevisions[f.findingId] = f.findingRevision;
             }
+
+            emitChange({
+              field: decisionField,
+              subject: 'Ambiguous quantity revision',
+              kind: 'unresolved',
+              sentValue: null,
+              currentDraftValue: countableDeliverables
+                .map((f) => `${f.subject}: ${f.value}`)
+                .join('; '),
+              replyQuote: clauseEv.quote,
+              evidence: clauseEv,
+              linkedFindingId: null,
+              resolution: 'open',
+            });
+
+            emitOpenDecision({
+              field: decisionField,
+              subject: 'Ambiguous quantity revision',
+              release: 'unknown',
+              hasConflict: true,
+              possibleFeeChange: true,
+              affectedFindingIds: affectedIds,
+              affectedFindingRevisions: affectedRevisions,
+              sourceOrder,
+            });
+            break;
+          }
+        }
+
+        const preferBanner =
+          /banner/i.test(sc.text) ||
+          currentProject.findings.some(
+            (f) => isImageDeliverableFinding(f) && isBannerLikeFinding(f),
+          );
+        const existingDeliverable = findExistingBannerOrImageDeliverable(
+          currentProject,
+          preferBanner,
+        );
+
+        if (existingDeliverable !== undefined) {
+          const existingQty = parseQuantityNumber(existingDeliverable.value);
+          if (
+            existingQty !== null &&
+            hasQuantityDifference(existingDeliverable.value, String(candidateQty))
+          ) {
+            applyQuantityRevision({
+              existing: existingDeliverable,
+              newQty: candidateQty,
+              clauseEv,
+              sourceOrder,
+            });
+            break;
           }
         }
       }
@@ -1354,7 +1654,7 @@ export function compareReply(params: {
           resolution: 'open',
         });
 
-        supersededFields.add('launchDate');
+        markSupersededDecisionsByField('launchDate');
         if (isCond || hasExistingSupportedDate) {
           emitOpenDecision({
             field: 'launchDate',
@@ -1424,7 +1724,7 @@ export function compareReply(params: {
           resolution: 'open',
         });
 
-        supersededFields.add('launchDate');
+        markSupersededDecisionsByField('launchDate');
         emitOpenDecision({
           field: 'launchDate',
           subject: 'Launch date',
@@ -1450,9 +1750,12 @@ export function compareReply(params: {
     (id) => !invalidatedSet.has(id),
   );
 
-  const retainedPriorDecisions = currentProject.openDecisions.filter(
-    (d) => !supersededFields.has(d.field),
-  );
+  const retainedPriorDecisions = [
+    ...currentProject.openDecisions.filter(
+      (d) => !supersededDecisionIds.has(d.decisionId),
+    ),
+    ...extraRetainedDecisions,
+  ];
 
   return {
     baselineKind,

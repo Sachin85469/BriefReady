@@ -18,6 +18,10 @@ import {
 } from '../contracts';
 import type { QuestionField } from '../questions/questionBank';
 import {
+  hasQuantityDifference,
+  parseQuantityNumber,
+} from './quantity';
+import {
   recheckEvidenceAfterSourceEdit,
   verifyEvidenceOnSource,
 } from './sourceIndex';
@@ -65,45 +69,6 @@ export interface ConditionalGuardResult {
   readonly blocksAcceptance: boolean;
   readonly reason: string | null;
 }
-
-const NUMBER_WORDS: Readonly<Record<string, number>> = {
-  zero: 0,
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-  eleven: 11,
-  twelve: 12,
-  thirteen: 13,
-  fourteen: 14,
-  fifteen: 15,
-  sixteen: 16,
-  seventeen: 17,
-  eighteen: 18,
-  nineteen: 19,
-  twenty: 20,
-  thirty: 30,
-  forty: 40,
-  fifty: 50,
-  sixty: 60,
-  seventy: 70,
-  eighty: 80,
-  ninety: 90,
-};
-
-const SCALE_WORDS: Readonly<Record<string, number>> = {
-  hundred: 100,
-  thousand: 1000,
-};
-
-const DIGIT_QUANTITY_PATTERN = /\b(\d+(?:,\d{2,3})+|\d+)(?:\.(\d+))?\b/;
-const WORD_TOKEN_PATTERN = /[a-z]+/gi;
 
 const IMAGE_UNIT_SET: ReadonlySet<string> = new Set([
   'banner',
@@ -178,93 +143,13 @@ const CONDITIONAL_PATTERNS: readonly { readonly label: string; readonly regex: R
 
 /**
  * Extracts a numeric quantity from digits (e.g., "2 banner images" -> 2,
- * "1,200 images" -> 1200) or English cardinal words (e.g., "ten banners" -> 10,
- * "twenty-five images" -> 25). Returns null when no quantity is present.
+ * "1,200 images" -> 1200, "₹10,00,000" -> 1000000, "2.5 hours" -> 2.5) or
+ * English cardinal words (e.g., "ten banners" -> 10, "twenty-five images" -> 25).
+ * Delegates to the canonical `./quantity` parser so unrelated adjacent words
+ * like "two three" are never greedily summed. Returns null when no quantity is present.
  */
 export function extractNumericQuantity(value: string): number | null {
-  const digitMatch = DIGIT_QUANTITY_PATTERN.exec(value);
-  if (digitMatch !== null && digitMatch[1] !== undefined) {
-    const integerPart = digitMatch[1].replace(/,/g, '');
-    const raw =
-      digitMatch[2] !== undefined ? `${integerPart}.${digitMatch[2]}` : integerPart;
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-
-  // Scan contiguous English number-word tokens (supporting hyphens and "and").
-  const matches = [...value.matchAll(WORD_TOKEN_PATTERN)];
-  let i = 0;
-  while (i < matches.length) {
-    const rawToken = matches[i]?.[0];
-    const token = rawToken?.toLowerCase();
-    if (token === undefined) {
-      i += 1;
-      continue;
-    }
-
-    const startValue = NUMBER_WORDS[token];
-    const startScale = SCALE_WORDS[token];
-    if (startValue === undefined && startScale === undefined) {
-      i += 1;
-      continue;
-    }
-
-    let total = 0;
-    let current = 0;
-    let j = i;
-    while (j < matches.length) {
-      const m = matches[j];
-      const w = m?.[0]?.toLowerCase();
-      if (w === undefined) {
-        break;
-      }
-
-      if (j > i) {
-        const prev = matches[j - 1];
-        const prevEnd = (prev?.index ?? 0) + (prev?.[0]?.length ?? 0);
-        const gap = value.slice(prevEnd, m?.index ?? prevEnd);
-        if (!/^[\s\-\u2013\u2014]+$/.test(gap)) {
-          break;
-        }
-      }
-
-      if (w === 'and' && j > i && (total > 0 || current > 0)) {
-        const nextWord = matches[j + 1]?.[0]?.toLowerCase();
-        if (nextWord !== undefined && NUMBER_WORDS[nextWord] !== undefined) {
-          j += 1;
-          continue;
-        }
-        break;
-      }
-
-      const num = NUMBER_WORDS[w];
-      if (num !== undefined) {
-        current += num;
-        j += 1;
-        continue;
-      }
-
-      const scale = SCALE_WORDS[w];
-      if (scale !== undefined) {
-        if (scale === 100) {
-          current = (current === 0 ? 1 : current) * 100;
-        } else {
-          total += (current === 0 ? 1 : current) * scale;
-          current = 0;
-        }
-        j += 1;
-        continue;
-      }
-
-      break;
-    }
-
-    return total + current;
-  }
-
-  return null;
+  return parseQuantityNumber(value);
 }
 
 /**
@@ -272,9 +157,16 @@ export function extractNumericQuantity(value: string): number | null {
  * including transitions between an unspecified quantity (null) and an explicit one.
  */
 export function hasQuantityChange(a: string, b: string): boolean {
-  const qa = extractNumericQuantity(a);
-  const qb = extractNumericQuantity(b);
-  return qa !== qb;
+  return hasQuantityDifference(a, b);
+}
+
+function slugifyDecisionPart(value: string): string {
+  const slug = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug.length > 0 ? slug : 'item';
 }
 
 function nullableStringsDiffer(a: string | null, b: string | null): boolean {
@@ -611,11 +503,18 @@ export function evaluateMaterialEdit(input: MaterialEditInput): MaterialEditResu
     dependencyIds: prevDecision ? [...prevDecision.dependencyIds] : [],
   };
 
+  const reopenedField = mapFindingFieldToQuestionField(updatedFinding);
+  const decisionSourceId =
+    updatedFinding.evidence[0]?.sourceId ??
+    current.evidence[0]?.sourceId ??
+    project.activeRequest?.sourceId ??
+    project.projectId;
+
   const reopenedDecision: OpenDecision = {
-    decisionId: `dec-edit-${current.findingId}-rev${nextRevision}`,
+    decisionId: `d-${slugifyDecisionPart(decisionSourceId)}-${slugifyDecisionPart(reopenedField)}-${slugifyDecisionPart(updatedFinding.subject)}-${slugifyDecisionPart(updatedFinding.release)}`,
     affectedFindingIds: invalidatedFindingIds,
     affectedFindingRevisions,
-    field: mapFindingFieldToQuestionField(updatedFinding),
+    field: reopenedField,
     subject: updatedFinding.subject,
     release: updatedFinding.release,
     hasConflict,
@@ -703,12 +602,17 @@ export function validateEvidenceIntegrity(
     }
   }
 
+  const hasExplicitCondition =
+    finding.condition !== null && finding.condition.trim().length > 0;
   const mustBeIneligible =
     finding.kind === 'exclusion' ||
     finding.kind === 'fact' ||
     finding.kind === 'asset' ||
     finding.owner === 'client' ||
-    finding.evidenceStatus === 'Missing';
+    finding.evidenceStatus === 'Missing' ||
+    finding.evidenceStatus === 'Unclear' ||
+    hasExplicitCondition ||
+    (finding.evidence.length === 0 && finding.evidenceStatus !== 'Confirmed');
 
   if (mustBeIneligible && isAcceptanceEligible(finding)) {
     issues.push('ineligible_finding_marked_acceptable');

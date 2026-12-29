@@ -586,4 +586,221 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
       );
     }
   });
+
+  it('AT08: editing accepted Banner images 2 -> 10 without new evidence reopens it as Pending / Unclear and removes it from Accepted Deliverables Checklist while keeping Website build Accepted', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+
+    const inputText = 'Build a modern website. Please find two banner images.';
+
+    render(
+      <App
+        adapters={{
+          ...UNAVAILABLE_TEAM_ADAPTERS,
+          analysis: analysisAdapter,
+        }}
+      />,
+    );
+
+    await user.click(screen.getAllByRole('button', { name: /create a brief/i })[0]!);
+    fireEvent.change(screen.getByLabelText(/client message/i), {
+      target: { value: inputText },
+    });
+    await user.click(screen.getByRole('button', { name: /review request/i }));
+
+    // Accept BOTH Website build and Banner images
+    const websiteCard = findCardMatching(/website build/i);
+    await user.click(
+      within(websiteCard).getByRole('button', {
+        name: /^accept\s+website build$/i,
+      }),
+    );
+
+    const bannerCard = findCardMatching(/banner images/i);
+    await user.click(
+      within(bannerCard).getByRole('button', {
+        name: /^accept\s+banner images$/i,
+      }),
+    );
+
+    // Verify both appear in Outputs -> Deliverables checklist before edit
+    await user.click(screen.getByRole('button', { name: /4\s*outputs/i }));
+    await user.click(screen.getByRole('tab', { name: /deliverables checklist/i }));
+    const checklistBefore = (
+      screen.getByLabelText(/deliverables checklist/i) as HTMLTextAreaElement
+    ).value;
+    expect(checklistBefore).toMatch(/Website build/i);
+    expect(checklistBefore).toMatch(/Banner images/i);
+
+    // Return to Review and edit Banner images from 2 -> 10 without new evidence (material change stays checked)
+    await user.click(screen.getByRole('button', { name: /2\s*review/i }));
+    const bannerCardToEdit = findCardMatching(/banner images/i);
+    await user.click(within(bannerCardToEdit).getByRole('button', { name: /^edit$/i }));
+
+    const valueInput = within(bannerCardToEdit).getByLabelText(/details/i);
+    fireEvent.change(valueInput, { target: { value: '10 banner images requested' } });
+
+    const statusSelect = within(bannerCardToEdit).getByLabelText(/evidence status/i);
+    await user.selectOptions(statusSelect, 'Unclear');
+
+    const materialCheckbox = within(bannerCardToEdit).getByRole('checkbox');
+    expect(materialCheckbox).toBeChecked();
+
+    await user.click(within(bannerCardToEdit).getByRole('button', { name: /save changes/i }));
+
+    // Banner images must reopen as Pending / Unclear with prior value recorded
+    const bannerCardAfter = findCardMatching(/banner images/i);
+    expect(bannerCardAfter.textContent).toMatch(/pending/i);
+    expect(bannerCardAfter.textContent).toMatch(/previous value:/i);
+    expect(bannerCardAfter.textContent).toMatch(/unclear/i);
+
+    // Website build stays Accepted
+    const websiteCardAfter = findCardMatching(/website build/i);
+    expect(
+      within(websiteCardAfter).getByRole('button', {
+        name: /accepted\s+website build/i,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Outputs -> Deliverables checklist must drop Banner images while keeping Website build
+    await user.click(screen.getByRole('button', { name: /4\s*outputs/i }));
+    await user.click(screen.getByRole('tab', { name: /deliverables checklist/i }));
+    const checklistAfter = (
+      screen.getByLabelText(/deliverables checklist/i) as HTMLTextAreaElement
+    ).value;
+    expect(checklistAfter).toMatch(/Website build/i);
+    expect(checklistAfter).not.toMatch(/Banner images/i);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  // Upstream Khushi gap tracked honestly via it.fails (passes while reducer.ts:734 keeps Confirmed;
+  // automatically alerts once EDIT_FINDING auto-downgrades material edits without new evidence to Unclear).
+  it.fails('AT08 known reducer gap (reducer.ts:734): material edit without manually changing Evidence status should auto-downgrade to Unclear', async () => {
+    const user = userEvent.setup();
+    const inputText = 'Build a modern website. Please find two banner images.';
+
+    render(
+      <App
+        adapters={{
+          ...UNAVAILABLE_TEAM_ADAPTERS,
+          analysis: analysisAdapter,
+        }}
+      />,
+    );
+
+    await user.click(screen.getAllByRole('button', { name: /create a brief/i })[0]!);
+    fireEvent.change(screen.getByLabelText(/client message/i), {
+      target: { value: inputText },
+    });
+    await user.click(screen.getByRole('button', { name: /review request/i }));
+
+    const bannerCard = findCardMatching(/banner images/i);
+    await user.click(
+      within(bannerCard).getByRole('button', {
+        name: /^accept\s+banner images$/i,
+      }),
+    );
+
+    const bannerCardToEdit = findCardMatching(/banner images/i);
+    await user.click(within(bannerCardToEdit).getByRole('button', { name: /^edit$/i }));
+
+    const valueInput = within(bannerCardToEdit).getByLabelText(/details/i);
+    fireEvent.change(valueInput, { target: { value: '10 banner images requested' } });
+
+    const materialCheckbox = within(bannerCardToEdit).getByRole('checkbox');
+    expect(materialCheckbox).toBeChecked();
+
+    await user.click(within(bannerCardToEdit).getByRole('button', { name: /save changes/i }));
+
+    const bannerCardAfter = findCardMatching(/banner images/i);
+    expect(bannerCardAfter.textContent).toMatch(/unclear/i);
+  });
+
+  it('AT09 / DEV-06: DEV-02 request -> accept Website pages -> mark sent -> reply with sign-in orders -> shows access conflict and order scope while Website pages stays Accepted', async () => {
+    const user = userEvent.setup();
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: writeTextMock,
+      },
+    });
+
+    const dev02Request = 'Build five pages. No login at launch.';
+    const dev06Reply = 'Customers should sign in to see orders.';
+
+    render(
+      <App
+        adapters={{
+          ...UNAVAILABLE_TEAM_ADAPTERS,
+          analysis: analysisAdapter,
+        }}
+      />,
+    );
+
+    await user.click(screen.getAllByRole('button', { name: /create a brief/i })[0]!);
+    fireEvent.change(screen.getByLabelText(/client message/i), {
+      target: { value: dev02Request },
+    });
+    await user.click(screen.getByRole('button', { name: /review request/i }));
+
+    // Login exclusion cannot be accepted
+    const loginCard = findCardMatching(/login/i);
+    expect(loginCard.textContent).toMatch(/excluded/i);
+    expect(
+      within(loginCard).queryByRole('button', { name: /^accept\b/i }),
+    ).not.toBeInTheDocument();
+
+    // Accept Website pages
+    const pagesCard = findCardMatching(/website pages/i);
+    const acceptPagesBtn = within(pagesCard).getByRole('button', {
+      name: /^accept\s+website pages$/i,
+    });
+    await user.click(acceptPagesBtn);
+    expect(acceptPagesBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Step 4: Outputs -> copy brief -> mark sent via confirmation dialog
+    await user.click(screen.getByRole('button', { name: /4\s*outputs/i }));
+    await user.click(screen.getByRole('button', { name: /copy text/i }));
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/copied the exact preview/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /mark brief as sent/i }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: /mark as sent/i,
+      }),
+    );
+    expect(screen.queryByText(/not marked sent yet/i)).not.toBeInTheDocument();
+
+    // Step 5: Reply -> submit DEV-06 reply
+    await user.click(screen.getByRole('button', { name: /5\s*reply/i }));
+    fireEvent.change(screen.getByLabelText(/client reply/i), {
+      target: { value: dev06Reply },
+    });
+    await user.click(
+      screen.getByRole('button', { name: /save reply for review/i }),
+    );
+
+    const compareTable = screen.getByRole('table');
+    const tableText = compareTable.textContent ?? '';
+    expect(tableText).toMatch(/login|sign-in|access/i);
+    expect(tableText).toMatch(/conflict/i);
+    expect(tableText).toMatch(/excluded:\s*login\/accounts/i);
+    expect(tableText).toMatch(/customers should sign in to see orders\./i);
+    expect(tableText).toMatch(/order/i);
+
+    // Return to Review step and verify Website pages REMAINS Accepted
+    await user.click(screen.getByRole('button', { name: /2\s*review/i }));
+    const pagesCardAfter = findCardMatching(/website pages/i);
+    expect(
+      within(pagesCardAfter).getByRole('button', {
+        name: /accepted\s+website pages/i,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

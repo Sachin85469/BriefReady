@@ -42,6 +42,14 @@ export {
 } from './sourceIndex';
 
 export {
+  QUANTITY_TOKEN_PATTERN_STR,
+  extractQuantityTokens,
+  hasQuantityDifference,
+  parseQuantityNumber,
+} from './quantity';
+export type { QuantityToken } from './quantity';
+
+export {
   analyzeRequest,
   canonicalizeAccessTerm,
   parseQuantity,

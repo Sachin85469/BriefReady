@@ -22,49 +22,14 @@ import {
   type Source,
 } from '../contracts';
 import type { QuestionField } from '../questions/questionBank';
+import {
+  QUANTITY_TOKEN_PATTERN_STR,
+  parseQuantityNumber,
+} from './quantity';
 import { createEvidenceFromRange, indexSource } from './sourceIndex';
 import { ALLOWED_CHECKS, type RequestAnalysisResult } from './types';
 
-const UNIT_WORDS: Readonly<Record<string, number>> = {
-  zero: 0,
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-  eleven: 11,
-  twelve: 12,
-  thirteen: 13,
-  fourteen: 14,
-  fifteen: 15,
-  sixteen: 16,
-  seventeen: 17,
-  eighteen: 18,
-  nineteen: 19,
-};
-
-const TENS_WORDS: Readonly<Record<string, number>> = {
-  twenty: 20,
-  thirty: 30,
-  forty: 40,
-  fifty: 50,
-  sixty: 60,
-  seventy: 70,
-  eighty: 80,
-  ninety: 90,
-};
-
-const UNIT_PATTERN_STR =
-  '(?:nineteen|eighteen|seventeen|sixteen|fifteen|fourteen|thirteen|twelve|eleven|ten|nine|eight|seven|six|five|four|three|two|one|zero)';
-const TENS_PATTERN_STR =
-  '(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)';
-const COMPOUND_WORD_PATTERN_STR = `(?:${TENS_PATTERN_STR}(?:[\\s\\-\u2013]+${UNIT_PATTERN_STR})?|${UNIT_PATTERN_STR})`;
-const QUANTITY_TOKEN_PATTERN_STR = `(?:\\d+(?:,\\d{2,3})+|\\d+|(?:(?:a|${UNIT_PATTERN_STR})\\s+)?hundred(?:(?:\\s+and)?[\\s\\-\u2013]+${COMPOUND_WORD_PATTERN_STR})?|${COMPOUND_WORD_PATTERN_STR})`;
+export { QUANTITY_TOKEN_PATTERN_STR } from './quantity';
 
 const ACCESS_TERM_PATTERN =
   /(?<![\p{L}\p{N}])(?:log[\s-]?in|sign[\s-]?in|(?:(?:user|customer)\s+)?accounts?)(?![\p{L}\p{N}])/iu;
@@ -151,6 +116,9 @@ const CLIENT_SUBJECT_PATTERN =
 const SUBCLAUSE_SPLIT_PATTERN =
   /[,;]|(?:\b(?:but|however|while|whereas)\b)/i;
 
+const AMOUNT_SUBCLAUSE_SPLIT_PATTERN =
+  /[,;]|(?:\b(?:and|but|however|while|whereas)\b)/i;
+
 const LOCAL_NEGATION_PREFIX_PATTERN =
   /\b(?:don['’]?t|do\s+not|cannot|can['’]?t|won['’]?t|will\s+not|should\s+not|shouldn['’]?t|haven['’]?t|hasn['’]?t|didn['’]?t|isn['’]?t|aren['’]?t|never|not|no|without|exclude|skip|omit|leave\s+out)\b/i;
 
@@ -218,92 +186,47 @@ function normalizeDashes(text: string): string {
   return text.replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ');
 }
 
-function parseWordNumber(raw: string): number | null {
-  const cleaned = normalizeDashes(raw.trim().toLowerCase()).replace(/[-]+/g, ' ');
-  const tokens = cleaned.split(' ').filter((t) => t.length > 0 && t !== 'and');
-  if (tokens.length === 0) {
-    return null;
-  }
+function slugifyDecisionPart(value: string): string {
+  const slug = value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return slug.length > 0 ? slug : 'item';
+}
 
-  let total = 0;
-  let current = 0;
-  let matchedAny = false;
-
-  for (const token of tokens) {
-    const unit = UNIT_WORDS[token];
-    if (unit !== undefined) {
-      current += unit;
-      matchedAny = true;
-      continue;
-    }
-    const tens = TENS_WORDS[token];
-    if (tens !== undefined) {
-      current += tens;
-      matchedAny = true;
-      continue;
-    }
-    if (token === 'hundred') {
-      current = (current === 0 ? 1 : current) * 100;
-      total += current;
-      current = 0;
-      matchedAny = true;
-      continue;
-    }
-    if (token === 'a' && tokens.includes('hundred')) {
-      current = 1;
-      matchedAny = true;
-      continue;
-    }
-    return null;
+function normalizeCurrencyKey(raw: string): string {
+  const trimmed = raw.trim().toLowerCase().replace(/,/g, '');
+  let currency = '';
+  if (trimmed.includes('₹') || /\b(?:rs\.?|inr|rupees?)\b/.test(trimmed)) {
+    currency = 'INR';
+  } else if (trimmed.includes('$') || /\b(?:usd|dollars?)\b/.test(trimmed)) {
+    currency = 'USD';
+  } else if (trimmed.includes('£') || /\b(?:gbp|pounds?)\b/.test(trimmed)) {
+    currency = 'GBP';
+  } else if (trimmed.includes('€') || /\b(?:eur|euros?)\b/.test(trimmed)) {
+    currency = 'EUR';
   }
-
-  if (!matchedAny) {
-    return null;
+  const numMatch = /\d+(?:\.\d+)?/.exec(trimmed);
+  let amount = numMatch !== null ? Number(numMatch[0]) : NaN;
+  if (Number.isFinite(amount)) {
+    if (/\d\s*k\b/.test(trimmed)) {
+      amount *= 1000;
+    } else if (/\d\s*m\b/.test(trimmed)) {
+      amount *= 1_000_000;
+    }
   }
-  return total + current;
+  return `${currency}:${Number.isFinite(amount) ? amount : trimmed}`;
 }
 
 /**
- * Parses an integer quantity from Arabic digits or English number words
- * (zero..twenty, thirty..ninety, hundred, hyphenated like "twenty-five").
- * Returns null if no supported numeric quantity is present.
+ * Parses a numeric quantity from Arabic digits, decimals, international/Indian
+ * comma-grouped numbers, or English number words via the canonical `./quantity`
+ * parser (preserving document order and decimals). Returns null if no supported
+ * numeric quantity is present.
  */
 export function parseQuantity(text: string): number | null {
-  if (text.trim().length === 0) {
-    return null;
-  }
-
-  const normalized = normalizeDashes(text);
-  const digitRegex = /(?<![a-zA-Z0-9])(\d+(?:,\d{2,3})+|\d+)(?![a-zA-Z0-9])/g;
-  const digitMatch = digitRegex.exec(normalized);
-
-  const wordRegex = new RegExp(
-    `\\b((?:(?:a|${UNIT_PATTERN_STR})\\s+)?hundred(?:(?:\\s+and)?[\\s-]+${COMPOUND_WORD_PATTERN_STR})?|${COMPOUND_WORD_PATTERN_STR})\\b`,
-    'i',
-  );
-  const wordMatch = wordRegex.exec(normalized);
-
-  const digitIndex = digitMatch !== null ? digitMatch.index : Infinity;
-  const wordIndex = wordMatch !== null ? wordMatch.index : Infinity;
-
-  if (digitIndex === Infinity && wordIndex === Infinity) {
-    return null;
-  }
-
-  if (digitIndex <= wordIndex && digitMatch !== null) {
-    const raw = digitMatch[1];
-    if (raw === undefined) {
-      return null;
-    }
-    const parsed = Number.parseInt(raw.replace(/,/g, ''), 10);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-
-  if (wordMatch !== null && wordMatch[1] !== undefined) {
-    return parseWordNumber(wordMatch[1]);
-  }
-
-  return null;
+  return parseQuantityNumber(text);
 }
 
 /**
@@ -571,6 +494,7 @@ interface AmountSegmentContext {
   readonly isBudget: boolean;
   readonly isIncreaseConditional: boolean;
   readonly condition: string | null;
+  readonly tentative: string | null;
 }
 
 function inspectAmountContext(
@@ -584,10 +508,10 @@ function inspectAmountContext(
     amountEnd,
     Math.min(clauseText.length, amountEnd + 50),
   );
-  // Isolate local sub-clause on both sides so conditions/keywords never bleed across commas or contrast words.
-  const localBeforeParts = before.split(SUBCLAUSE_SPLIT_PATTERN);
+  // Isolate local sub-clause on both sides (including "and") so conditions/keywords never bleed across conjuncts.
+  const localBeforeParts = before.split(AMOUNT_SUBCLAUSE_SPLIT_PATTERN);
   const localBefore = localBeforeParts[localBeforeParts.length - 1] ?? before;
-  const localAfterParts = after.split(SUBCLAUSE_SPLIT_PATTERN);
+  const localAfterParts = after.split(AMOUNT_SUBCLAUSE_SPLIT_PATTERN);
   const localAfter = localAfterParts[0] ?? after;
 
   const isLocalFee = FEE_KEYWORD_PATTERN.test(localBefore);
@@ -596,6 +520,8 @@ function inspectAmountContext(
     BUDGET_KEYWORD_PATTERN.test(localAfter.slice(0, 25));
   const isLocalIncrease = BUDGET_INCREASE_PATTERN.test(localBefore);
   const localCondition = extractCondition(`${localBefore} ${localAfter}`);
+  const localAfterBeforeOr = localAfter.split(/\bor\b/i)[0] ?? localAfter;
+  const localTentative = extractTentativePhrase(`${localBefore} ${localAfterBeforeOr}`);
 
   const hasBudgetKeywordAnywhere = BUDGET_KEYWORD_PATTERN.test(clauseText);
   const hasFeeKeywordAnywhere = FEE_KEYWORD_PATTERN.test(clauseText);
@@ -606,6 +532,7 @@ function inspectAmountContext(
       isBudget: false,
       isIncreaseConditional: false,
       condition: localCondition,
+      tentative: localTentative,
     };
   }
 
@@ -615,6 +542,7 @@ function inspectAmountContext(
       isBudget: true,
       isIncreaseConditional: isLocalIncrease,
       condition: localCondition ?? (isLocalIncrease ? clauseCondition : null),
+      tentative: localTentative,
     };
   }
 
@@ -624,6 +552,7 @@ function inspectAmountContext(
       isBudget: true,
       isIncreaseConditional: true,
       condition: localCondition ?? clauseCondition,
+      tentative: localTentative,
     };
   }
 
@@ -633,6 +562,7 @@ function inspectAmountContext(
       isBudget: false,
       isIncreaseConditional: false,
       condition: localCondition,
+      tentative: localTentative,
     };
   }
 
@@ -641,6 +571,7 @@ function inspectAmountContext(
     isBudget: hasBudgetKeywordAnywhere || BUDGET_INCREASE_PATTERN.test(clauseText),
     isIncreaseConditional: BUDGET_INCREASE_PATTERN.test(clauseText),
     condition: localCondition,
+    tentative: localTentative,
   };
 }
 
@@ -688,7 +619,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
   const unmatchedClauseIds: string[] = [];
 
   let findingSeq = 0;
-  let decisionSeq = 0;
+  const decisionKeyCounts = new Map<string, number>();
 
   const makeFinding = (params: {
     field: string;
@@ -731,14 +662,17 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     possibleFeeChange?: boolean;
     sourceOrder: number | null;
   }): OpenDecision => {
-    decisionSeq += 1;
+    const baseKey = `d-${slugifyDecisionPart(source.sourceId)}-${slugifyDecisionPart(params.field)}-${slugifyDecisionPart(params.subject)}-${slugifyDecisionPart(params.release)}`;
+    const seenCount = (decisionKeyCounts.get(baseKey) ?? 0) + 1;
+    decisionKeyCounts.set(baseKey, seenCount);
+    const decisionId = seenCount === 1 ? baseKey : `${baseKey}-${seenCount}`;
     const affectedFindingIds = params.linkedFindings.map((f) => f.findingId);
     const affectedFindingRevisions: Record<string, number> = {};
     for (const f of params.linkedFindings) {
       affectedFindingRevisions[f.findingId] = f.findingRevision;
     }
     const decision: OpenDecision = {
-      decisionId: `d-${source.sourceId}-r${source.sourceRevision}-${decisionSeq}`,
+      decisionId,
       affectedFindingIds,
       affectedFindingRevisions,
       field: params.field,
@@ -764,6 +698,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
   let hasLicenceAnswer = false;
   let isGenuineWebsiteRequest = false;
   let hasClientBudgetFinding = false;
+  let hasOpenBudgetDecision = false;
   let hasLaunchDateFinding = false;
   let hasAnyImageFinding = false;
   let hasOpenImageDecision = false;
@@ -1156,7 +1091,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       const ev = findClauseEvidence(source, clause, amountStart, amountEnd);
 
       if (ctx.isFee && !ctx.isBudget) {
-        const isUnclear = ctx.condition !== null;
+        const isUnclear = ctx.condition !== null || ctx.tentative !== null;
         const f = makeFinding({
           field: 'budget',
           subject: 'Freelancer fee',
@@ -1164,12 +1099,13 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
           value: amountStr,
           owner: 'freelancer',
           release: 'unknown',
-          condition: ctx.condition,
+          condition: ctx.condition ?? ctx.tentative,
           evidenceStatus: isUnclear ? 'Unclear' : 'Confirmed',
           evidence: ev !== null ? [ev] : [],
         });
         findingSourceOrder.set(f.findingId, sourceOrder);
       } else if (ctx.isIncreaseConditional || (ctx.isBudget && ctx.condition !== null)) {
+        hasOpenBudgetDecision = true;
         const f = makeFinding({
           field: 'budget',
           subject: 'Possible budget increase',
@@ -1192,6 +1128,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
         });
       } else if (ctx.isBudget) {
         hasClientBudgetFinding = true;
+        const isTentative = ctx.tentative !== null;
         const f = makeFinding({
           field: 'budget',
           subject: 'Project budget',
@@ -1199,12 +1136,13 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
           value: amountStr,
           owner: 'client',
           release: 'unknown',
-          condition: null,
-          evidenceStatus: 'Confirmed',
+          condition: isTentative ? ctx.tentative : null,
+          evidenceStatus: isTentative ? 'Unclear' : 'Confirmed',
           evidence: ev !== null ? [ev] : [],
         });
         findingSourceOrder.set(f.findingId, sourceOrder);
       } else {
+        hasOpenBudgetDecision = true;
         const f = makeFinding({
           field: 'budget',
           subject: 'Stated amount',
@@ -1212,11 +1150,19 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
           value: amountStr,
           owner: 'unknown',
           release: 'unknown',
-          condition: ctx.condition,
+          condition: ctx.condition ?? ctx.tentative,
           evidenceStatus: 'Unclear',
           evidence: ev !== null ? [ev] : [],
         });
         findingSourceOrder.set(f.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'budget',
+          subject: 'Stated amount',
+          release: 'unknown',
+          possibleFeeChange: true,
+          sourceOrder,
+        });
       }
     }
 
@@ -1989,6 +1935,28 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     }
   }
 
+  // Distinct client project-budget amounts (including multi-currency) in the same request
+  const clientBudgetFindings = findings.filter(
+    (f) => f.field === 'budget' && f.kind === 'budget' && f.subject === 'Project budget',
+  );
+  const distinctBudgetKeys = new Set(
+    clientBudgetFindings.map((f) => normalizeCurrencyKey(f.value)),
+  );
+  if (distinctBudgetKeys.size >= 2) {
+    hasOpenBudgetDecision = true;
+    const firstBudgetOrder =
+      findingSourceOrder.get(clientBudgetFindings[0]!.findingId) ?? null;
+    makeOpenDecision({
+      linkedFindings: clientBudgetFindings,
+      field: 'budget',
+      subject: 'Project budget',
+      release: 'unknown',
+      hasConflict: true,
+      possibleFeeChange: true,
+      sourceOrder: firstBudgetOrder,
+    });
+  }
+
   // -------------------------------------------------------------------------
   // 8. Missing fields (AT04): ONLY on genuine website requests, evidence: []
   // -------------------------------------------------------------------------
@@ -2073,7 +2041,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       }
     }
 
-    if (!hasClientBudgetFinding) {
+    if (!hasClientBudgetFinding && !hasOpenBudgetDecision) {
       const f = makeFinding({
         field: 'budget',
         subject: 'Project budget',
@@ -2089,6 +2057,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
         field: 'budget',
         subject: 'Project budget',
         release: 'launch',
+        possibleFeeChange: true,
         sourceOrder: null,
       });
     }
