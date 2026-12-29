@@ -1,0 +1,95 @@
+.brq-panel {
+  --brq-ink: #1e302d;
+  --brq-muted: #4e615b;
+  --brq-green: #185945;
+  --brq-rule: #cbd5ce;
+  color: var(--brq-ink);
+  font: 1rem/1.5 "Segoe UI", system-ui, sans-serif;
+  container: brq / inline-size;
+  text-align: start;
+}
+.brq-panel *, .brq-panel *::before, .brq-panel *::after { box-sizing: border-box; }
+.brq-panel :is(h2, h3, h4, p, ol, ul) { margin: 0; }
+.brq-panel :is(h2, h3) { font-family: Georgia, "Times New Roman", serif; font-weight: 500; }
+.brq-panel h2 { font-size: clamp(2.3rem, 6cqi, 3.8rem); letter-spacing: -.045em; line-height: 1.1; }
+.brq-panel h3 { font-size: 1.55rem; line-height: 1.25; }
+.brq-panel h4 { font-size: 1.1rem; line-height: 1.35; overflow-wrap: anywhere; }
+.brq-panel :is(button, textarea) { font: inherit; }
+.brq-panel button {
+  min-height: 2.5rem;
+  padding: .35rem .8rem;
+  border: 1px solid #82968b;
+  border-radius: .35rem;
+  background: #fff;
+  color: var(--brq-green);
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.brq-panel button:hover { background: #eaf2ec; }
+.brq-panel :is(button, textarea):focus-visible { outline: 3px solid #0759a3; outline-offset: 3px; }
+.brq-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.55rem;
+  border-bottom: 2px solid var(--brq-ink);
+}
+.brq-panel .brq-status { margin-top: .6rem; font-weight: 650; }
+.brq-status span, .brq-reason, .brq-no-link, .brq-revision { color: var(--brq-muted); }
+.brq-status span { font-weight: 400; }
+.brq-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, .39fr); gap: 2.25rem; padding-top: 1.6rem; }
+.brq-main { min-width: 0; }
+.brq-main > section + section { margin-top: 2rem; }
+.brq-panel .brq-rows, .brq-quote ul { padding: 0; list-style: none; }
+.brq-panel .brq-rows { margin-top: .6rem; }
+.brq-row { border-bottom: 1px solid var(--brq-rule); padding: 1.25rem 0; }
+.brq-row-heading, .brq-row-footer, .brq-actions, .brq-links, .brq-review {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .65rem;
+}
+.brq-row-heading { margin-bottom: .7rem; }
+.brq-label { display: block; margin-bottom: .3rem; color: var(--brq-muted); font-size: .85rem; font-weight: 600; }
+.brq-panel textarea {
+  display: block;
+  width: 100%;
+  min-height: 4.4rem;
+  padding: .65rem .8rem;
+  border: 1px solid #82968b;
+  border-radius: .35rem;
+  background: #fff;
+  color: var(--brq-ink);
+  resize: vertical;
+}
+.brq-panel .brq-reason { margin-top: .65rem; font-size: .92rem; }
+.brq-reason strong { color: var(--brq-ink); margin-inline-end: .3rem; }
+.brq-row-footer { justify-content: space-between; margin-top: .55rem; }
+.brq-panel .brq-link {
+  min-height: 2.1rem; min-width: 1.8rem; padding: .2rem .1rem;
+  background: transparent; border: 0; text-decoration: underline; text-underline-offset: .2em;
+  text-align: start; font-weight: 550; font-size: .9rem;
+}
+.brq-panel .brq-link:hover { text-decoration-thickness: 2px; }
+.brq-flag, .brq-edited, .brq-no-link { font-size: .85rem; }
+.brq-flag { color: #653d09; background: #fff0ce; border-radius: .25rem; padding: .15rem .45rem; }
+.brq-edited { color: var(--brq-green); }
+.brq-review { margin-top: .5rem; padding: .45rem .6rem; border-inline-start: 3px solid #945916; background: #fff2d8; color: #543207; }
+.brq-panel .brq-review .brq-link { color: inherit; }
+.brq-swap { margin-top: .75rem; padding: .8rem; background: #edf3ef; border-radius: .35rem; }
+.brq-swap > span { display: block; margin-bottom: .4rem; font-size: .88rem; }
+.brq-panel [hidden] { display: none; }
+.brq-quote { align-self: start; min-width: 0; background: #edf3eb; padding: 1.25rem; border-top: 3px solid var(--brq-green); }
+.brq-quote li { padding: .85rem 0; border-bottom: 1px solid var(--brq-rule); overflow-wrap: anywhere; }
+.brq-quote li:last-child { padding-bottom: 0; border-bottom: 0; }
+.brq-quote li p, .brq-quote > p { color: var(--brq-muted); font-size: .93rem; }
+.brq-panel .brq-quote > p, .brq-panel .brq-empty { margin-top: .65rem; }
+.brq-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container brq (max-width: 46rem) {
+  .brq-layout { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .brq-header { align-items: start; }
+}
+@media (forced-colors: active) {
+  .brq-panel :is(button, textarea):focus-visible { outline-color: Highlight; }
+  .brq-flag, .brq-review { border: 1px solid CanvasText; }
+}
