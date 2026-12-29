@@ -1,6 +1,6 @@
 # Tests, evaluation and judge walkthrough
 
-**Planned checks only.** No product test, deployment, AI response, interview or performance result is recorded here. All examples below are fictional and public to the builders. Exclude them from the independent evaluation.
+**Planned checks only.** No product test, deployment, AI response, interview or performance result is recorded here. All examples below are fictional and public to the builders. Exclude them from the held-back comparison.
 
 **[Private team handoff](00%20Start%20here.md).** This guide shares the walkthrough, fictional development examples and evaluation protocol. Keep the private holdout set, keys, mappings, results, client inputs, standalone fixtures, exports and logs outside Git. This guide grants no staging, commit or push permission.
 
@@ -51,36 +51,47 @@ For a fictional clause B1, revision 2, use “Let buyers review past purchases.�
 
 These exercises prove the behaviour of the tested boundary only. Record live service behaviour separately if approved and actually observed.
 
+### Four checks before connecting modules
+
+These checks correspond to the [task board](03%20Roadmap%20and%20integration.md#task-board). Owners can run each with the [records in 02](02%20Architecture%20and%20contracts.md) after development approval. Record a module result separately from a release result.
+
+| Owner | Isolated check | Expected evidence |
+|---|---|---|
+| Sachin | S1–3. Change five to seven in DEV-02 and move the exclusion before the count. | Both locations follow the input. Login is still excluded. No budget evidence. |
+| Khushi | UI1–3. Accept F01, reopen a changed term, then simulate clipboard denial. | Keyboard focus stays usable. A stale preview cannot be copied. Denial leaves selectable text and no successful snapshot. |
+| Mansi | M1–2. Use the same records with F05 pending, accepted, then stale. Include DEV-09 only in the private test state. | Compare each output to plain text. Banners appear as work only in the accepted version. The site persists. Private markers never appear. |
+| Kalpak | Q2–4. Feed purpose, launch, photos, budget and style. Swap photos for budget. Separately reset and apply the public reply. | A manual swap survives an unrelated change. Default order after reset and reply is timing, order scope, purpose. No more than three selected. A complete request needs none. |
+
 ## 3. Release checks
 
-Use rule-level checks for interpretation, browser checks for complete user actions, and API boundary checks for input rejection and response handling. Planned tools are Vitest, Playwright and Pytest. Include manual keyboard, mobile and real clipboard checks.
+Use rule-level checks for interpretation, browser checks for complete user actions, and API boundary checks for input rejection and response handling. Planned tools are Vitest, Playwright and Pytest. Include manual keyboard, mobile and real clipboard checks. Each named owner gathers the result and coordinates retesting. A helper may operate the app or fix their module. Each check still has one accountable owner.
 
 | ID | Owner | Action and pass condition |
 |---|---|---|
 | AT01 | Sachin | Replace the public example with unfamiliar wording. Findings and source ranges follow the new text |
 | AT02 | Khushi | Submit blank text, then a long supported message. Give a clear error or limit and never truncate silently |
-| AT03 | Sachin + Khushi | Use repeated wording, punctuation and a non-ASCII character before a quote. Highlight the exact occurrence |
+| AT03 | Sachin | Use repeated wording, punctuation and a non-ASCII character before a quote. Highlight the exact occurrence in Khushi's editor |
 | AT04 | Sachin | A missing field has no quote. A user-added guess cannot masquerade as sourced evidence |
 | AT05 | Sachin | Test “unless”, “only if” and unclear negation across two actions. Keep ambiguous scope open |
 | AT06 | Sachin | A confirmed launch exclusion is never a task. “Still no login” preserves it |
 | AT07 | Khushi | Accept one task and decline another. Checklist reflects only eligible accepted work |
-| AT08 | Sachin + Khushi | Change an accepted quantity, unit, owner or date. Reopen affected dependencies only. An immediate Copy cannot bypass this |
+| AT08 | Sachin | Change an accepted quantity, unit, owner or date. Reopen affected dependencies only. An immediate Copy cannot bypass this |
 | AT09 | Sachin | Compare sign-in against launch exclusion. Preserve both sources, ask about timing and keep order history separate |
 | AT10 | Kalpak | Compare an unrelated reply, a tentative later feature and a bare “OK”. No broad acceptance or lost work |
-| AT11 | Khushi | Paste all three copied outputs into a blank note. Match the visible previews apart from line endings. Check DEV-09 |
+| AT11 | Mansi | Use Khushi's controls to paste all three outputs into a blank note. Match the visible previews apart from line endings. Check DEV-09 |
 | AT12 | Khushi | Deny clipboard permission. Get selectable text and no false success or automatic snapshot |
-| AT13 | Mansi + Kalpak | Mansi blocks the API before opening the static editor signed out. Kalpak tries steps 1–3 unaided at G3. Record partial coverage only. At G5 repeat steps 1–7 in a fresh session, still blocked, before claiming a full pass |
-| AT14 | Mansi + Sachin | Exercise each simulated API failure. Reject stale, malformed and unsupported suggestions without modifying accepted state |
-| AT15 | Mansi + Khushi | Check approved masking, outbound payload, permission reset, logs and private markers. No unapproved send. No sensitive test data |
+| AT13 | Mansi | Mansi blocks the API before opening the static editor signed out. Kalpak tries steps 1–3 unaided at G3. Record partial coverage only. At G5 repeat steps 1–7 in a fresh session, still blocked, before claiming a full pass |
+| AT14 | Sachin | Exercise each simulated API failure with Mansi's boundary cases. Reject stale, malformed and unsupported suggestions without modifying accepted state |
+| AT15 | Mansi | Check approved masking, outbound payload, permission reset, logs and private markers. No unapproved send. No sensitive test data |
 | AT16 | Khushi | Complete the workflow with keyboard alone. Visible focus, named controls, ordered navigation, text status and usable error feedback |
 | AT17 | Khushi | On a phone, inspect evidence, edit and copy. No hidden control, overlapping content or required horizontal navigation |
 | AT18 | Kalpak | Supply a fully specified website case. Suppress answered and irrelevant prompts. Zero questions is valid |
-| AT19 | Sachin + Khushi | Revise source text after acceptance. Flag invalid references. Verify that copying questions does not overwrite the sent brief |
-| AT20 | Mansi + Kalpak | Open the exact app, repository and updated PDF links signed out on another device or network. Match the candidate release |
-| AT21 | Khushi + Mansi | Save with last copy different from sent copy. Close the tab and import in a fresh session. Verify sources, evidence, approvals, open questions, both snapshots, history and call counts. Exclude DEV-09, mask map, credentials, consent and pending requests. Require fresh permission |
+| AT19 | Khushi | Revise source text after acceptance. Flag invalid references. Verify that copying questions does not overwrite the sent brief |
+| AT20 | Mansi | Open the exact app, repository and updated PDF links from Kalpak's package signed out on another device or network. Match the candidate release |
+| AT21 | Mansi | Save with last copy different from sent copy. Close the tab and import in a fresh session. Verify sources, evidence, approvals, open questions, both snapshots, history and call counts. Exclude DEV-09, mask map, credentials, consent and pending requests. Require fresh permission |
 | AT22 | Khushi | If import ships, try corrupt, oversized and inconsistent files. Reject without damaging the existing project or trusting invented evidence |
 | AT23 | Mansi | If API ships, test missed monitoring check and service recovery separately from local draft survival. Record actual durations and failures |
-| AT24 | Kalpak | Check the default three questions, a manual swap and a reply. All other gaps remain accessible. No unreviewed unsupported value enters a question |
+| AT24 | Kalpak | Check default ranking, a keyboard swap, an unrelated edit and a reply. Follow a reason back to its field. Flag affected custom wording and preserve valid choices. All gaps remain accessible. No private reason or unreviewed value enters a client question |
 
 **Release blockers.** Broken core action, fabricated evidence, private-data leak, lost manual edit, unsupported promise, stale overwrite, inaccessible essential control or required link. Repair and retest, or disable the faulty optional path and disclose the change. A skipped check is never a pass.
 
@@ -90,7 +101,9 @@ If file transfer is deferred, mark AT21 and AT22 deferred. Check that the interf
 
 The proposal's page 13 governs the comparison. Kalpak owns an unpublished key and a separate set of twelve fictional **website** request–reply pairs. Older mixed-domain cases and these public examples are rehearsal only.
 
-1. Before tuning extraction, privately freeze the case text, clause evidence, essential decisions, acceptable alternatives, exclusions and expected changes for each stage. Record the actual key version and time. Reserve three unseen paraphrases within the twelve. Do not put the key into shared files, prompts, Git or the public app.
+**Report the limitation.** Kalpak also develops the question module. Freeze the public policy before drafting the private cases. Only Kalpak in his human evaluator role handles the key. His coding agent and all other builders receive public examples only. He scores anonymised outputs without joining the reviewer rotation. Disclose his knowledge of the cases and role in the product. This is an internal comparison with separate reviewers, with no claim of independent validation or full blinding.
+
+1. Before tuning extraction or ranking, privately freeze the case text, clause evidence, essential decisions, acceptable alternatives, exclusions and expected changes for each stage. Record the actual key version and time. Reserve three paraphrases unseen by the three reviewers within the twelve. Do not put the key into shared files, prompts, Git or the public app.
 2. Include straightforward, ambiguous, conflicting, conditional and sufficiently complete requests. Keep all phrasing and answers out of the public fixtures. If any case is familiar or created after rules were tuned, label it and report separately.
 3. Lock the exact deployed candidate before comparison. Use the same fields and conditions. Reviewers work independently, receive cases in shuffled order, and see each case once. Show the reply only after the first brief is recorded.
 4. Allow six minutes per attempt including waiting, review, editing and copying. Manual uses a blank checklist, Local uses browser rules, AI uses local plus one actual approved model call per message. Never count a mock, second rewrite or failed remote call as a successful AI trial. Do not retry during a scored attempt.

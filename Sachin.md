@@ -1,6 +1,8 @@
 # Sachin Nagesh Bableshwar | AI/ML, browser rules and evidence
 
-**Round 2 assignment · Work unstarted.** Begin implementation only after separate approval. Own what the browser understands and why. Khushi owns editor state and copy controls, Mansi owns the remote boundary, Kalpak owns the independent answers.
+**Round 2 assignment · Work unstarted.** Build the browser analysis and reply comparison after development approval. Khushi owns editor state, Mansi owns output formatting and the API, and Kalpak builds the question engine and panel.
+
+**Your [tasks](03%20Roadmap%20and%20integration.md#task-board) are S1–S6.** Own `web/src/analysis/` and its tests. Start S1 immediately after approval. S1–S5 can be exercised in isolation. S6 begins with the first usable editor and resumes when reply review is connected. You own the G1 and G4 checks.
 
 **[Private team handoff](00%20Start%20here.md).** This role sheet is included. Sachin's personal guide stays outside Git. This sheet grants no staging, commit or push authority.
 
@@ -12,19 +14,18 @@ Use “Build five pages. No login at launch.” Prepare one quantity attached to
 
 Next, inspect “Please find two banner images.” The count is 2, the unit is banners and the quoted word occupies [12, 15) in this standalone example. For A2 inside a longer reply, calculate positions from the beginning of that reply. Confirmed describes the client's request. The freelancer still has a pending decision. No checklist entry should appear automatically.
 
-Before Kalpak locks the key, prepare source identity, offsets, candidate shape, validation and public examples. Do not ask for private cases. After the freeze, tune rules on public material only.
+Before Kalpak locks the key, implement the written baseline on public material. Keep empirical tuning until after the freeze. Do not ask for private cases. Give Kalpak decision IDs, affected finding revisions, subject, release, conflict and fee-impact flags. He owns question wording and priority. Give Khushi the exact source ranges and eligibility changes. Do not write to her reducer.
 
 ## Work in priority order
 
 | Priority | Output to deliver | Acceptance condition |
 |---|---|---|
-| P0 | Source and clause index | Original message remains unchanged. The second occurrence of repeated wording can be selected correctly |
-| P0 | Website findings | Identify explicit deliverables, facts, constraints, exclusions and unanswered decisions. Conditions and unclear ownership remain open |
-| P0 | Four local checks | Gaps, ownership, conflicts and possible extras run with the API blocked. Unmatched text remains reviewable |
-| P0 | Question candidates | Conflicts lead, then cost-changing reply choices, then Kalpak's field order. Suppress answered duplicates and support zero questions |
-| P0 | Evidence and acceptance checks | Only currently supported, explicitly accepted work can be copied as a commitment. Historical evidence survives correction |
-| P1 | One-reply comparison | Match by subject, owner, release and unit where known. Unknown release remains unresolved. Preserve unaffected approvals |
-| P1 conditional | Optional tool-suggestion validation | Check permitted field, clause, mask mapping and active version. A valid suggestion is still pending human review |
+| P0 · S1 | Source and clause index | Preserve the original. Select the second occurrence even after Unicode text. |
+| P0 · S2 | Domain and ownership checks | Extract website deliverables, facts, constraints, exclusions and gaps. Unmatched text remains reviewable. |
+| P0 · S3 | Scope, conflict and evidence checks | Preserve conditions. Emit open decision flags. A material edit invalidates affected acceptance and keeps the original support. |
+| P0 · S6 | First integrated finding | Verify actual editor output with Khushi. Changing a number changes the right span. No canned result passes. |
+| P1 · S4 and S6 | One-reply comparison and integrated retest | Match subject, owner, release and unit. Keep unknown timing unresolved. Verify unaffected approvals in the editor. |
+| P1 conditional · S5 | Tool-suggestion validation | Check allowed field, quote, clause, masking and active version. A valid suggestion remains pending human review. |
 
 ### Decisions to get right
 
@@ -41,14 +42,14 @@ Before Kalpak locks the key, prepare source identity, offsets, candidate shape, 
 | First working hour | Agree with Khushi on F01, F03 and F04. Confirm the four allowed check names with Mansi. Receive only the public policy and freeze status from Kalpak |
 | 29 Dec, 5 pm | Hand over real local findings from fresh input. Show the exact matched range and the effect of changing a number |
 | 29 Dec, 10 pm | Run the normal request through the three client outputs with Khushi. Report unmatched and conditional cases honestly |
-| 30 Dec, 10 am | With the API blocked, verify AT01, AT03–06 and the question order. Fix wrong evidence before expanding synonyms |
+| 30 Dec, 10 am | With the API blocked, verify AT01, AT03–06 and open decision flags. Fix wrong evidence before expanding synonyms |
 | 30 Dec, 2–6 pm | Complete access timing, changed amount and one-reply checks. Reproduce DEV-07 and DEV-10 with the frontend. If saving is offered, help Khushi verify exact evidence ranges and accepted revisions after a fresh import |
 | 30 Dec, 10 pm | Give Kalpak the actual rules supported, one observed correction, limitations and any model status. Keep public demo inputs separate |
 | 31 Dec if time permits | Follow the reviewer rotation in 04 before touching the frozen build. Retest failures on a new candidate and document which results changed |
 
 ## When someone is late
 
-If Khushi is unavailable, check findings and transitions independently against the public records. If Mansi is late, use a tagged simulated suggestion, timeout and stale result. If Kalpak is late, use the question order in 02 and continue non-tuning tasks. Report any freeze deviation. If broad language coverage slips, expose unresolved clauses for manual linking and prioritise count, exclusion, condition and owner accuracy.
+If Khushi is unavailable, check findings and transitions independently against the public records. If Mansi is late, use a tagged simulated suggestion, timeout and stale result. If Kalpak is late, emit the decision records from 02 and continue non-tuning tasks. Avoid a second ranking implementation. Report any freeze deviation. If broad language coverage slips, expose unresolved clauses for manual linking and prioritise count, exclusion, condition and owner accuracy.
 
 **Done when** a new request produces source-backed findings, a changed amount cannot inherit acceptance, a late suggestion cannot overwrite a human edit and the public walkthrough works without AI. Give Kalpak actual test IDs, build identity and limitations. Describe work personally completed only.
 

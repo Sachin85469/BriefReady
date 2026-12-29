@@ -1,6 +1,8 @@
-# Kalpak Vinod Arage | Product, research, testing and submission preparation
+# Kalpak Vinod Arage | Question engine, review panel, evaluation and submission preparation
 
-**Round 2 assignment · Work unstarted.** Own the product policy, private evaluation design, independent checks and the evidence that will support submission. Prepare the package for the team leader. No outreach, filing or publication is authorised now.
+**Round 2 assignment · Work unstarted.** Build the feature that turns open decisions into editable, prioritised client questions. Own the “Before you quote” panel, product policy, evaluation and package preparation. No outreach, filing or publication is authorised now.
+
+**Your [tasks](03%20Roadmap%20and%20integration.md#task-board) are Q1–Q6.** Own `web/src/questions/`, including ranking, wording, panel styles, component events and module tests. Q1–4 start from public decisions without a parser, editor or API. Q5 needs the integrated candidate. Q6 needs evidence from each owner. You coordinate G6–9.
 
 **[Private team handoff](00%20Start%20here.md).** Use [Kalpak's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. Keep private research, evaluation records, evidence, original documents and personal guides outside Git. No staging, commit or push is authorised here.
 
@@ -8,7 +10,18 @@ Use [01 Updated plan](01%20Updated%20Round%202%20plan.md), [02 Contracts](02%20A
 
 ## Work independently first
 
-Use the public website request in 04 as a rehearsal. On paper, mark what the client stated, what remains ambiguous, which tasks require acceptance and what three questions you would send. Compare the reply with the sent version, leaving the website approval intact. This demonstrates expected behaviour only.
+Start with the public examples in 02 and 04. Use open decisions for purpose, launch, images, budget and style. Trigger selection changes locally with a development-only test harness. The panel must work without AI. The private scoring key has no place in this harness.
+
+| Task | Deliverable | Acceptance check |
+|---|---|---|
+| Q1 | Fix public policy and separately freeze the private evaluation materials | Publish the field order and status only. No private input, answer or paraphrase enters development. |
+| Q2 | Browser question generator and stable ordering | Use the bank below. Prioritise conflicts and fee changes. Collapse true duplicates. Missing budget never creates a number. A complete case permits zero. |
+| Q3 | Selection, editing and update rules | Select up to three. Preserve a valid manual swap across an unrelated edit. On changed evidence flag stale wording, remove resolved questions and keep remaining issues visible. |
+| Q4 | Controlled question panel and pre-quote list | Edit, swap, remove and inspect a reason by keyboard. Selecting an issue emits its finding ID for focus. Keep internal reasons out of client wording. |
+| Q5 | Integrated review and measured comparison | Run AT10, AT18 and AT24 and the assigned walkthrough. Test a new input after wiring. Score actual attempts as specified in 04. |
+| Q6 | Updated PDF and verified package for the leader | Include actual features, links, stack, changes, limitations, contribution records and three measurable improvements. |
+
+Send Khushi a controlled panel that receives decision records, selected IDs, wording and revision, then emits user actions. She stores state and moves focus. Sachin supplies facts and flags. Mansi formats already selected wording. Never regenerate the whole brief or create another editor store.
 
 Separate two outputs from the start.
 
@@ -18,12 +31,14 @@ Separate two outputs from the start.
 
 This Desktop may sync to OneDrive. Keep the hidden cases, answer key, mappings and scoring records outside the shared folder, Git, agent context and model inputs. Use only fictional test data. Reveal each assigned input to its reviewer at the proper stage. Only the approved AI arm may use a consented, masked excerpt of that revealed input. No reviewer or model receives the answer key.
 
-## P0 · Freeze the decision policy and evaluation
+## Q1 · Separate the public policy from the private evaluation
 
 1. Deliver the public field order immediately. Conflicts take precedence, then possible fee changes in a reply. Next use the website question bank below. Remove answered or duplicate decisions by subject and release.
 2. Privately write twelve distinct fictional website request–reply pairs. Reserve three unseen paraphrases within the twelve. Include negative, uncertain and fully specified cases. Exclude public DEV examples, the sample walkthrough and old domain exercises.
 3. For each stage identify exact evidence, required decisions, acceptable alternatives, expected exclusions, unanswered issues and what must remain unchanged. Score outcomes by meaning, allowing reasonable variations in wording. A budget is not a price promise.
-4. Record the real freeze time and key version before extraction tuning. Tell builders only that the key is frozen. If running late, reserve a truly unseen subset and record which cases or rules predated the freeze. Do not backdate anything or claim full blinding.
+4. Record the real freeze time and key version before extraction or ranking tuning. Tell teammates only the status. If running late, reserve a truly unseen subset and record which cases or rules predated the freeze. Do not backdate anything or claim full blinding.
+
+**Dual role.** You build Q2–4 and also manage scoring. Lock the public ranking rules before writing the private key. Keep private cases out of every coding session, including your own. Use only public fixtures for implementation. Report this as an internal team comparison with a scorer who helped build the product. Keep the other three reviewers unaware of the key. Record contamination and separate any affected results.
 
 ### Public question bank
 
@@ -45,9 +60,9 @@ Select only questions that the actual request leaves open. Keep other unresolved
 
 | Target IST | Output and acceptance |
 |---|---|
-| First working hour | Deliver public policy and labels, begin independent case freeze and list the evidence needed for the team leader's entry. Do not block UI and service simulation |
-| 29 Dec, 5 pm | Paste a fresh non-holdout message. Confirm the source, quantities and findings change. A fixture-only screen does not pass |
-| 29 Dec, 10 pm | Record the first point a new user needs help. Inspect the actual copied results. Open the promise register locally when authorised |
+| First working hour | Lock public labels and ranking, begin the separate private freeze and prepare a public Q2 example. No hidden cases in agent sessions. |
+| 29 Dec, 5 pm | Show the first ranked list using public records. Check Sachin's real findings against a fresh non-holdout message when available. |
+| 29 Dec, 10 pm | Hand Q2–4 to Khushi. Verify selection, swaps and actual client text with Mansi. Record any missing connection and open the promise register locally when authorised. |
 | 30 Dec, 10 am | Run the first-request walkthrough without narration and with API blocked. Have the tester identify promised work, inspect a quote and copy a question |
 | 30 Dec, 2–6 pm | Complete AT13 steps 1–7 with Mansi. Check AT08–10, AT18, AT19 and AT24. Verify separate asset duties, unchanged acceptance and the two-to-ten warning |
 | 30 Dec, 10 pm | Prepare a candidate package using actual features, screens, contributions and limitations. Record AT20 access status and AT21–22 or an explicit save/reopen deferral. API outage survival alone never proves restoration. List any filing or evidence blocker |
@@ -68,6 +83,6 @@ If the build arrives late, shorten the trial transparently. If a feature is unav
 - Preserve Round 1. The separate updated PDF should cover the shipped workflow, technology and data flow, actual AI use, changes from the proposal, user evidence, limitations, licences, contributions and three verifiable Round 3 improvements. Link each assertion to a release and test ID.
 - Verify the app, repository and PDF signed out when authorised. Flag a private link, ignored README or requested source documentation for an owner decision. The private team handoff does not authorise making the repository public. Submission PDFs and actual assessment records stay outside Git. No access changes or uploads by default.
 
-**Fallbacks.** If the UI is late, verify policy on paper and label the exercise. If local analysis is late, continue the key and evidence design. If the API is late, protect the manual and local comparison. If the deadline is earlier, prioritise a valid, reproducible package over a larger study.
+**Fallbacks.** If the editor is late, exercise the panel with local action capture. If findings are late, inject public decision records only in isolated tests. If the API is late, protect the manual and local comparison. Keep ranking, editing, zero questions and keyboard use ahead of extra decorations. Prefer a valid package over a larger study.
 
 Use [Team agent prompt](Team%20agent%20prompt.md) for a local personal guide in your own checkout.

@@ -29,8 +29,14 @@ Keep three questions separate. **What did the client say? What will the freelanc
 
 Use the [contracts](02%20Architecture%20and%20contracts.md) and the public fixtures in [04](04%20Tests%20and%20demo.md). The first joint check is whether “Build five pages. No login at launch.” produces a traceable quantity, an exclusion and a missing budget without guessing.
 
-- [Sachin](Sachin.md) supplies the source ranges and findings. [Khushi](Khushi.md) connects them to review, acceptance and copy. Replace the labelled fixture with fresh input before claiming a working flow.
-- [Mansi](Mansi.md) checks that the editor works with the API blocked. [Kalpak](Kalpak.md) defines expected decisions and privately freezes the evaluation set before tuning. Only the policy and freeze status go to builders.
+| Feature | Builder | What the next person receives |
+|---|---|---|
+| Understand the request | [Sachin](Sachin.md) | Findings, exact ranges, open decisions and change flags |
+| Review the work | [Khushi](Khushi.md) | A single editable draft, evidence navigation, acceptance controls and snapshots |
+| Ask the client | [Kalpak](Kalpak.md) | Ranked questions, reasons, a keyboard-accessible panel and selection events |
+| Prepare the three outputs | [Mansi](Mansi.md) | Reviewed brief, accepted checklist and selected questions as plain text, all generated locally |
+
+These modules can start in parallel. Khushi connects them and owns the clipboard interaction. Mansi also handles file validation, deployment and optional API work. Kalpak coordinates the evaluation and submission package. Use the [task board](03%20Roadmap%20and%20integration.md#task-board) for each person's first independent check and actual handoff. Replace labelled examples with fresh input before claiming a working flow.
 
 ## Round 2 submission
 

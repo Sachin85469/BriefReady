@@ -1,6 +1,6 @@
 # Architecture and contracts
 
-**Proposed shared contract v1 · 29 December 2026 · No implementation or validated performance yet**
+**Proposed shared contract v2 · 29 December 2026 · No implementation or validated performance yet**
 
 **[Private team handoff](00%20Start%20here.md).** This contract includes fictional development examples. Keep real client records, exported JSON, credentials and the evaluation key outside Git. No staging, commit or push during setup.
 
@@ -12,21 +12,39 @@ Use these meanings across the four workstreams. The examples and constraints com
                          ↓
     Browser preserves the source and indexes clauses
                          ↓
-    Local matches → domain, ownership, conflict and scope checks
+    Sachin → domain, ownership, conflict and scope checks
                          ↓
     Editable findings and unresolved decisions ← validated suggestions only
                          ↓                                 ↑
-    Freelancer reviews evidence and accepts work     Optional masked API
+    Khushi → reviewed draft and acceptance           Mansi → optional API
                          ↓
-    Reviewed fields → brief | checklist | selected questions
+    Kalpak → open issues, ranked questions and user choices
+                         ↓
+    Mansi → public brief | accepted checklist | selected questions
+                         ↓
+    Khushi → previews and copy controls
                          ↓
     Exact copied version → explicitly marked sent → one reply comparison
 
-**Browser.** Khushi owns one React/TypeScript editor state. Sachin's local analysis consumes an immutable source and returns candidates. The editor applies review decisions. Never maintain three independently editable copies of the same facts. Previews are derived from the current reviewed fields.
+**Browser.** Khushi owns one React/TypeScript editor state and the final wiring. Sachin's local analysis consumes immutable sources and returns candidates. Kalpak ranks the open decisions and builds the questions interface. Mansi formats three texts on the device. The editor applies review decisions. Never maintain three independently editable copies of the same facts.
 
 **Optional network.** Mansi owns a separate FastAPI/Pydantic service. Neither startup nor local review depends on it. A single Gemini tool-selection pass may suggest an interpretation the rules missed. The model cannot save, send, approve, execute arbitrary tools or write directly to the draft.
 
-**Product policy.** Kalpak owns vocabulary, field order, expected behaviour and independent evaluation. Release labels, question wording and task eligibility must mean the same thing across the app.
+**Product policy.** Kalpak owns vocabulary, ranking and evaluation coordination. Keep his private scoring work away from his implementation and disclose the dual role as described in [04](04%20Tests%20and%20demo.md).
+
+### Module boundaries for parallel work
+
+These are proposed paths for the [task board](03%20Roadmap%20and%20integration.md#task-board). No directories or interfaces have been implemented yet. Each owner keeps module tests and styles with their own work. Khushi alone wires the shared entry point, state and shared types. Propose a contract change to her with one failing example before changing a shared field.
+
+| Owner and proposed area | Input | Output and boundary |
+|---|---|---|
+| Sachin · `web/src/analysis/` | Original source, prior decisions and optional sent snapshot or reply | Findings with evidence, affected IDs and open decisions. Mark conflict and potential fee change separately. No client prose, ranking or acceptance writes. |
+| Kalpak · `web/src/questions/` | Open decisions, current selections and draft revision | Ranked options, reasons and a controlled panel. Emit edit, select, swap and focus actions by ID. Khushi applies changes to state. No raw text parsing or clipboard calls. |
+| Mansi · `web/src/outputs/` | Current public fields, supported versions, acceptance and selected reviewed question text | Three plain strings tied to one draft revision, or a reason to block stale output. No private state, browser clipboard calls or network dependency. |
+| Mansi · `web/src/recovery/` and `api/` | Explicit local file action or a separate consented masked request | Local file validation returns a candidate or error. The optional FastAPI service handles masked review only. Never upload saved projects. |
+| Khushi · `web/src/app/`, `web/src/contracts/` and browser entry | Findings, selection events, formatted texts and validated import candidates | One authoritative state, focus and navigation, current preview, clipboard result and snapshots. Refuse a stale revision before any state change or copy. |
+
+**Start without another branch.** Use the field names below with small public records in isolated development checks. If shared types or build setup are late, use the same shapes in an isolated test harness. Never create competing app entry points or commit temporary substitutes. Khushi identifies the web setup requirements and Mansi identifies the API and deployment requirements. Any non-code dependency or build files need a separate owner decision before inclusion in Git.
 
 ## 2. Shared records
 
@@ -39,6 +57,7 @@ The field names below describe a handoff. They do not require a database. The ex
 | Clause | sourceId, sourceRevision, clauseId, start, end, exact text | Clause IDs are local to that source revision. Two identical phrases can occupy different ranges |
 | Evidence | sourceId, sourceRevision, clauseId, start, end, quote | Exact original substring. Multiple sources can support or dispute one decision. Missing has no supporting quote |
 | Finding | findingId, findingRevision, field, subject, kind, value, unit, owner, release, condition, evidenceStatus, evidence references | Preserve stable identity through edits. Separate a proposed value from its last supported value |
+| Open decision | decisionId, affected finding IDs and revisions, field, subject, release, conflict flag, possible fee change, source order if present | Carry uncertainty forward. A missing field can have an ID without a quote. Keep different assets distinct |
 | Decision | findingId, reviewed revision, accept state, agreement state, any conflict evidence, dependency IDs | Task acceptance applies only to the reviewed version. Explicit client agreement needs its own source |
 | Question | questionId, affected decisions, release, priority group, wording, selected, reviewed revision | Recompute after meaningful changes. Preserve a manual edit for review instead of silently overwriting it |
 | Snapshot | snapshotId, projectId, draftRevision, source revisions, exact client text, reviewed field values and decisions, copy method | Frozen history. The last copied brief and the brief actually marked sent may differ |
@@ -61,6 +80,19 @@ Normalise case and aliases only for searching. Map matches back to original posi
 | F05 | A2 rev 1, “Please find two banner images.” | Banner count 2, freelancer, release unknown, Confirmed, Pending | No extra deliverable until accepted |
 
 R1–R4 and A1–A3 are display labels in the [walkthrough](04%20Tests%20and%20demo.md). R3 groups two sentences. Keep “We have some photos.” and “Can you handle images?” as separate evidence ranges under R3 so the launch exclusion remains R4. A display label alone never identifies evidence. Use the parent source, its revision, the internal clause ID and the original range. F05 appears only after the reply.
+
+### One example that each module can check alone
+
+Use the full fictional request in 04. F01–F05 above are a subset, so supply the additional open decisions explicitly when testing the question module.
+
+| Development input | Expected handoff |
+|---|---|
+| F01 accepted, F03 excluded, F04 missing. Open decisions are purpose, launch, images, budget and style. | Kalpak proposes purpose, launch and images. Mansi's checklist contains the website alone. Missing budget stays visible. |
+| Freelancer selects budget instead of images | Khushi stores the chosen question IDs and wording. Mansi formats only those selected questions in the chosen order. Images remains open. |
+| Fresh default selection, then the reply in 04 | Sachin reports an access timing conflict and possible additional order-history work. Kalpak proposes timing, order scope and purpose. F05 is pending. Product shots belong to the client. |
+| Two banners accepted, then publicly edited to ten without evidence | Sachin invalidates the changed term. Khushi updates the draft revision. Kalpak reopens the count. Mansi keeps the website, reports the count as unresolved in the brief and excludes the affected task from the checklist. |
+
+**State changes.** Recompute eligibility and ranking on a public edit. Reconcile by stable IDs, retain still-valid deliberate choices, remove resolved items and flag affected custom wording for review. Use the default order only for untouched selections or an explicit reset. A new unselected conflict must stay visible. Never use a list position as identity. Before preview and copy, Khushi checks the displayed revision and Mansi's formatter rejects inconsistent approval references. A late clipboard completion may identify the older copied text but cannot mark the current draft copied or sent.
 
 ## 3. Review and approval rules
 
@@ -96,7 +128,7 @@ Split on sentence endings, line breaks and semicolons while keeping qualifying p
 
 Run the four checks on every local review. Keep unmatched relevant clauses visible. Let a human link a missed phrase, choose a meaning or leave it unresolved.
 
-**Question order.** Contradictions and threatened commitments first. Next come new reply choices that may change the fee. Then use purpose and users, launch scope and date, photographs and licence costs, budget and revisions, hosting and copy, sign-off and definition of done, then style. Break ties consistently by source order and stable field order.
+**Question order.** Sachin flags open issues. Kalpak alone implements ranking. Contradictions and threatened commitments come first. Next come new reply choices that may change the fee. Then use purpose and users, launch scope and date, photographs and licence costs, budget and revisions, hosting and copy, sign-off and definition of done, then style. Break ties consistently by source order and stable field order.
 
 Remove answered decisions and combine genuine duplicates by field, subject and release. Do not merge different assets or two decisions from one sentence. Allow zero to three selected questions, with swaps and edits. Keep other open issues visible. An edited question that presumes an unsupported term needs review. Arbitrary human wording cannot be guaranteed safe by simple rules.
 
@@ -130,6 +162,8 @@ An unfamiliar phrase such as “review past purchases” may trigger an order-hi
 Reference checks for the later go/no-go decision include [Gemini terms](https://ai.google.dev/gemini-api/terms), [Interactions storage](https://ai.google.dev/gemini-api/docs/interactions), [data handling](https://ai.google.dev/gemini-api/docs/zdr) and [Render free service limits](https://render.com/docs/free). Actual account settings, model availability, costs and response times remain unverified.
 
 ## 7. Output, persistence and recovery
+
+Mansi owns the browser formatters and local save/import validation. Khushi owns buttons, permission prompts, manual copy fallback and applying a validated import. A formatter receives only explicitly permitted fields. Never derive client text by copying all screen content and removing private lines afterwards. A valid empty checklist or question list has a clear empty state. Disable that copy action without replacing the clipboard or a snapshot.
 
 | Situation | Required behaviour |
 |---|---|

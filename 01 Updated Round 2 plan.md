@@ -1,6 +1,6 @@
 # BriefReady | Updated Round 2 execution plan
 
-**TechBloom · CodeOfDuty · 29 December 2026 · Planning revision 1**
+**TechBloom · CodeOfDuty · 29 December 2026 · Planning revision 2**
 
 This is the current working plan. It supersedes the scheduling and implementation assumptions in the original nine-section Round 2 Word plan for team coordination. That historical source and the 14-page Round 1 submission remain unchanged in the owner's local archive of project materials. Page references below provide traceability. Teammates can work from the [shared index](00%20Start%20here.md) without those originals.
 
@@ -78,19 +78,22 @@ No account system, cloud database, price calculator, automatic sending, shared c
 | Browser plus bounded tool suggestions | Keeps deterministic approvals while testing added language coverage | Requires strict consent, validation and version checks | Preferred if the controls pass |
 | Several agents | Separate specialisms | More coordination and calls without a demonstrated need | Defer |
 
-Use React, TypeScript and Vite with one reducer-owned state. Prefer familiar styling tools. Local checks cover missing decisions, ownership, conflicts and scope. A separate FastAPI/Pydantic service may validate a permitted Gemini 3.5 Flash-Lite request. No model can accept work. See [02 Architecture and contracts](02%20Architecture%20and%20contracts.md) for the decisions that must remain consistent across modules.
+Use React, TypeScript and Vite with one reducer-owned state. Prefer familiar styling tools. Sachin checks missing decisions, ownership, conflicts and scope. Kalpak converts those signals into ranked questions and builds the question panel. Mansi generates the three public texts in the browser. Khushi connects the modules to the editor and controls acceptance, previews and clipboard actions. A separate FastAPI/Pydantic service may validate a permitted Gemini 3.5 Flash-Lite request. No model can accept work. See [02 Architecture and contracts](02%20Architecture%20and%20contracts.md) for the module boundaries.
 
 ## 6. Delivery timeline and accountability
 
-| Target IST | Required outcome | Owner of the decision |
+The [task board in 03](03%20Roadmap%20and%20integration.md#task-board) assigns six work items per person and names the integration owner at each checkpoint. All four have required browser work. Start with the public examples. Each owner supplies module tests, proof of actual behaviour, limitations and their own contribution statement.
+
+| Target IST | Required outcome | Checkpoint owner |
 |---|---|---|
-| First working hour after authorisation | Confirm finding and preview examples, roles and failure responses | All four use the shared contract. Kalpak owns the private evaluation answer key |
-| 29 Dec, 5 pm | A fresh input changes a real browser result | Sachin and Khushi integrate. Mansi verifies static delivery |
-| 29 Dec, 10 pm | Complete local review and three copy actions | Khushi demonstrates. Kalpak records gaps |
-| 30 Dec, 10 am | Core passes with API blocked | Kalpak runs the walkthrough. Mansi decides whether optional AI remains viable |
-| 30 Dec, 2–6 pm | Sent baseline, one reply, preserved approvals and quantity protection | Sachin and Khushi. Mansi checks delayed responses |
+| First working hour after authorisation | Check records, panel events, preview text and failure responses | Khushi coordinates G0. Kalpak starts the separate evaluation freeze. |
+| 29 Dec, 5 pm | A fresh input changes a real browser result | Sachin checks G1 in Khushi's editor |
+| 29 Dec, 10 pm | Complete local review, ranked selection and three copy actions | Khushi connects all four modules and demonstrates G2 |
+| 30 Dec, 10 am | Core passes with API blocked | Mansi records G3 with Kalpak as tester |
+| 30 Dec, 2 pm | Sent baseline, one reply, preserved approvals and question updates | Sachin checks G4 |
+| 30 Dec, 6 pm | Full blocked-API run, delayed response and recovery decisions | Mansi records G5 with separate AI and file decisions |
 | 30 Dec, 10 pm | Early release package and documented gaps | Kalpak reconciles all owners' evidence |
-| 31 Dec, subject to cutoff | Check form, freeze trial build, evaluate, repair, retest and verify links | All four. Kalpak separates initial and retest evidence |
+| 31 Dec, subject to cutoff | Lock the trial, evaluate, repair, retest and verify links | Kalpak coordinates G7–9 and prepares the leader's package. Each builder fixes their module. |
 
 Use [03 Roadmap and integration](03%20Roadmap%20and%20integration.md) for fallback routes. Use [04 Tests and demo](04%20Tests%20and%20demo.md) to decide whether a feature is genuine and safe to show.
 
@@ -111,9 +114,9 @@ Never trade away actual paste-to-copy behaviour, accurate quotation, corrections
 
 | Owner | Round 2 starting point | Meaningful next delivery and test |
 |---|---|---|
-| Khushi and Mansi | One reply in the open project | Track multiple replies. Add two more and inspect each sent revision, its changes and preserved decisions |
-| Sachin and Kalpak | Flag a condition and leave it open | Track a condition across messages. Partial evidence keeps it open. Explicit approval or reversal presents the supporting sources for review |
-| Khushi and Kalpak | Labelled controls, keyboard access and visible conflict text | Announce a new conflict, navigate both quotations, resolve or defer it and preserve screen-reader focus through the update |
+| Khushi | One reply in the open project | Track multiple replies with Mansi's file support. Add two more and inspect each sent revision, its changes and preserved decisions |
+| Sachin | Flag a condition and leave it open | Track a condition across messages with Kalpak's question updates. Partial evidence keeps it open. Explicit approval or reversal presents the supporting sources for review |
+| Kalpak | Labelled controls, keyboard access and visible conflict text | Extend the panel with Khushi's focus support. Announce a new conflict, navigate both quotations, resolve or defer it and preserve screen-reader focus through the update |
 
 State the actual shipped baseline. Replace a commitment if already delivered in full. Keep the next round realistic.
 
