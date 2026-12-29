@@ -1,12 +1,28 @@
 # Kalpak Vinod Arage | Question engine, review panel, evaluation and submission preparation
 
-**Round 2 assignment · Work unstarted.** Build the feature that turns open decisions into editable, prioritised client questions. Own the “Before you quote” panel, product policy, evaluation and package preparation. No outreach, filing or publication is authorised now.
+**Round 2 status · Q2–Q4 merged on `main` (`70c1258`); code wrap-up + Q1 freeze + Q5–Q6 remaining.** Build the feature that turns open decisions into editable, prioritised client questions. Own the “Before you quote” panel, product policy, evaluation and package preparation. No outreach, filing or publication is authorised now.
 
 **Your [tasks](03%20Roadmap%20and%20integration.md#task-board) are Q1–Q6.** Own `web/src/questions/`, including ranking, wording, panel styles, component events and module tests. Q1–4 start from public decisions without a parser, editor or API. Q5 needs the integrated candidate. Q6 needs evidence from each owner. You coordinate G6–9.
 
-**[Private team handoff](00%20Start%20here.md).** Use [Kalpak's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. Keep private research, evaluation records, evidence, original documents and personal guides outside Git. No staging, commit or push is authorised here. For any authorised commit or push, always use a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to `main`—then open a pull request and merge into `main`.
+**[Private team handoff](00%20Start%20here.md).** Use [Kalpak's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. Keep private research, evaluation records, evidence, original documents and personal guides outside Git. No staging, commit or push is authorised here. For any authorised commit or push, always use a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to `main`—then open a pull request and merge into `main`. Do not commit or push frequently for small edits; because several tasks depend on teammate handoffs, commit and push only at clear, verified milestones (a completed module, required handoff, or tested integration checkpoint).
 
 Use [01 Updated plan](01%20Updated%20Round%202%20plan.md), [02 Contracts](02%20Architecture%20and%20contracts.md), [03 Roadmap](03%20Roadmap%20and%20integration.md) and [04 Tests](04%20Tests%20and%20demo.md). The proposal's pp. 4–6 govern behaviour and pp. 12–14 govern delivery, evaluation and names.
+
+## Current status and remaining work
+
+**Already merged on `main` (`70c1258`):** `questionBank.ts`, `rankQuestions.ts`, `questionSelection.ts`, `QuestionPanel.tsx`, `QuestionPanel.css`, and 38 passing Vitest tests (`rankQuestions.test.ts` 14, `questionSelection.test.ts` 16, `QuestionPanel.test.tsx` 8). Khushi's UI1–UI5 (`ed3ed25`) and Sachin's S1–S6 (`web/src/analysis/`, `52a1925`, verified compatible with `questionBank.ts` `QuestionField` keys) are also merged on `main`.
+
+### Remaining code wrap-up in `web/src/questions/` (push on a new work-based branch—never a member name—and merge via PR)
+
+1. **Fix 54 `tsc --noEmit` errors breaking `npm run build`:** `web/src/questions/rankQuestions.test.ts` (3 errors) and `web/src/questions/questionSelection.test.ts` (51 errors) use `node:assert/strict`, `node:test`, and `process.env.VITEST` without `@types/node` plus unchecked index accesses. Convert both to standard Vitest `import { expect, test } from "vitest"` (matching `QuestionPanel.test.tsx`, which has 0 TS errors) and satisfy `noUncheckedIndexedAccess` so `npm run typecheck` and `npm run build` pass with 0 errors.
+2. **Add `QuestionsAdapter` bridge + barrel export for Khushi's UI6:** Add `web/src/questions/adapter.ts` implementing `QuestionsAdapter` from `web/src/app/integration/adapters.ts` (mapping `OpenDecision` from `web/src/contracts/` and `web/src/analysis/` to `QuestionDecision` and `Question[]`) plus `web/src/questions/index.ts`, so UI6 can wire Kalpak's real engine and `QuestionPanel` without touching ranking internals.
+3. **Align `QuestionPanel.css` with the Editorial Studio Paper theme:** Update tokens in `web/src/questions/QuestionPanel.css` to harmonize with the team's Editorial Studio Paper palette (`#1B4D3E` Studio Forest Pine accent & `3px` focus ring, `#FAF9F6` / `#F2EFE9` / `#E4DFD5` warm paper/stone surfaces, `#1C1B18` / `#57534E` charcoal/slate ink, `Source Serif 4` headings, `IBM Plex Sans` body) while preserving container queries and `forced-colors` accessibility.
+
+### Remaining human / coordination tasks (Q1, Q5, Q6)
+
+1. **Q1 (human-only, strictly offline — never in Git, OneDrive, or agent sessions):** Confirm private evaluation key freeze status (12 fictional website request–reply pairs, 3 unseen paraphrases) and report freeze status, version, and timestamp **only** so Sachin knows whether empirical tuning is unblocked.
+2. **Q5 (Gates G3, G5, G7, G8):** Run AT13 steps 1–3 unaided on Mansi's deployed blocked-API build (G3, 30 Dec 10 am), full AT13 steps 1–7 + AT10/AT18/AT24 (G5, 30 Dec 6 pm), then lock the candidate and run/score the 3-reviewer comparison trial offline (G7–G8, 31 Dec 8 am–4 pm), disclosing the dual builder/scorer role.
+3. **Q6 (Gates G6 & G9):** Assemble the early PDF draft, feature/promise register, and AT20 check (G6, 30 Dec 10 pm), then finalize the updated Round 2 PDF, verify signed-out links with Mansi, collect 4 factual contribution statements, and hand one verified package to the team leader for the 1 January 2027 (10 am IST planning cutoff) submission (G9, 31 Dec 4–10 pm).
 
 ## Work independently first
 

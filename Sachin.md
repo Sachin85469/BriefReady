@@ -4,7 +4,7 @@
 
 **Your [tasks](03%20Roadmap%20and%20integration.md#task-board) are S1–S6.** Own `web/src/analysis/` and its tests. Start S1 immediately after approval. S1–S5 can be exercised in isolation. S6 begins with the first usable editor and resumes when reply review is connected. You own the G1 and G4 checks.
 
-**[Private team handoff](00%20Start%20here.md).** This role sheet is included. Sachin's personal guide stays outside Git. This sheet grants no staging, commit or push authority. For any authorised commit or push, always use a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to `main`—then open a pull request and merge into `main`.
+**[Private team handoff](00%20Start%20here.md).** This role sheet is included. Sachin's personal guide stays outside Git. This sheet grants no staging, commit or push authority. For any authorised commit or push, always use a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to `main`—then open a pull request and merge into `main`. Do not commit or push frequently for small edits; because several tasks depend on teammate handoffs, commit and push only at clear, verified milestones (a completed module, required handoff, or tested integration checkpoint).
 
 Read the [contract](02%20Architecture%20and%20contracts.md), [public cases](04%20Tests%20and%20demo.md) and [gates](03%20Roadmap%20and%20integration.md). These cover the decisions from pp. 4–10 and 13 of the locally retained proposal. The old technical handoff describes more domains than the current plan.
 
