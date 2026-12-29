@@ -4,7 +4,7 @@
 
 **Your [tasks](03%20Roadmap%20and%20integration.md#task-board) are Q1–Q6.** Own `web/src/questions/`, including ranking, wording, panel styles, component events and module tests. Q1–4 start from public decisions without a parser, editor or API. Q5 needs the integrated candidate. Q6 needs evidence from each owner. You coordinate G6–9.
 
-**[Private team handoff](00%20Start%20here.md).** Use [Kalpak's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. Keep private research, evaluation records, evidence, original documents and personal guides outside Git. No staging, commit or push is authorised here.
+**[Private team handoff](00%20Start%20here.md).** Use [Kalpak's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. Keep private research, evaluation records, evidence, original documents and personal guides outside Git. No staging, commit or push is authorised here. For any authorised commit or push, always use a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to `main`—then open a pull request and merge into `main`.
 
 Use [01 Updated plan](01%20Updated%20Round%202%20plan.md), [02 Contracts](02%20Architecture%20and%20contracts.md), [03 Roadmap](03%20Roadmap%20and%20integration.md) and [04 Tests](04%20Tests%20and%20demo.md). The proposal's pp. 4–6 govern behaviour and pp. 12–14 govern delivery, evaluation and names.
 

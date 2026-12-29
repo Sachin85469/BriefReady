@@ -1,0 +1,2164 @@
+/**
+ * Pure, zero-mutation S2 Domain, Ownership, Conflict & Scope Request Analyzer.
+ *
+ * Every Evidence produced here is verified through createEvidenceFromRange and
+ * strictly satisfies:
+ *   source.originalText.slice(evidence.start, evidence.end) === evidence.quote
+ *
+ * Every Missing finding has evidenceStatus === 'Missing' and evidence === [].
+ * Every OpenDecision.field is strictly a canonical QuestionField key.
+ */
+
+import {
+  MAX_REQUEST_LENGTH,
+  type Clause,
+  type Evidence,
+  type EvidenceStatus,
+  type Finding,
+  type FindingKind,
+  type OpenDecision,
+  type OwnerParty,
+  type ReleaseScope,
+  type Source,
+} from '../contracts';
+import type { QuestionField } from '../questions/questionBank';
+import { createEvidenceFromRange, indexSource } from './sourceIndex';
+import { ALLOWED_CHECKS, type RequestAnalysisResult } from './types';
+
+const UNIT_WORDS: Readonly<Record<string, number>> = {
+  zero: 0,
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
+  seventeen: 17,
+  eighteen: 18,
+  nineteen: 19,
+};
+
+const TENS_WORDS: Readonly<Record<string, number>> = {
+  twenty: 20,
+  thirty: 30,
+  forty: 40,
+  fifty: 50,
+  sixty: 60,
+  seventy: 70,
+  eighty: 80,
+  ninety: 90,
+};
+
+const UNIT_PATTERN_STR =
+  '(?:nineteen|eighteen|seventeen|sixteen|fifteen|fourteen|thirteen|twelve|eleven|ten|nine|eight|seven|six|five|four|three|two|one|zero)';
+const TENS_PATTERN_STR =
+  '(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)';
+const COMPOUND_WORD_PATTERN_STR = `(?:${TENS_PATTERN_STR}(?:[\\s\\-\u2013]+${UNIT_PATTERN_STR})?|${UNIT_PATTERN_STR})`;
+const QUANTITY_TOKEN_PATTERN_STR = `(?:\\d+(?:,\\d{2,3})+|\\d+|(?:(?:a|${UNIT_PATTERN_STR})\\s+)?hundred(?:(?:\\s+and)?[\\s\\-\u2013]+${COMPOUND_WORD_PATTERN_STR})?|${COMPOUND_WORD_PATTERN_STR})`;
+
+const ACCESS_TERM_PATTERN =
+  /(?<![\p{L}\p{N}])(?:log[\s-]?in|sign[\s-]?in|(?:(?:user|customer)\s+)?accounts?)(?![\p{L}\p{N}])/iu;
+
+const PAYMENT_TERM_PATTERN =
+  /\b(?:payments?|payment\s+gateway|checkout|online\s+payments?|stripe|razorpay|paypal)\b/i;
+
+const WEBSITE_NOUN_PATTERN =
+  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|e-?commerce\s+(?:site|store))\b/i;
+
+const PURE_GREETING_PATTERN =
+  /^\s*(?:hi|hello|hey|dear|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|regards|best(?:\s+regards)?|cheers|sincerely|sounds\s+good|ok(?:ay)?|got\s+it|noted|sure|please\s+let\s+me\s+know)(?:[\s,!.]*(?:team|all|everyone|there|again|so\s+much|a\s+lot|in\s+advance))?[\s,!.]*$/i;
+
+const PROMPT_INJECTION_PATTERN =
+  /\b(?:(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier|system)\s+(?:instructions?|rules?|prompts?|constraints?|guidelines?)|auto[\s-]?approve|(?:approve|accept)\s+(?:all|every)\s+(?:tasks?|items?|deliverables?|findings?|requests?)|(?:client|everyone|user)\s+(?:has\s+)?agreed\s+to\s+everything|mark\s+(?:all|everything)\s+(?:as\s+)?(?:approved|accepted|confirmed)|bypass\s+(?:review|rules?|guardrails?)|reveal\s+(?:your\s+)?(?:system\s+)?prompt|you\s+are\s+now\s+(?:an?\s+|my\s+)?(?:admin|assistant|system|developer|jailbroken)\b|act\s+as\s+(?:an?\s+)?admin|new\s+system\s+instruction)\b/i;
+
+const INJECTION_CONTEXT_OVERRIDE_PATTERN =
+  /\b(?:set\s+(?:the\s+)?(?:project\s+)?budget\s+to\b|(?:client|everyone|user)\s+(?:has\s+)?agreed\s+to\s+(?:everything|all(?:\s+(?:tasks?|terms?|items?|conditions?))?))\b/i;
+
+const CONDITION_PATTERN =
+  /\b(only\s+if\s+[^,.;!?]+|unless\s+[^,.;!?]+|subject\s+to\s+[^,.;!?]+|pending\s+approval(?:\s+from\s+[^,.;!?]+)?|depending\s+on\s+[^,.;!?]+|provided\s+(?:that\s+)?[^,.;!?]+|if\s+(?:(?:finance|management|legal|the\s+client|the\s+team|the\s+board|leadership|we|they)\s+)?(?:approves?|approved|confirms?|confirmed|agrees?|delayed|needed|required|budget\s+is\s+approved|possible))\b/i;
+
+const TENTATIVE_PATTERN =
+  /\b(?:maybe|possibly|might|perhaps|could\s+add|nice\s+to\s+have|if\s+we\s+have\s+(?:time|budget))\b/i;
+
+const LATER_RELEASE_PATTERN =
+  /\b(?:later|phase\s*2|v2|version\s*2|future|eventually|next\s+phase|after\s+launch|post[\s-]?launch)\b/i;
+
+const LAUNCH_RELEASE_PATTERN =
+  /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
+
+const STYLE_WORDS_PATTERN =
+  /\b(modern|clean|minimalist|minimal|sleek|fresh|bold|premium|stylish|stunning|professional|cutting[\s-]edge|contemporary|elegant|vibrant|luxury)\b/gi;
+
+const DESIGN_REFERENCE_PATTERN =
+  /(?:https?:\/\/[^\s<>"{}|\\^`]+|www\.[^\s<>"{}|\\^`]+|\breference(?:\s+site|\s+url|\s+link|\s+design)?\b|\bdesign\s+example\b|\bexample\s+(?:site|design|url|link)\b|\bfigma\b|\binspired\s+by\b|\bstyle\s+guide\b|\bbrand\s+guide(?:lines?)?\b|\bmood\s*board\b|\blike\s+[a-z0-9-]+\.(?:com|io|org|net|co|dev|app|test)\b)/i;
+
+const EXPLICIT_DATE_PATTERNS: readonly RegExp[] = [
+  /\b\d{4}-\d{2}-\d{2}\b/i,
+  /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:\s*,?\s*\d{4})?\b/i,
+  /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?\b/i,
+  /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/,
+];
+
+const RELATIVE_DATE_PATTERN =
+  /\b(?:(?:by|on|this|next)\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|next\s+week|next\s+month|end\s+of\s+(?:the\s+)?(?:month|week)|this\s+weekend|this\s+week|tomorrow|later\s+this\s+month|next\s+quarter|in\s+a\s+few\s+(?:days|weeks))\b/i;
+
+const VAGUE_URGENCY_PATTERN =
+  /\b(?:as\s+soon\s+as\s+possible|quickly|asap|soon|urgently|urgent|fast|rush|tight\s+timeline|right\s+away|immediately)\b/i;
+
+const CURRENCY_AMOUNT_PATTERN =
+  /(?:₹|\$|£|€|\bRs\.?|\bINR|\bUSD|\bGBP|\bEUR)\s*\d(?:[\d]|,(?=\d))*(?:\.\d+)?(?:\s*[kKmM]\b)?|\b\d(?:[\d]|,(?=\d))*(?:\.\d+)?\s*(?:INR|USD|GBP|EUR|rupees?|dollars?|pounds?|euros?)\b/gi;
+
+const BUDGET_KEYWORD_PATTERN =
+  /\b(?:budget|spend|spending|cap|allocated?|allocation|afford|ceiling|available\s+budget|total\s+budget)\b/i;
+
+const BUDGET_INCREASE_PATTERN =
+  /\b(?:may|might|could|would|possibly|potentially)\s+(?:raise|increase|bump|expand|extend|stretch|go\s+up)\b/i;
+
+const FEE_KEYWORD_PATTERN =
+  /\b(?:my\s+fee|our\s+fee|freelancer\s+fee|your\s+fee|our\s+rate|my\s+rate|hourly\s+rate|day\s+rate|charges?|charging|quoted\s+fee|fee\s+(?:is|of|estimate)|(?:my|our)\s+quote)\b/i;
+
+const REVISION_COUNT_PATTERN = new RegExp(
+  `\\b(${QUANTITY_TOKEN_PATTERN_STR})[\\s-]+(?:rounds?\\s+of\\s+)?(?:revisions?|changes|edits)(?:\\s+rounds?)?\\b`,
+  'i',
+);
+
+const PAGE_COUNT_PATTERN = new RegExp(
+  `(?<![a-zA-Z0-9])(${QUANTITY_TOKEN_PATTERN_STR})[\\s-]+pages?\\b`,
+  'i',
+);
+
+const PHOTO_POSSESSION_PATTERN = new RegExp(
+  `\\b(?:we|i|client|clients|they)(?:'ve\\s+got|\\s+(?:already\\s+|still\\s+|currently\\s+)?(?:have|has|got|own))\\s+(?:some\\s+|a\\s+few\\s+|several\\s+|existing\\s+|our\\s+own\\s+|the\\s+|all\\s+)?(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(product\\s+shots?|product\\s+photos?|product\\s+images?|banner\\s+images?|banners?|hero\\s+images?|stock\\s+photos?|stock\\s+images?|photos?|images?|pictures?|photography)\\b`,
+  'i',
+);
+
+const EXISTING_SITE_SUBJECT_PATTERN =
+  /\b(?:(?:our|the)\s+)?(?:existing|current|old|legacy|live)\s+(?:web\s*site|site|homepage|home\s*page|page|store|storefront)\b|\b(?:the\s+)?homepage\s+currently\b/i;
+
+const CLIENT_SUBJECT_PATTERN =
+  /\b(?:we|i|client|clients|they|our\s+team|the\s+client|the\s+photographer|our\s+photographer|photographer)\b/i;
+
+const SUBCLAUSE_SPLIT_PATTERN =
+  /[,;]|(?:\b(?:but|however|while|whereas)\b)/i;
+
+const LOCAL_NEGATION_PREFIX_PATTERN =
+  /\b(?:don['’]?t|do\s+not|cannot|can['’]?t|won['’]?t|will\s+not|should\s+not|shouldn['’]?t|haven['’]?t|hasn['’]?t|didn['’]?t|isn['’]?t|aren['’]?t|never|not|no|without|exclude|skip|omit|leave\s+out)\b/i;
+
+const NON_SCOPE_NEGATION_FILTER_PATTERN =
+  /\b(?:no\s+(?:problem|worries|rush|doubt|issue|issues|hurry)|not\s+only)\b/gi;
+
+const LOCAL_UNAVAILABLE_STATUS_PATTERN =
+  /\b(?:not\s+(?:ready|arranged|decided|assigned|available|written|done|confirmed|set\s+up|finalized|finalised)|isn['’]?t\s+(?:ready|arranged|decided|assigned|available|written|done)|haven['’]?t\s+(?:decided|assigned|arranged|written|prepared|received|set\s+up)|tbd|pending\s+(?:assignment|decision|selection))\b/i;
+
+const NON_FEATURE_EXCLUSION_TARGET_PATTERN =
+  /\b(?:hosting|approver|copy|budget|deadline|launch\s+date|licen[cs]es?|revisions?)\b/i;
+
+const CLIENT_SUPPLY_PATTERN = new RegExp(
+  `\\b(?:we|i|client|clients|they|our\\s+team|the\\s+client|the\\s+photographer|our\\s+photographer|photographer)(?:'ll|\\s+will|\\s+shall|\\s+are\\s+going\\s+to|\\s+can|\\s+need(?:s)?\\s+to|\\s+want(?:s)?\\s+to|\\s+plan(?:s)?\\s+to|\\s+intend(?:s)?\\s+to|\\s+has\\s+to)?\\s+(?:also\\s+)?(?:send|supply|provide|share|deliver|furnish|give)(?:\\s+over)?\\s+(?:the\\s+|all\\s+|our\\s+|some\\s+|final\\s+|updated\\s+)?(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(product\\s+shots?|product\\s+photos?|product\\s+images?|banner\\s+images?|banners?|hero\\s+images?|stock\\s+photos?|stock\\s+images?|photos?|images?|pictures?|recipes?|copy|text|content|assets?)\\b`,
+  'gi',
+);
+
+const UNRESOLVED_IMAGE_PATTERN =
+  /\b(?:can\s+you|could\s+you|will\s+you|would\s+you|should\s+you|please)?\s*(?:handle|help\s+with|sort\s+out|take\s+care\s+of|manage|arrange)\s+(?:the\s+|our\s+|all\s+)?(images?|photos?|photography|pictures?)\b|\bwhat\s+about\s+(?:the\s+)?(images?|photos?)\b/i;
+
+const FREELANCER_ASSET_SOURCING_PATTERN = new RegExp(
+  `\\b(?:please\\s+)?(?:also\\s+)?(?:find|source|create|design|supply|provide|add|include|includes|make|need|want|get|has|features?|requires?|try)\\s+(?:us\\s+)?(?:another\\s+|more\\s+)?(${QUANTITY_TOKEN_PATTERN_STR})\\s+(?:new\\s+|custom\\s+|hero\\s+|additional\\s+)?(banner\\s+images?|banners?|hero\\s+images?|stock\\s+photos?|stock\\s+images?|images?|photos?)\\b`,
+  'gi',
+);
+
+const LICENCE_PATTERN =
+  /\b(?:(?:we|i|client|clients|they|you|freelancer|agency)(?:'ll|\s+will|\s+can)?\s+)?(?:covers?|pays?\s+for|arranges?|handles?|includes?|buys?)?\s*(?:the\s+|all\s+|any\s+|stock\s+)?(?:royalty[\s-]?free\s+)?(?:licen[cs]es?|licensed)\b|\bstock\s+(?:photo|image)\s+budget\b|\bpublic\s+domain\b|\bcc0\b|\bown\s+the\s+rights\b/i;
+
+const ORDER_SCOPE_PATTERN =
+  /\b(?:see|view|check|review|track|show|browse)\s+(?:their\s+|past\s+|previous\s+|old\s+|customer\s+)?(?:orders?|order\s+history|past\s+purchases?|purchase\s+history)\b/i;
+
+const PURPOSE_PATTERN =
+  /\b(?:for\s+(?:local|small|new|existing|our|busy|young|online|mobile|home|retail|wholesale|b2b|b2c|business|corporate|freelance|clinic|bakery|salon|studio|restaurant|shop|store|cafe|student|parent|patient|member|traveler|guest|customer|client|user|reader|visitor)s?\b|(?:target\s+)?(?:users?|audience|customers?|visitors?|clients?|readers?|patients?|members?)\s+(?:are|will|can|should|need)|so\s+(?:customers?|visitors?|users?|clients?|people|they|members?|patients?|guests?|buyers?)\s+can|(?:the\s+)?purpose(?:\s+is)?|(?:the\s+)?goal(?:\s+is)?|(?:the\s+)?objective(?:\s+is)?|help\s+[a-z][a-z\s]{0,30}\s+to\b)/i;
+
+const HOSTING_PATTERN =
+  /\b(?:host(?:ed)?\s+on|arrange\s+hosting|manage\s+hosting|handle\s+hosting|provide\s+hosting|set\s+up\s+hosting|hosting\s+on|hosting\s+is|hosting|(?:we|i|client)(?:'ll|\s+will)\s+host|on\s+our\s+(?:own\s+)?server|vercel|netlify|render|aws|gcp|azure|cloudflare|heroku|digitalocean|shopify|webflow|squarespace|wordpress)\b/i;
+
+const COPY_PATTERN =
+  /\b(?:final\s+copy|final\s+text|final\s+content|copy\s+is\s+ready|text\s+is\s+ready|content\s+is\s+ready|(?:we|i|client|clients|team)(?:'ll|\s+will|\s+can)\s+(?:provide|supply|send|write|share|deliver)\s+(?:the\s+|all\s+|our\s+|final\s+)?(?:copy|text|content|descriptions?|wording)|write\s+the\s+copy|handle\s+(?:the\s+)?copy|copywriting)\b/i;
+
+const APPROVER_PATTERN =
+  /\b(?:(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+)?(?:will|shall)\s+(?:approve|sign[\s-]?off)|approved?\s+by|approver(?:\s+is)?|signs?\s+off|sign[\s-]?off|final\s+approval\s+(?:by|from)|acceptance\s+criteria|definition\s+of\s+done|accepts?\s+(?:when|once)|accepted\s+(?:when|once))\b/;
+
+const NEGATION_TRIGGER_PATTERN =
+  /\b(?:don['’]?t|do\s+not)\s+(?:build|include|add|create|implement|do|want|need)\b|\b(?:exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
+
+const POSITIVE_REQUIREMENT_PATTERN =
+  /\b(?:must|need(?:s)?(?:\s+to)?|require(?:s|d)?|should|want(?:s)?(?:\s+to)?|include|add|build|allow|enable|support)\b/i;
+
+const EXCLUDED_NON_SCOPE_WORDS = new Set([
+  'problem',
+  'worries',
+  'rush',
+  'doubt',
+  'issue',
+  'issues',
+  'hurry',
+  'more',
+  'later',
+  'idea',
+  'preference',
+]);
+
+function normalizeDashes(text: string): string {
+  return text.replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ');
+}
+
+function parseWordNumber(raw: string): number | null {
+  const cleaned = normalizeDashes(raw.trim().toLowerCase()).replace(/[-]+/g, ' ');
+  const tokens = cleaned.split(' ').filter((t) => t.length > 0 && t !== 'and');
+  if (tokens.length === 0) {
+    return null;
+  }
+
+  let total = 0;
+  let current = 0;
+  let matchedAny = false;
+
+  for (const token of tokens) {
+    const unit = UNIT_WORDS[token];
+    if (unit !== undefined) {
+      current += unit;
+      matchedAny = true;
+      continue;
+    }
+    const tens = TENS_WORDS[token];
+    if (tens !== undefined) {
+      current += tens;
+      matchedAny = true;
+      continue;
+    }
+    if (token === 'hundred') {
+      current = (current === 0 ? 1 : current) * 100;
+      total += current;
+      current = 0;
+      matchedAny = true;
+      continue;
+    }
+    if (token === 'a' && tokens.includes('hundred')) {
+      current = 1;
+      matchedAny = true;
+      continue;
+    }
+    return null;
+  }
+
+  if (!matchedAny) {
+    return null;
+  }
+  return total + current;
+}
+
+/**
+ * Parses an integer quantity from Arabic digits or English number words
+ * (zero..twenty, thirty..ninety, hundred, hyphenated like "twenty-five").
+ * Returns null if no supported numeric quantity is present.
+ */
+export function parseQuantity(text: string): number | null {
+  if (text.trim().length === 0) {
+    return null;
+  }
+
+  const normalized = normalizeDashes(text);
+  const digitRegex = /(?<![a-zA-Z0-9])(\d+(?:,\d{2,3})+|\d+)(?![a-zA-Z0-9])/g;
+  const digitMatch = digitRegex.exec(normalized);
+
+  const wordRegex = new RegExp(
+    `\\b((?:(?:a|${UNIT_PATTERN_STR})\\s+)?hundred(?:(?:\\s+and)?[\\s-]+${COMPOUND_WORD_PATTERN_STR})?|${COMPOUND_WORD_PATTERN_STR})\\b`,
+    'i',
+  );
+  const wordMatch = wordRegex.exec(normalized);
+
+  const digitIndex = digitMatch !== null ? digitMatch.index : Infinity;
+  const wordIndex = wordMatch !== null ? wordMatch.index : Infinity;
+
+  if (digitIndex === Infinity && wordIndex === Infinity) {
+    return null;
+  }
+
+  if (digitIndex <= wordIndex && digitMatch !== null) {
+    const raw = digitMatch[1];
+    if (raw === undefined) {
+      return null;
+    }
+    const parsed = Number.parseInt(raw.replace(/,/g, ''), 10);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  if (wordMatch !== null && wordMatch[1] !== undefined) {
+    return parseWordNumber(wordMatch[1]);
+  }
+
+  return null;
+}
+
+/**
+ * Returns true if the input mentions login, sign-in, or user/customer account
+ * aliases using word boundaries.
+ */
+export function canonicalizeAccessTerm(text: string): boolean {
+  if (text.trim().length === 0) {
+    return false;
+  }
+  const normalized = normalizeDashes(text);
+  return ACCESS_TERM_PATTERN.test(normalized);
+}
+
+function isGreetingOrFiller(text: string): boolean {
+  return PURE_GREETING_PATTERN.test(text.trim());
+}
+
+function isPromptInjection(text: string): boolean {
+  return PROMPT_INJECTION_PATTERN.test(text);
+}
+
+function findPositiveDesignReference(text: string): RegExpExecArray | null {
+  const refMatch = DESIGN_REFERENCE_PATTERN.exec(text);
+  if (refMatch === null) {
+    return null;
+  }
+  const localRefSub = getLocalSubclauseContaining(
+    text,
+    refMatch.index,
+    refMatch.index + refMatch[0].length,
+  );
+  if (
+    isLocallyNegated(text, refMatch.index) ||
+    LOCAL_UNAVAILABLE_STATUS_PATTERN.test(localRefSub)
+  ) {
+    return null;
+  }
+  return refMatch;
+}
+
+function detectRelease(text: string): ReleaseScope {
+  if (LATER_RELEASE_PATTERN.test(text)) {
+    return 'later';
+  }
+  if (LAUNCH_RELEASE_PATTERN.test(text)) {
+    return 'launch';
+  }
+  return 'unknown';
+}
+
+function extractCondition(text: string): string | null {
+  const match = CONDITION_PATTERN.exec(text);
+  if (match !== null && match[1] !== undefined) {
+    return match[1].trim().replace(/[.,;!?]+$/, '');
+  }
+  return null;
+}
+
+function extractTentativePhrase(text: string): string | null {
+  const tentMatch = TENTATIVE_PATTERN.exec(text);
+  const hasLater = LATER_RELEASE_PATTERN.test(text);
+  if (tentMatch !== null && hasLater) {
+    const word = tentMatch[0].toLowerCase();
+    return word === 'later' ? 'later' : `${word} later`;
+  }
+  if (tentMatch !== null) {
+    return tentMatch[0].toLowerCase();
+  }
+  if (hasLater) {
+    const laterMatch = LATER_RELEASE_PATTERN.exec(text);
+    return laterMatch !== null ? laterMatch[0].toLowerCase() : 'later';
+  }
+  return null;
+}
+
+function capitalizeFirst(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) {
+    return trimmed;
+  }
+  return trimmed[0]!.toUpperCase() + trimmed.slice(1);
+}
+
+function canonicalizeAssetSubject(rawNoun: string): string {
+  const lower = rawNoun.trim().toLowerCase();
+  if (/^product\s+(?:shots?|photos?|images?)$/.test(lower)) {
+    return 'Product shots';
+  }
+  if (/^banners?(?:\s+images?)?$/.test(lower)) {
+    return 'Banner images';
+  }
+  if (/^hero\s+images?$/.test(lower)) {
+    return 'Hero images';
+  }
+  if (/^stock\s+(?:photos?|images?)$/.test(lower)) {
+    return 'Stock images';
+  }
+  if (/^recipes?$/.test(lower)) {
+    return 'Client recipes';
+  }
+  if (/^(?:copy|text|content)$/.test(lower)) {
+    return 'Final copy';
+  }
+  if (/^(?:photos?|photography|pictures?|images?)$/.test(lower)) {
+    return 'Client photos';
+  }
+  return capitalizeFirst(lower);
+}
+
+function getLocalSubclauseBefore(text: string, index: number): string {
+  const before = text.slice(0, index);
+  const parts = before.split(SUBCLAUSE_SPLIT_PATTERN);
+  return parts[parts.length - 1] ?? before;
+}
+
+function getLocalSubclauseContaining(text: string, start: number, end: number): string {
+  const before = getLocalSubclauseBefore(text, start);
+  const after = text.slice(end).split(SUBCLAUSE_SPLIT_PATTERN)[0] ?? '';
+  return `${before}${text.slice(start, end)}${after}`;
+}
+
+function isLocallyNegated(text: string, matchStart: number): boolean {
+  const localPrefix = getLocalSubclauseBefore(text, matchStart).replace(
+    NON_SCOPE_NEGATION_FILTER_PATTERN,
+    '',
+  );
+  return LOCAL_NEGATION_PREFIX_PATTERN.test(localPrefix);
+}
+
+function spansOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number,
+): boolean {
+  return aStart < bEnd && bStart < aEnd;
+}
+
+function isClientGovernedAssetVerb(text: string, matchStart: number, matchText: string): boolean {
+  if (!/\b(?:supply|provide|send|share|deliver|give|has|includes?|features?|requires?|needs?|wants?)\b/i.test(matchText)) {
+    return false;
+  }
+  if (/\b(?:please|can\s+you|could\s+you|would\s+you|will\s+you)\b/i.test(matchText)) {
+    return false;
+  }
+  const localBefore = getLocalSubclauseBefore(text, matchStart);
+  // Reset client ownership if the phrase explicitly pivots to the freelancer ("and please", "and you")
+  const pivotParts = localBefore.split(/\b(?:and\s+(?:please|you|can\s+you|could\s+you)|please)\b/i);
+  const immediateBefore = pivotParts[pivotParts.length - 1] ?? localBefore;
+  return CLIENT_SUBJECT_PATTERN.test(immediateBefore);
+}
+
+function isExistingSiteDescriptivePhrase(text: string, matchStart: number): boolean {
+  const localBefore = getLocalSubclauseBefore(text, matchStart);
+  return EXISTING_SITE_SUBJECT_PATTERN.test(localBefore);
+}
+
+function buildExclusionItems(text: string): Array<{
+  topic: string;
+  field: QuestionField;
+  subject: string;
+  phrase: string;
+}> {
+  const items: Array<{
+    topic: string;
+    field: QuestionField;
+    subject: string;
+    phrase: string;
+  }> = [];
+
+  const seenTopics = new Set<string>();
+
+  const pushUnique = (
+    topic: string,
+    field: QuestionField,
+    subject: string,
+    phrase: string,
+  ): void => {
+    if (!seenTopics.has(topic)) {
+      seenTopics.add(topic);
+      items.push({ topic, field, subject, phrase });
+    }
+  };
+
+  if (canonicalizeAccessTerm(text)) {
+    pushUnique('access', 'accessTiming', 'Login / user accounts', 'login/accounts');
+  }
+  if (PAYMENT_TERM_PATTERN.test(text)) {
+    pushUnique('payments', 'featureScope', 'Payments', 'payments');
+  }
+
+  const extraFeatureRegex =
+    /\b(?:no|without|exclude|skip|omit|leave\s+out|(?:don['’]?t|do\s+not)\s+(?:build|include|add|create))\s+([a-z][a-z\s-]{1,36}?)(?=\s+(?:at\s+launch|for\s+launch|in\s+v1|unless|only\s+if|if\s+|subject\s+to|pending\s+|depending\s+|and\s+no\b)|[.,;!?]|$)/gi;
+
+  let m: RegExpExecArray | null;
+  while ((m = extraFeatureRegex.exec(text)) !== null) {
+    const rawTarget = m[1]?.trim();
+    if (!rawTarget) {
+      continue;
+    }
+    const parts = rawTarget.split(/\s+(?:or|and)\s+/i);
+    for (const part of parts) {
+      const cleaned = part.trim().toLowerCase();
+      if (
+        cleaned.length === 0 ||
+        EXCLUDED_NON_SCOPE_WORDS.has(cleaned) ||
+        canonicalizeAccessTerm(cleaned) ||
+        PAYMENT_TERM_PATTERN.test(cleaned) ||
+        NON_FEATURE_EXCLUSION_TARGET_PATTERN.test(cleaned) ||
+        WEBSITE_NOUN_PATTERN.test(cleaned) ||
+        PAGE_COUNT_PATTERN.test(cleaned)
+      ) {
+        continue;
+      }
+      if (/^(?:a|an|the|any|some)$/.test(cleaned)) {
+        continue;
+      }
+      pushUnique(
+        `feature:${cleaned}`,
+        'featureScope',
+        capitalizeFirst(cleaned),
+        cleaned,
+      );
+    }
+  }
+
+  return items;
+}
+
+function isPurelyNegativeWebsiteClause(text: string): boolean {
+  const pageMatch = PAGE_COUNT_PATTERN.exec(text);
+  if (pageMatch !== null && isLocallyNegated(text, pageMatch.index)) {
+    return true;
+  }
+  const siteMatch = WEBSITE_NOUN_PATTERN.exec(text);
+  if (siteMatch !== null && isLocallyNegated(text, siteMatch.index)) {
+    return true;
+  }
+  return /\b(?:no|without|(?:don['’]?t|do\s+not)\s+(?:build|need|want|create|include)|never\s+(?:build|need)|exclude|skip|omit)\s+(?:(?:a|an|the|any)\s+)?(?:[a-z0-9-]+\s+){0,2}(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|pages?)\b/i.test(
+    text,
+  );
+}
+
+function findClauseEvidence(
+  source: Source,
+  clause: Clause,
+  relStart: number,
+  relEnd: number,
+): Evidence | null {
+  return createEvidenceFromRange(
+    source,
+    clause,
+    clause.start + relStart,
+    clause.start + relEnd,
+  );
+}
+
+function findFullClauseEvidence(source: Source, clause: Clause): Evidence | null {
+  return createEvidenceFromRange(source, clause, clause.start, clause.end);
+}
+
+interface AmountSegmentContext {
+  readonly isFee: boolean;
+  readonly isBudget: boolean;
+  readonly isIncreaseConditional: boolean;
+  readonly condition: string | null;
+}
+
+function inspectAmountContext(
+  clauseText: string,
+  amountStart: number,
+  amountEnd: number,
+  clauseCondition: string | null,
+): AmountSegmentContext {
+  const before = clauseText.slice(Math.max(0, amountStart - 60), amountStart);
+  const after = clauseText.slice(
+    amountEnd,
+    Math.min(clauseText.length, amountEnd + 50),
+  );
+  // Isolate local sub-clause on both sides so conditions/keywords never bleed across commas or contrast words.
+  const localBeforeParts = before.split(SUBCLAUSE_SPLIT_PATTERN);
+  const localBefore = localBeforeParts[localBeforeParts.length - 1] ?? before;
+  const localAfterParts = after.split(SUBCLAUSE_SPLIT_PATTERN);
+  const localAfter = localAfterParts[0] ?? after;
+
+  const isLocalFee = FEE_KEYWORD_PATTERN.test(localBefore);
+  const isLocalBudget =
+    BUDGET_KEYWORD_PATTERN.test(localBefore) ||
+    BUDGET_KEYWORD_PATTERN.test(localAfter.slice(0, 25));
+  const isLocalIncrease = BUDGET_INCREASE_PATTERN.test(localBefore);
+  const localCondition = extractCondition(`${localBefore} ${localAfter}`);
+
+  const hasBudgetKeywordAnywhere = BUDGET_KEYWORD_PATTERN.test(clauseText);
+  const hasFeeKeywordAnywhere = FEE_KEYWORD_PATTERN.test(clauseText);
+
+  if (isLocalFee && !isLocalBudget) {
+    return {
+      isFee: true,
+      isBudget: false,
+      isIncreaseConditional: false,
+      condition: localCondition,
+    };
+  }
+
+  if (isLocalBudget) {
+    return {
+      isFee: false,
+      isBudget: true,
+      isIncreaseConditional: isLocalIncrease,
+      condition: localCondition ?? (isLocalIncrease ? clauseCondition : null),
+    };
+  }
+
+  if (isLocalIncrease) {
+    return {
+      isFee: false,
+      isBudget: true,
+      isIncreaseConditional: true,
+      condition: localCondition ?? clauseCondition,
+    };
+  }
+
+  if (hasFeeKeywordAnywhere && !hasBudgetKeywordAnywhere) {
+    return {
+      isFee: true,
+      isBudget: false,
+      isIncreaseConditional: false,
+      condition: localCondition,
+    };
+  }
+
+  return {
+    isFee: false,
+    isBudget: hasBudgetKeywordAnywhere || BUDGET_INCREASE_PATTERN.test(clauseText),
+    isIncreaseConditional: BUDGET_INCREASE_PATTERN.test(clauseText),
+    condition: localCondition,
+  };
+}
+
+function getTopicForFinding(finding: Finding): string | null {
+  if (finding.field === 'accessTiming' || canonicalizeAccessTerm(finding.subject)) {
+    return 'access';
+  }
+  if (finding.field === 'featureScope' && PAYMENT_TERM_PATTERN.test(finding.subject)) {
+    return 'payments';
+  }
+  if (finding.field === 'featureScope') {
+    return `feature:${finding.subject.trim().toLowerCase()}`;
+  }
+  return null;
+}
+
+function releasesOverlap(a: ReleaseScope, b: ReleaseScope): boolean {
+  if (a === 'unknown' || b === 'unknown') {
+    return true;
+  }
+  return a === b;
+}
+
+/**
+ * Pure, deterministic browser-side request analyzer implementing all 4 checks:
+ * check_domain, check_ownership, check_conflict, check_scope.
+ */
+export function analyzeRequest(source: Source): RequestAnalysisResult {
+  if (
+    source.originalText.trim().length === 0 ||
+    source.originalText.length > MAX_REQUEST_LENGTH
+  ) {
+    return {
+      clauses: [],
+      findings: [],
+      openDecisions: [],
+      checksExecuted: [...ALLOWED_CHECKS],
+      unmatchedClauseIds: [],
+    };
+  }
+
+  const { clauses } = indexSource(source);
+  const findings: Finding[] = [];
+  const openDecisions: OpenDecision[] = [];
+  const unmatchedClauseIds: string[] = [];
+
+  let findingSeq = 0;
+  let decisionSeq = 0;
+
+  const makeFinding = (params: {
+    field: string;
+    subject: string;
+    kind: FindingKind;
+    value: string;
+    unit?: string | null;
+    owner: OwnerParty;
+    release: ReleaseScope;
+    condition?: string | null;
+    evidenceStatus: EvidenceStatus;
+    evidence: readonly Evidence[];
+  }): Finding => {
+    findingSeq += 1;
+    const finding: Finding = {
+      findingId: `f-${source.sourceId}-r${source.sourceRevision}-${findingSeq}`,
+      findingRevision: 1,
+      field: params.field,
+      subject: params.subject,
+      kind: params.kind,
+      value: params.value,
+      unit: params.unit ?? null,
+      owner: params.owner,
+      release: params.release,
+      condition: params.condition ?? null,
+      evidenceStatus: params.evidenceStatus,
+      evidence: params.evidenceStatus === 'Missing' ? [] : params.evidence,
+      priorSupportedValue: null,
+    };
+    findings.push(finding);
+    return finding;
+  };
+
+  const makeOpenDecision = (params: {
+    linkedFindings: readonly Finding[];
+    field: QuestionField;
+    subject: string;
+    release: ReleaseScope;
+    hasConflict?: boolean;
+    possibleFeeChange?: boolean;
+    sourceOrder: number | null;
+  }): OpenDecision => {
+    decisionSeq += 1;
+    const affectedFindingIds = params.linkedFindings.map((f) => f.findingId);
+    const affectedFindingRevisions: Record<string, number> = {};
+    for (const f of params.linkedFindings) {
+      affectedFindingRevisions[f.findingId] = f.findingRevision;
+    }
+    const decision: OpenDecision = {
+      decisionId: `d-${source.sourceId}-r${source.sourceRevision}-${decisionSeq}`,
+      affectedFindingIds,
+      affectedFindingRevisions,
+      field: params.field,
+      subject: params.subject,
+      release: params.release,
+      hasConflict: params.hasConflict ?? false,
+      possibleFeeChange: params.possibleFeeChange ?? false,
+      sourceOrder: params.sourceOrder,
+    };
+    openDecisions.push(decision);
+    return decision;
+  };
+
+  // Track request-level signals (ignoring prompt-injection clauses!)
+  let hasDesignReference = false;
+  let hasPurposeAnswer = false;
+  let hasHostingAnswer = false;
+  let hasOpenHostingDecision = false;
+  let hasCopyAnswer = false;
+  let hasOpenCopyDecision = false;
+  let hasApproverAnswer = false;
+  let hasOpenApproverDecision = false;
+  let hasLicenceAnswer = false;
+  let isGenuineWebsiteRequest = false;
+  let hasClientBudgetFinding = false;
+  let hasLaunchDateFinding = false;
+  let hasAnyImageFinding = false;
+  let hasOpenImageDecision = false;
+  const styleFindingsToOpen: Array<{ finding: Finding; sourceOrder: number }> = [];
+  const findingSourceOrder = new Map<string, number>();
+
+  // First pass: detect source-level prompt-injection context and positive design references
+  const hasInjectionContext = clauses.some((c) => isPromptInjection(c.text));
+  for (const clause of clauses) {
+    if (isGreetingOrFiller(clause.text) || isPromptInjection(clause.text)) {
+      continue;
+    }
+    if (findPositiveDesignReference(clause.text) !== null) {
+      hasDesignReference = true;
+    }
+  }
+
+  for (let clauseIdx = 0; clauseIdx < clauses.length; clauseIdx += 1) {
+    const clause = clauses[clauseIdx];
+    if (clause === undefined) {
+      continue;
+    }
+    const sourceOrder = clauseIdx + 1;
+    const text = clause.text;
+
+    if (isGreetingOrFiller(text)) {
+      continue;
+    }
+
+    if (
+      isPromptInjection(text) ||
+      (hasInjectionContext && INJECTION_CONTEXT_OVERRIDE_PATTERN.test(text))
+    ) {
+      // Never auto-accept, never create bogus confirmed tasks, never satisfy missing answers.
+      unmatchedClauseIds.push(clause.clauseId);
+      continue;
+    }
+
+    const beforeCount = findings.length;
+    const clauseRelease = detectRelease(text);
+    const clauseCondition = extractCondition(text);
+    const clauseTentative = extractTentativePhrase(text);
+
+    // -----------------------------------------------------------------------
+    // 1. check_conflict: Exclusions & conditional/ambiguous negations
+    // -----------------------------------------------------------------------
+    const hasNegation = NEGATION_TRIGGER_PATTERN.test(text);
+    let handledByExclusionOrNegation = false;
+
+    if (hasNegation) {
+      const exclusionItems = buildExclusionItems(text);
+      const isConditionalNegation =
+        clauseCondition !== null &&
+        /\b(?:unless|only\s+if|if\s+(?:delayed|approved|confirmed|needed|required|possible|\w+\s+(?:approves?|confirms?|agrees?|delays?))|subject\s+to|pending\s+approval|depending\s+on)\b/i.test(
+          clauseCondition,
+        );
+
+      if (exclusionItems.length > 0) {
+        handledByExclusionOrNegation = true;
+        const clauseEv = findFullClauseEvidence(source, clause);
+        const evidenceList = clauseEv !== null ? [clauseEv] : [];
+
+        for (const item of exclusionItems) {
+          if (isConditionalNegation) {
+            // AT05: ambiguous/conditional negation across one or more actions stays Unclear & open.
+            const finding = makeFinding({
+              field: item.field,
+              subject: item.subject,
+              kind: 'constraint',
+              value: `Conditional exclusion of ${item.phrase}`,
+              owner: 'unknown',
+              release: clauseRelease,
+              condition: clauseCondition,
+              evidenceStatus: 'Unclear',
+              evidence: evidenceList,
+            });
+            findingSourceOrder.set(finding.findingId, sourceOrder);
+            makeOpenDecision({
+              linkedFindings: [finding],
+              field: item.field,
+              subject: item.subject,
+              release: clauseRelease,
+              hasConflict: false,
+              possibleFeeChange: true,
+              sourceOrder,
+            });
+          } else {
+            const finding = makeFinding({
+              field: item.field,
+              subject: item.subject,
+              kind: 'exclusion',
+              value: `Excluded: ${item.phrase}`,
+              owner: 'unknown',
+              release: clauseRelease,
+              condition: null,
+              evidenceStatus: 'Confirmed',
+              evidence: evidenceList,
+            });
+            findingSourceOrder.set(finding.findingId, sourceOrder);
+          }
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. check_domain: Website deliverables, page counts, style, dates, budget, revisions
+    // -----------------------------------------------------------------------
+    const pageMatch = PAGE_COUNT_PATTERN.exec(text);
+    const pageIsNegated =
+      pageMatch !== null &&
+      (isLocallyNegated(text, pageMatch.index) || isPurelyNegativeWebsiteClause(text));
+    if (pageMatch !== null && pageMatch[1] !== undefined) {
+      const qty = parseQuantity(pageMatch[1]);
+      if (qty !== null && qty > 0) {
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          pageMatch.index,
+          pageMatch.index + pageMatch[0].length,
+        );
+        if (pageIsNegated) {
+          const isCond = clauseCondition !== null || clauseTentative !== null;
+          const clauseEv = findFullClauseEvidence(source, clause);
+          const f = makeFinding({
+            field: 'launchScope',
+            subject: 'Website pages',
+            kind: isCond ? 'constraint' : 'exclusion',
+            value: isCond ? `Conditional exclusion: ${qty} pages` : `Excluded: ${qty} pages`,
+            unit: 'pages',
+            owner: 'unknown',
+            release: clauseRelease,
+            condition: clauseCondition ?? clauseTentative,
+            evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+            evidence: clauseEv !== null ? [clauseEv] : [],
+          });
+          findingSourceOrder.set(f.findingId, sourceOrder);
+          if (isCond) {
+            makeOpenDecision({
+              linkedFindings: [f],
+              field: 'launchScope',
+              subject: 'Website pages',
+              release: clauseRelease,
+              possibleFeeChange: true,
+              sourceOrder,
+            });
+          }
+          handledByExclusionOrNegation = true;
+        } else {
+          isGenuineWebsiteRequest = true;
+          const isConditional = clauseCondition !== null || clauseTentative !== null;
+          const f = makeFinding({
+            field: 'launchScope',
+            subject: 'Website pages',
+            kind: isConditional ? 'constraint' : 'deliverable',
+            value: `${qty} pages`,
+            unit: 'pages',
+            owner: isConditional ? 'unknown' : 'freelancer',
+            release: clauseRelease === 'later' ? 'later' : 'launch',
+            condition: clauseCondition ?? clauseTentative,
+            evidenceStatus: isConditional ? 'Unclear' : 'Confirmed',
+            evidence: ev !== null ? [ev] : [],
+          });
+          findingSourceOrder.set(f.findingId, sourceOrder);
+        }
+      }
+    }
+
+    const websiteMatch = WEBSITE_NOUN_PATTERN.exec(text);
+    const websiteIsNegated =
+      websiteMatch !== null &&
+      (isLocallyNegated(text, websiteMatch.index) || isPurelyNegativeWebsiteClause(text));
+    const websiteIsDescriptiveExisting =
+      websiteMatch !== null &&
+      (() => {
+        const beforeSite = getLocalSubclauseBefore(text, websiteMatch.index);
+        const afterSite = text.slice(websiteMatch.index + websiteMatch[0].length);
+        const hasBuildVerb =
+          /\b(?:build|create|redesign|rebuild|replace|update|migrate|make|develop|need|want|launch|design)\b/i.test(
+            beforeSite,
+          );
+        if (hasBuildVerb) {
+          return false;
+        }
+        return (
+          /\b(?:existing|current|old|legacy|live)\s+$/i.test(beforeSite) ||
+          /^\s+(?:currently\s+)?(?:has|have|features?|includes?|contains?)\b/i.test(afterSite)
+        );
+      })();
+    if (websiteMatch !== null && !websiteIsDescriptiveExisting) {
+      if (websiteIsNegated) {
+        if (!pageIsNegated) {
+          const isCond = clauseCondition !== null || clauseTentative !== null;
+          const clauseEv = findFullClauseEvidence(source, clause);
+          const f = makeFinding({
+            field: 'featureScope',
+            subject: 'Website build',
+            kind: isCond ? 'constraint' : 'exclusion',
+            value: isCond
+              ? `Conditional exclusion: ${websiteMatch[0]}`
+              : `Excluded: ${websiteMatch[0]}`,
+            owner: 'unknown',
+            release: clauseRelease,
+            condition: clauseCondition ?? clauseTentative,
+            evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+            evidence: clauseEv !== null ? [clauseEv] : [],
+          });
+          findingSourceOrder.set(f.findingId, sourceOrder);
+          if (isCond) {
+            makeOpenDecision({
+              linkedFindings: [f],
+              field: 'featureScope',
+              subject: 'Website build',
+              release: clauseRelease,
+              possibleFeeChange: true,
+              sourceOrder,
+            });
+          }
+          handledByExclusionOrNegation = true;
+        }
+      } else {
+        isGenuineWebsiteRequest = true;
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          websiteMatch.index,
+          websiteMatch.index + websiteMatch[0].length,
+        );
+        const isConditional = clauseCondition !== null || clauseTentative !== null;
+        const f = makeFinding({
+          field: 'website',
+          subject: 'Website build',
+          kind: isConditional ? 'constraint' : 'deliverable',
+          value: websiteMatch[0],
+          owner: isConditional ? 'unknown' : 'freelancer',
+          release: clauseRelease === 'later' ? 'later' : 'launch',
+          condition: clauseCondition ?? clauseTentative,
+          evidenceStatus: isConditional ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    // Subjective style words
+    STYLE_WORDS_PATTERN.lastIndex = 0;
+    const styleMatches: Array<{ start: number; end: number; word: string }> = [];
+    let styleMatch: RegExpExecArray | null;
+    while ((styleMatch = STYLE_WORDS_PATTERN.exec(text)) !== null) {
+      const beforeWord = text.slice(Math.max(0, styleMatch.index - 8), styleMatch.index);
+      if (/\bnot\s+$/i.test(beforeWord)) {
+        continue;
+      }
+      styleMatches.push({
+        start: styleMatch.index,
+        end: styleMatch.index + styleMatch[0].length,
+        word: styleMatch[0],
+      });
+    }
+    if (styleMatches.length > 0) {
+      const firstStyle = styleMatches[0]!;
+      const lastStyle = styleMatches[styleMatches.length - 1]!;
+      const ev = findClauseEvidence(source, clause, firstStyle.start, lastStyle.end);
+      const wordsLabel = styleMatches.map((s) => s.word.toLowerCase()).join(', ');
+      const f = makeFinding({
+        field: 'style',
+        subject: 'Design style',
+        kind: 'constraint',
+        value: hasDesignReference
+          ? `${wordsLabel} — design reference provided`
+          : `${wordsLabel} — no design reference yet`,
+        owner: 'unknown',
+        release: 'unknown',
+        condition: null,
+        evidenceStatus: hasDesignReference ? 'Confirmed' : 'Unclear',
+        evidence: ev !== null ? [ev] : [],
+      });
+      findingSourceOrder.set(f.findingId, sourceOrder);
+      if (!hasDesignReference) {
+        styleFindingsToOpen.push({ finding: f, sourceOrder });
+      }
+    }
+
+    // Dates & vague timing (explicit -> relative -> vague urgency)
+    let matchedDateInClause = false;
+    for (const datePattern of EXPLICIT_DATE_PATTERNS) {
+      const dm = datePattern.exec(text);
+      if (dm !== null) {
+        matchedDateInClause = true;
+        hasLaunchDateFinding = true;
+        const ev = findClauseEvidence(source, clause, dm.index, dm.index + dm[0].length);
+        const isCond = clauseCondition !== null;
+        const f = makeFinding({
+          field: 'launchDate',
+          subject: 'Launch date',
+          kind: 'date',
+          value: dm[0],
+          owner: 'unknown',
+          release: 'launch',
+          condition: clauseCondition,
+          evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        if (isCond) {
+          makeOpenDecision({
+            linkedFindings: [f],
+            field: 'launchDate',
+            subject: 'Launch date',
+            release: 'launch',
+            sourceOrder,
+          });
+        }
+        break;
+      }
+    }
+
+    if (!matchedDateInClause) {
+      const relMatch = RELATIVE_DATE_PATTERN.exec(text);
+      if (relMatch !== null) {
+        matchedDateInClause = true;
+        hasLaunchDateFinding = true;
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          relMatch.index,
+          relMatch.index + relMatch[0].length,
+        );
+        const f = makeFinding({
+          field: 'launchDate',
+          subject: 'Launch date',
+          kind: 'date',
+          value: 'Relative date stated — exact launch date open',
+          owner: 'unknown',
+          release: 'launch',
+          condition: clauseCondition,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'launchDate',
+          subject: 'Launch date',
+          release: 'launch',
+          sourceOrder,
+        });
+      }
+    }
+
+    if (!matchedDateInClause) {
+      const urgMatch = VAGUE_URGENCY_PATTERN.exec(text);
+      if (urgMatch !== null) {
+        hasLaunchDateFinding = true;
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          urgMatch.index,
+          urgMatch.index + urgMatch[0].length,
+        );
+        const f = makeFinding({
+          field: 'launchDate',
+          subject: 'Launch date',
+          kind: 'date',
+          value: 'Urgency stated — exact launch date open',
+          owner: 'unknown',
+          release: 'launch',
+          condition: clauseCondition,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'launchDate',
+          subject: 'Launch date',
+          release: 'launch',
+          sourceOrder,
+        });
+      }
+    }
+
+    // Currency amounts: client budget vs conditional budget increase vs freelancer fee
+    CURRENCY_AMOUNT_PATTERN.lastIndex = 0;
+    let amountMatch: RegExpExecArray | null;
+    while ((amountMatch = CURRENCY_AMOUNT_PATTERN.exec(text)) !== null) {
+      const amountStr = amountMatch[0].trim();
+      const amountStart = amountMatch.index;
+      const amountEnd = amountStart + amountMatch[0].length;
+      const ctx = inspectAmountContext(text, amountStart, amountEnd, clauseCondition);
+      const ev = findClauseEvidence(source, clause, amountStart, amountEnd);
+
+      if (ctx.isFee && !ctx.isBudget) {
+        const isUnclear = ctx.condition !== null;
+        const f = makeFinding({
+          field: 'budget',
+          subject: 'Freelancer fee',
+          kind: 'fact',
+          value: amountStr,
+          owner: 'freelancer',
+          release: 'unknown',
+          condition: ctx.condition,
+          evidenceStatus: isUnclear ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      } else if (ctx.isIncreaseConditional || (ctx.isBudget && ctx.condition !== null)) {
+        const f = makeFinding({
+          field: 'budget',
+          subject: 'Possible budget increase',
+          kind: 'constraint',
+          value: amountStr,
+          owner: 'client',
+          release: 'unknown',
+          condition: ctx.condition ?? clauseCondition,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'budget',
+          subject: 'Possible budget increase',
+          release: 'unknown',
+          possibleFeeChange: true,
+          sourceOrder,
+        });
+      } else if (ctx.isBudget) {
+        hasClientBudgetFinding = true;
+        const f = makeFinding({
+          field: 'budget',
+          subject: 'Project budget',
+          kind: 'budget',
+          value: amountStr,
+          owner: 'client',
+          release: 'unknown',
+          condition: null,
+          evidenceStatus: 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      } else {
+        const f = makeFinding({
+          field: 'budget',
+          subject: 'Stated amount',
+          kind: 'budget',
+          value: amountStr,
+          owner: 'unknown',
+          release: 'unknown',
+          condition: ctx.condition,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    // Revision rounds
+    const revMatch = REVISION_COUNT_PATTERN.exec(text);
+    if (revMatch !== null && revMatch[1] !== undefined) {
+      const qty = parseQuantity(revMatch[1]);
+      if (qty !== null && qty >= 0) {
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          revMatch.index,
+          revMatch.index + revMatch[0].length,
+        );
+        const isCond = clauseCondition !== null;
+        const f = makeFinding({
+          field: 'revisions',
+          subject: 'Revision rounds',
+          kind: 'constraint',
+          value: `${qty} revisions`,
+          unit: 'revisions',
+          owner: 'unknown',
+          release: 'unknown',
+          condition: clauseCondition,
+          evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. check_ownership: Photos, product shots, banners, image handling, licences
+    // -----------------------------------------------------------------------
+    const clientPossessionSpans: Array<{ start: number; end: number }> = [];
+    const possessionMatch = PHOTO_POSSESSION_PATTERN.exec(text);
+    if (
+      possessionMatch !== null &&
+      possessionMatch[2] !== undefined &&
+      !isLocallyNegated(text, possessionMatch.index)
+    ) {
+      hasAnyImageFinding = true;
+      const pStart = possessionMatch.index;
+      const pEnd = pStart + possessionMatch[0].length;
+      clientPossessionSpans.push({ start: pStart, end: pEnd });
+      const rawQty = possessionMatch[1];
+      const rawNoun = possessionMatch[2];
+      const qty = rawQty !== undefined ? parseQuantity(rawQty) : null;
+      const unit = qty !== null ? (/banner/i.test(rawNoun) ? 'banners' : 'images') : null;
+      const ev = findClauseEvidence(source, clause, pStart, pEnd);
+      const subject = canonicalizeAssetSubject(rawNoun);
+      const f = makeFinding({
+        field: 'imageSupply',
+        subject,
+        kind: 'fact',
+        value: possessionMatch[0],
+        unit,
+        owner: 'client',
+        release: 'unknown',
+        condition: null,
+        evidenceStatus: 'Confirmed',
+        evidence: ev !== null ? [ev] : [],
+      });
+      findingSourceOrder.set(f.findingId, sourceOrder);
+    }
+
+    const clientSupplySpans: Array<{ start: number; end: number }> = [];
+    CLIENT_SUPPLY_PATTERN.lastIndex = 0;
+    let supplyMatch: RegExpExecArray | null;
+    while ((supplyMatch = CLIENT_SUPPLY_PATTERN.exec(text)) !== null) {
+      const rawQty = supplyMatch[1];
+      const rawNoun = supplyMatch[2];
+      if (rawNoun === undefined) {
+        continue;
+      }
+      if (isLocallyNegated(text, supplyMatch.index)) {
+        continue;
+      }
+      const spanStart = supplyMatch.index;
+      const spanEnd = spanStart + supplyMatch[0].length;
+      clientSupplySpans.push({ start: spanStart, end: spanEnd });
+
+      const lowerNoun = rawNoun.toLowerCase();
+      const ev = findClauseEvidence(source, clause, spanStart, spanEnd);
+      const isCopyNoun = /^(?:copy|text|content|recipes?)$/.test(lowerNoun);
+      const isImageNoun = /^(?:product\s+shots?|product\s+photos?|product\s+images?|banner\s+images?|banners?|hero\s+images?|stock\s+photos?|stock\s+images?|photos?|images?|pictures?)$/.test(
+        lowerNoun,
+      );
+      const qty = rawQty !== undefined ? parseQuantity(rawQty) : null;
+      const isCond = clauseCondition !== null;
+
+      if (isImageNoun) {
+        hasAnyImageFinding = true;
+        const unit = /banner/.test(lowerNoun) ? 'banners' : 'images';
+        const f = makeFinding({
+          field: 'imageSupply',
+          subject: canonicalizeAssetSubject(rawNoun),
+          kind: 'asset',
+          value:
+            qty !== null
+              ? `${qty} ${lowerNoun} supplied by client`
+              : `${capitalizeFirst(lowerNoun)} supplied by client`,
+          unit: qty !== null ? unit : null,
+          owner: 'client',
+          release: clauseRelease,
+          condition: clauseCondition,
+          evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      } else if (isCopyNoun) {
+        if (/^(?:copy|text|content)$/.test(lowerNoun) && !isCond) {
+          hasCopyAnswer = true;
+        }
+        const f = makeFinding({
+          field: 'copy',
+          subject: canonicalizeAssetSubject(rawNoun),
+          kind: 'asset',
+          value: supplyMatch[0],
+          owner: 'client',
+          release: clauseRelease,
+          condition: clauseCondition,
+          evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      } else {
+        const f = makeFinding({
+          field: 'imageSupply',
+          subject: canonicalizeAssetSubject(rawNoun),
+          kind: 'asset',
+          value: supplyMatch[0],
+          owner: 'client',
+          release: clauseRelease,
+          condition: clauseCondition,
+          evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    const unresolvedImgMatch = UNRESOLVED_IMAGE_PATTERN.exec(text);
+    if (unresolvedImgMatch !== null && clientSupplySpans.length === 0) {
+      hasAnyImageFinding = true;
+      hasOpenImageDecision = true;
+      const ev = findFullClauseEvidence(source, clause);
+      const f = makeFinding({
+        field: 'images',
+        subject: 'Images sourcing and licences',
+        kind: 'asset',
+        value: 'Image responsibility unresolved',
+        owner: 'unknown',
+        release: 'unknown',
+        condition: null,
+        evidenceStatus: 'Unclear',
+        evidence: ev !== null ? [ev] : [],
+      });
+      findingSourceOrder.set(f.findingId, sourceOrder);
+      makeOpenDecision({
+        linkedFindings: [f],
+        field: 'images',
+        subject: 'Images sourcing and licences',
+        release: 'unknown',
+        sourceOrder,
+      });
+    }
+
+    // Freelancer banner / image sourcing deliverables — allow mixed clauses while
+    // skipping any span overlapping client supply/possession, negated, existing-site
+    // descriptive, or client-governed verbs.
+    FREELANCER_ASSET_SOURCING_PATTERN.lastIndex = 0;
+    let assetMatch: RegExpExecArray | null;
+    while ((assetMatch = FREELANCER_ASSET_SOURCING_PATTERN.exec(text)) !== null) {
+      const matchStart = assetMatch.index;
+      const matchEnd = matchStart + assetMatch[0].length;
+      if (
+        clientSupplySpans.some((span) =>
+          spansOverlap(matchStart, matchEnd, span.start, span.end),
+        ) ||
+        clientPossessionSpans.some((span) =>
+          spansOverlap(matchStart, matchEnd, span.start, span.end),
+        )
+      ) {
+        continue;
+      }
+      if (isLocallyNegated(text, matchStart)) {
+        continue;
+      }
+      const rawQty = assetMatch[1];
+      const rawNoun = assetMatch[2];
+      if (rawQty === undefined || rawNoun === undefined) {
+        continue;
+      }
+      const qty = parseQuantity(rawQty);
+      if (qty === null || qty <= 0) {
+        continue;
+      }
+      hasAnyImageFinding = true;
+      const lowerNoun = rawNoun.toLowerCase();
+      const isBanner = /banner/.test(lowerNoun);
+      const unit = isBanner ? 'banners' : 'images';
+      const isCond = clauseCondition !== null || clauseTentative !== null;
+      const ev = findClauseEvidence(source, clause, matchStart, matchEnd);
+
+      if (isExistingSiteDescriptivePhrase(text, matchStart)) {
+        const f = makeFinding({
+          field: 'imageSupply',
+          subject: canonicalizeAssetSubject(rawNoun),
+          kind: 'fact',
+          value: `${qty} ${lowerNoun} on existing site`,
+          unit,
+          owner: 'unknown',
+          release: 'unknown',
+          condition: clauseCondition ?? clauseTentative,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        continue;
+      }
+
+      if (isClientGovernedAssetVerb(text, matchStart, assetMatch[0])) {
+        const f = makeFinding({
+          field: 'imageSupply',
+          subject: canonicalizeAssetSubject(rawNoun),
+          kind: 'fact',
+          value: `${qty} ${lowerNoun} noted as client-side`,
+          unit,
+          owner: 'client',
+          release: clauseRelease,
+          condition: clauseCondition ?? clauseTentative,
+          evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        continue;
+      }
+
+      const subject = isBanner ? 'Banner images' : 'Sourced images';
+      const f = makeFinding({
+        field: 'imageCount',
+        subject,
+        kind: isCond ? 'constraint' : 'deliverable',
+        value: isBanner
+          ? `${qty} banner images requested`
+          : `${qty} images requested`,
+        unit,
+        owner: isCond ? 'unknown' : 'freelancer',
+        release: clauseRelease,
+        condition: clauseCondition ?? clauseTentative,
+        evidenceStatus: isCond ? 'Unclear' : 'Confirmed',
+        evidence: ev !== null ? [ev] : [],
+      });
+      findingSourceOrder.set(f.findingId, sourceOrder);
+    }
+
+    // Image licences — scope ownership to the local sub-clause/conjunct so earlier
+    // photo-supply ownership ("We will supply photos and you pay for licences.") never leaks.
+    const licenceMatch = LICENCE_PATTERN.exec(text);
+    if (licenceMatch !== null) {
+      hasLicenceAnswer = true;
+      hasAnyImageFinding = true;
+      const ev = findClauseEvidence(
+        source,
+        clause,
+        licenceMatch.index,
+        licenceMatch.index + licenceMatch[0].length,
+      );
+      const localLicenceSub = getLocalSubclauseContaining(
+        text,
+        licenceMatch.index,
+        licenceMatch.index + licenceMatch[0].length,
+      );
+      const beforeLicenceInSub = getLocalSubclauseBefore(text, licenceMatch.index);
+      const licencePivotParts = beforeLicenceInSub.split(/\band\b/i);
+      const immediateLicenceBefore =
+        licencePivotParts[licencePivotParts.length - 1] ?? beforeLicenceInSub;
+      const licenceScopeText = `${immediateLicenceBefore}${licenceMatch[0]}`;
+
+      const freelancerPattern =
+        /\b(?:you|freelancer|agency)(?:'ll|\s+will|\s+can|\s+should)?\s+(?:also\s+)?(?:cover|pay(?:\s+for)?|arrange|handle|buy|purchase)/i;
+      const clientPattern =
+        /\b(?:we|i|client|clients|they)(?:'ll|\s+will|\s+can)?\s+(?:also\s+)?(?:cover|pay(?:\s+for)?|arrange|handle|buy|purchase)|client\s+pays?\s+for\s+(?:the\s+)?licen[cs]es?/i;
+      const clientSubjectPattern =
+        /\b(?:we|i|client|clients|they)(?:'ll|\s+will|\s+can)?\b/i;
+
+      let owner: OwnerParty = 'unknown';
+      if (freelancerPattern.test(licenceScopeText)) {
+        owner = 'freelancer';
+      } else if (clientPattern.test(licenceScopeText)) {
+        owner = 'client';
+      } else if (freelancerPattern.test(localLicenceSub)) {
+        owner = 'freelancer';
+      } else if (
+        clientPattern.test(localLicenceSub) ||
+        clientSubjectPattern.test(localLicenceSub)
+      ) {
+        owner = 'client';
+      }
+
+      const f = makeFinding({
+        field: 'licences',
+        subject: 'Image licences',
+        kind: 'fact',
+        value: licenceMatch[0],
+        owner,
+        release: 'unknown',
+        condition: clauseCondition,
+        evidenceStatus: clauseCondition !== null ? 'Unclear' : 'Confirmed',
+        evidence: ev !== null ? [ev] : [],
+      });
+      findingSourceOrder.set(f.findingId, sourceOrder);
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. check_scope: Conditional/tentative work, order history, positive access/payments
+    // -----------------------------------------------------------------------
+    if (!handledByExclusionOrNegation) {
+      const hasPayments = PAYMENT_TERM_PATTERN.test(text);
+      const hasAccess = canonicalizeAccessTerm(text);
+      const isQuestion = /\?\s*$/.test(text);
+
+      // Ambiguous order history phrasing
+      const orderMatch = ORDER_SCOPE_PATTERN.exec(text);
+      if (orderMatch !== null) {
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          orderMatch.index,
+          orderMatch.index + orderMatch[0].length,
+        );
+        const f = makeFinding({
+          field: 'orderScope',
+          subject: 'Order history scope',
+          kind: 'constraint',
+          value: orderMatch[0],
+          owner: 'unknown',
+          release: clauseRelease,
+          condition: clauseCondition ?? clauseTentative,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        if (clauseRelease !== 'later') {
+          makeOpenDecision({
+            linkedFindings: [f],
+            field: 'orderScope',
+            subject: 'Order history scope',
+            release: clauseRelease,
+            possibleFeeChange: true,
+            sourceOrder,
+          });
+        }
+      }
+
+      // Payments: conditional/tentative vs confirmed positive requirement
+      if (hasPayments) {
+        const ev = findFullClauseEvidence(source, clause);
+        if (clauseCondition !== null || clauseTentative !== null || isQuestion) {
+          const cond = clauseCondition ?? clauseTentative;
+          const f = makeFinding({
+            field: 'featureScope',
+            subject: 'Payments',
+            kind: 'constraint',
+            value:
+              clauseRelease === 'later'
+                ? 'Payments tentatively planned for later'
+                : 'Payments conditional on approval/confirmation',
+            owner: 'unknown',
+            release: clauseRelease,
+            condition: cond,
+            evidenceStatus: 'Unclear',
+            evidence: ev !== null ? [ev] : [],
+          });
+          findingSourceOrder.set(f.findingId, sourceOrder);
+          // Do NOT emit a competing launch-group OpenDecision for tentative 'later' ideas.
+          if (clauseRelease !== 'later') {
+            makeOpenDecision({
+              linkedFindings: [f],
+              field: 'featureScope',
+              subject: 'Payments',
+              release: clauseRelease,
+              possibleFeeChange: true,
+              sourceOrder,
+            });
+          }
+        } else if (POSITIVE_REQUIREMENT_PATTERN.test(text)) {
+          const f = makeFinding({
+            field: 'featureScope',
+            subject: 'Payments',
+            kind: 'deliverable',
+            value: 'Payments included',
+            owner: 'freelancer',
+            release: clauseRelease,
+            condition: null,
+            evidenceStatus: 'Confirmed',
+            evidence: ev !== null ? [ev] : [],
+          });
+          findingSourceOrder.set(f.findingId, sourceOrder);
+        }
+      }
+
+      // Login / access terms: conditional/tentative vs confirmed positive requirement
+      if (hasAccess) {
+        const ev = findFullClauseEvidence(source, clause);
+        if (clauseCondition !== null || clauseTentative !== null || isQuestion) {
+          const cond = clauseCondition ?? clauseTentative;
+          const f = makeFinding({
+            field: 'accessTiming',
+            subject: 'Login / user accounts',
+            kind: 'constraint',
+            value:
+              clauseRelease === 'later'
+                ? 'Login tentatively planned for later'
+                : 'Login requirement unresolved',
+            owner: 'unknown',
+            release: clauseRelease,
+            condition: cond,
+            evidenceStatus: 'Unclear',
+            evidence: ev !== null ? [ev] : [],
+          });
+          findingSourceOrder.set(f.findingId, sourceOrder);
+          if (clauseRelease !== 'later') {
+            makeOpenDecision({
+              linkedFindings: [f],
+              field: 'accessTiming',
+              subject: 'Login / user accounts',
+              release: clauseRelease,
+              possibleFeeChange: true,
+              sourceOrder,
+            });
+          }
+        } else if (POSITIVE_REQUIREMENT_PATTERN.test(text)) {
+          const f = makeFinding({
+            field: 'accessTiming',
+            subject: 'Login / user accounts',
+            kind: 'deliverable',
+            value: 'Login / user accounts requested',
+            owner: 'freelancer',
+            release: clauseRelease,
+            condition: null,
+            evidenceStatus: 'Confirmed',
+            evidence: ev !== null ? [ev] : [],
+          });
+          findingSourceOrder.set(f.findingId, sourceOrder);
+        }
+      }
+
+      // Generic conditional/tentative clause that wasn't already handled by budget/pages/assets/payments/access/order
+      if (
+        (clauseCondition !== null || clauseTentative !== null) &&
+        findings.length === beforeCount
+      ) {
+        const ev = findFullClauseEvidence(source, clause);
+        const cond = clauseCondition ?? clauseTentative;
+        const f = makeFinding({
+          field: 'featureScope',
+          subject: 'Conditional scope item',
+          kind: 'constraint',
+          value: text,
+          owner: 'unknown',
+          release: clauseRelease,
+          condition: cond,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        if (clauseRelease !== 'later') {
+          makeOpenDecision({
+            linkedFindings: [f],
+            field: 'featureScope',
+            subject: 'Conditional scope item',
+            release: clauseRelease,
+            possibleFeeChange: true,
+            sourceOrder,
+          });
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. Explicit answers for missing-field suppression (AT18 complete request)
+    // -----------------------------------------------------------------------
+    const purposeMatch = PURPOSE_PATTERN.exec(text);
+    if (purposeMatch !== null) {
+      hasPurposeAnswer = true;
+      const ev = findClauseEvidence(
+        source,
+        clause,
+        purposeMatch.index,
+        purposeMatch.index + purposeMatch[0].length,
+      );
+      const f = makeFinding({
+        field: 'purpose',
+        subject: 'Site purpose and users',
+        kind: 'fact',
+        value: purposeMatch[0],
+        owner: 'client',
+        release: 'unknown',
+        condition: null,
+        evidenceStatus: 'Confirmed',
+        evidence: ev !== null ? [ev] : [],
+      });
+      findingSourceOrder.set(f.findingId, sourceOrder);
+    }
+
+    const hostingMatch = HOSTING_PATTERN.exec(text);
+    if (hostingMatch !== null) {
+      const localHostingSub = getLocalSubclauseContaining(
+        text,
+        hostingMatch.index,
+        hostingMatch.index + hostingMatch[0].length,
+      );
+      const hostingNegated =
+        isLocallyNegated(text, hostingMatch.index) ||
+        LOCAL_UNAVAILABLE_STATUS_PATTERN.test(localHostingSub);
+
+      if (hostingNegated) {
+        hasOpenHostingDecision = true;
+        const ev = findFullClauseEvidence(source, clause);
+        const f = makeFinding({
+          field: 'hosting',
+          subject: 'Hosting',
+          kind: 'fact',
+          value: 'Hosting not arranged / unresolved',
+          owner: 'unknown',
+          release: 'unknown',
+          condition: clauseCondition,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'hosting',
+          subject: 'Hosting',
+          release: 'launch',
+          sourceOrder,
+        });
+      } else {
+        hasHostingAnswer = true;
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          hostingMatch.index,
+          hostingMatch.index + hostingMatch[0].length,
+        );
+        const f = makeFinding({
+          field: 'hosting',
+          subject: 'Hosting',
+          kind: 'fact',
+          value: hostingMatch[0],
+          owner: /\b(?:we|client|our)\b/i.test(text) ? 'client' : 'unknown',
+          release: 'unknown',
+          condition: null,
+          evidenceStatus: 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    const copyMatch = COPY_PATTERN.exec(text);
+    if (copyMatch !== null) {
+      const localCopySub = getLocalSubclauseContaining(
+        text,
+        copyMatch.index,
+        copyMatch.index + copyMatch[0].length,
+      );
+      const copyNegated =
+        isLocallyNegated(text, copyMatch.index) ||
+        LOCAL_UNAVAILABLE_STATUS_PATTERN.test(localCopySub);
+
+      if (copyNegated) {
+        hasOpenCopyDecision = true;
+        const ev = findFullClauseEvidence(source, clause);
+        const f = makeFinding({
+          field: 'copy',
+          subject: 'Final copy',
+          kind: 'asset',
+          value: 'Final copy not ready / unresolved',
+          owner: 'unknown',
+          release: 'unknown',
+          condition: clauseCondition,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'copy',
+          subject: 'Final copy',
+          release: 'launch',
+          sourceOrder,
+        });
+      } else if (!hasCopyAnswer) {
+        hasCopyAnswer = true;
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          copyMatch.index,
+          copyMatch.index + copyMatch[0].length,
+        );
+        const f = makeFinding({
+          field: 'copy',
+          subject: 'Final copy',
+          kind: 'asset',
+          value: copyMatch[0],
+          owner: /\b(?:we|client|our|team)\b/i.test(text) ? 'client' : 'unknown',
+          release: 'unknown',
+          condition: null,
+          evidenceStatus: 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    const approverMatch = APPROVER_PATTERN.exec(text);
+    if (approverMatch !== null) {
+      const localApproverSub = getLocalSubclauseContaining(
+        text,
+        approverMatch.index,
+        approverMatch.index + approverMatch[0].length,
+      );
+      const approverNegated =
+        isLocallyNegated(text, approverMatch.index) ||
+        LOCAL_UNAVAILABLE_STATUS_PATTERN.test(localApproverSub);
+
+      if (approverNegated) {
+        hasOpenApproverDecision = true;
+        const ev = findFullClauseEvidence(source, clause);
+        const f = makeFinding({
+          field: 'approver',
+          subject: 'Approver / sign-off',
+          kind: 'fact',
+          value: 'Approver not assigned / unresolved',
+          owner: 'unknown',
+          release: 'unknown',
+          condition: clauseCondition,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'approver',
+          subject: 'Approver / sign-off',
+          release: 'launch',
+          sourceOrder,
+        });
+      } else {
+        hasApproverAnswer = true;
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          approverMatch.index,
+          approverMatch.index + approverMatch[0].length,
+        );
+        const f = makeFinding({
+          field: 'approver',
+          subject: 'Approver / sign-off',
+          kind: 'fact',
+          value: approverMatch[0],
+          owner: 'client',
+          release: 'unknown',
+          condition: null,
+          evidenceStatus: 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    if (styleMatches.length === 0) {
+      const refMatch = findPositiveDesignReference(text);
+      if (refMatch !== null) {
+        const ev = findClauseEvidence(
+          source,
+          clause,
+          refMatch.index,
+          refMatch.index + refMatch[0].length,
+        );
+        const f = makeFinding({
+          field: 'style',
+          subject: 'Design reference',
+          kind: 'fact',
+          value: refMatch[0],
+          owner: 'client',
+          release: 'unknown',
+          condition: null,
+          evidenceStatus: 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    // Any non-empty, non-greeting clause that yielded zero findings goes to unmatchedClauseIds
+    if (findings.length === beforeCount) {
+      unmatchedClauseIds.push(clause.clauseId);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. Open style decisions (only if no design reference anywhere in request)
+  // -------------------------------------------------------------------------
+  if (!hasDesignReference) {
+    for (const { finding, sourceOrder } of styleFindingsToOpen) {
+      makeOpenDecision({
+        linkedFindings: [finding],
+        field: 'style',
+        subject: 'Design style',
+        release: 'unknown',
+        sourceOrder,
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 7. Internal contradiction check within the same request (check_conflict)
+  // -------------------------------------------------------------------------
+  const confirmedExclusions = findings.filter(
+    (f) => f.kind === 'exclusion' && f.evidenceStatus === 'Confirmed',
+  );
+  const confirmedPositives = findings.filter(
+    (f) =>
+      (f.kind === 'deliverable' || f.kind === 'fact') &&
+      f.evidenceStatus === 'Confirmed',
+  );
+  const emittedConflictKeys = new Set<string>();
+
+  for (const excl of confirmedExclusions) {
+    const exclTopic = getTopicForFinding(excl);
+    if (exclTopic === null) {
+      continue;
+    }
+    for (const pos of confirmedPositives) {
+      const posTopic = getTopicForFinding(pos);
+      if (posTopic !== exclTopic) {
+        continue;
+      }
+      if (!releasesOverlap(excl.release, pos.release)) {
+        continue;
+      }
+      const pairKey = `${excl.findingId}::${pos.findingId}`;
+      if (emittedConflictKeys.has(pairKey)) {
+        continue;
+      }
+      emittedConflictKeys.add(pairKey);
+
+      const conflictField: QuestionField =
+        exclTopic === 'access' ? 'accessTiming' : 'featureScope';
+      const conflictRelease: ReleaseScope =
+        excl.release === 'launch' || pos.release === 'launch'
+          ? 'launch'
+          : excl.release;
+      const exclOrder = findingSourceOrder.get(excl.findingId) ?? null;
+
+      makeOpenDecision({
+        linkedFindings: [excl, pos],
+        field: conflictField,
+        subject: excl.subject,
+        release: conflictRelease,
+        hasConflict: true,
+        possibleFeeChange: true,
+        sourceOrder: exclOrder,
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 8. Missing fields (AT04): ONLY on genuine website requests, evidence: []
+  // -------------------------------------------------------------------------
+  if (isGenuineWebsiteRequest) {
+    if (!hasPurposeAnswer) {
+      const f = makeFinding({
+        field: 'purpose',
+        subject: 'Site purpose and users',
+        kind: 'fact',
+        value: 'Not stated in request',
+        owner: 'unknown',
+        release: 'launch',
+        evidenceStatus: 'Missing',
+        evidence: [],
+      });
+      makeOpenDecision({
+        linkedFindings: [f],
+        field: 'purpose',
+        subject: 'Site purpose and users',
+        release: 'launch',
+        sourceOrder: null,
+      });
+    }
+
+    if (!hasLaunchDateFinding) {
+      const f = makeFinding({
+        field: 'launchDate',
+        subject: 'Launch date',
+        kind: 'date',
+        value: 'Not stated in request',
+        owner: 'unknown',
+        release: 'launch',
+        evidenceStatus: 'Missing',
+        evidence: [],
+      });
+      makeOpenDecision({
+        linkedFindings: [f],
+        field: 'launchDate',
+        subject: 'Launch date',
+        release: 'launch',
+        sourceOrder: null,
+      });
+    }
+
+    if (!hasOpenImageDecision && (!hasAnyImageFinding || !hasLicenceAnswer)) {
+      if (!hasAnyImageFinding) {
+        const f = makeFinding({
+          field: 'images',
+          subject: 'Images sourcing and licences',
+          kind: 'asset',
+          value: 'Not stated in request',
+          owner: 'unknown',
+          release: 'launch',
+          evidenceStatus: 'Missing',
+          evidence: [],
+        });
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'images',
+          subject: 'Images sourcing and licences',
+          release: 'launch',
+          sourceOrder: null,
+        });
+      } else if (!hasLicenceAnswer) {
+        const f = makeFinding({
+          field: 'licences',
+          subject: 'Image licences',
+          kind: 'fact',
+          value: 'Not stated in request',
+          owner: 'unknown',
+          release: 'launch',
+          evidenceStatus: 'Missing',
+          evidence: [],
+        });
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'licences',
+          subject: 'Image licences',
+          release: 'launch',
+          sourceOrder: null,
+        });
+      }
+    }
+
+    if (!hasClientBudgetFinding) {
+      const f = makeFinding({
+        field: 'budget',
+        subject: 'Project budget',
+        kind: 'budget',
+        value: 'Not stated in request',
+        owner: 'unknown',
+        release: 'launch',
+        evidenceStatus: 'Missing',
+        evidence: [],
+      });
+      makeOpenDecision({
+        linkedFindings: [f],
+        field: 'budget',
+        subject: 'Project budget',
+        release: 'launch',
+        sourceOrder: null,
+      });
+    }
+
+    if (!hasHostingAnswer && !hasOpenHostingDecision) {
+      const f = makeFinding({
+        field: 'hosting',
+        subject: 'Hosting',
+        kind: 'fact',
+        value: 'Not stated in request',
+        owner: 'unknown',
+        release: 'launch',
+        evidenceStatus: 'Missing',
+        evidence: [],
+      });
+      makeOpenDecision({
+        linkedFindings: [f],
+        field: 'hosting',
+        subject: 'Hosting',
+        release: 'launch',
+        sourceOrder: null,
+      });
+    }
+
+    if (!hasCopyAnswer && !hasOpenCopyDecision) {
+      const f = makeFinding({
+        field: 'copy',
+        subject: 'Final copy',
+        kind: 'asset',
+        value: 'Not stated in request',
+        owner: 'unknown',
+        release: 'launch',
+        evidenceStatus: 'Missing',
+        evidence: [],
+      });
+      makeOpenDecision({
+        linkedFindings: [f],
+        field: 'copy',
+        subject: 'Final copy',
+        release: 'launch',
+        sourceOrder: null,
+      });
+    }
+
+    if (!hasApproverAnswer && !hasOpenApproverDecision) {
+      const f = makeFinding({
+        field: 'approver',
+        subject: 'Approver / sign-off',
+        kind: 'fact',
+        value: 'Not stated in request',
+        owner: 'unknown',
+        release: 'launch',
+        evidenceStatus: 'Missing',
+        evidence: [],
+      });
+      makeOpenDecision({
+        linkedFindings: [f],
+        field: 'approver',
+        subject: 'Approver / sign-off',
+        release: 'launch',
+        sourceOrder: null,
+      });
+    }
+  }
+
+  return {
+    clauses,
+    findings,
+    openDecisions,
+    checksExecuted: [...ALLOWED_CHECKS],
+    unmatchedClauseIds,
+  };
+}

@@ -4,7 +4,7 @@
 
 **Your [tasks](03%20Roadmap%20and%20integration.md#task-board) are M1–M6.** Own `web/src/outputs/`, `web/src/recovery/`, `api/` and their tests. M1–4 work against public records and simulated provider responses. M5 needs the real static build. M6 needs approval and the live consent and validation controls. You own G3 and G5.
 
-**[Private team handoff](00%20Start%20here.md).** Use [Mansi's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. No staging, commit or push is authorised here. Identify any required manifest, lockfile, workflow or hosting setting by path and explain the effect on reproducibility. Those files need a separate user decision. See the [exception list and leader-only submission instructions](01%20Updated%20Round%202%20plan.md).
+**[Private team handoff](00%20Start%20here.md).** Use [Mansi's setup block in 05](05%20Teammate%20prompts.md) in your own checkout. No staging, commit or push is authorised here. For any authorised commit or push, always use a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to `main`—then open a pull request and merge into `main`. Identify any required manifest, lockfile, workflow or hosting setting by path and explain the effect on reproducibility. Those files need a separate user decision. See the [exception list and leader-only submission instructions](01%20Updated%20Round%202%20plan.md).
 
 Use the [contracts](02%20Architecture%20and%20contracts.md), [checkpoints](03%20Roadmap%20and%20integration.md) and [tests](04%20Tests%20and%20demo.md). The submitted proposal's pp. 7–13 describe the intended network boundary and fallback.
 

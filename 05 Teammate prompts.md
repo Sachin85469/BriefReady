@@ -10,7 +10,7 @@ Before edits, stop and report any tracked, staged, conflicting or uncertain guid
 
 Use the latest task board in 03 and Khushi.md for UI1–UI6. Explain how I will build the editor, connect the other modules, manage copy and test accessibility. Start the plan with UI1 using F01, F03 and F04. Distinguish the five isolated tasks from UI6 integration. For each, give inputs, checks, handoffs and a fallback. If my guide predates this split, describe the changes in chat only.
 
-No product code, staging, commit, push, deployment or outreach. For future authorised commits, use a modest number of meaningful, genuinely spaced commits with accurate, human-readable messages. Never fabricate authorship or timestamps.
+No product code, staging, commit, push, deployment or outreach. For future authorised commits and pushes, always work on a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to main—then open a pull request and merge into main. Use a modest number of meaningful, genuinely spaced commits with accurate, human-readable messages. Never fabricate authorship or timestamps.
 ```
 
 ## Mansi
@@ -21,7 +21,7 @@ Before edits, stop and report any tracked, staged, conflicting or uncertain guid
 
 Use the latest task board in 03 and Mansi.md for M1–M6. Start the plan with the browser brief, accepted checklist and question message from public records, including the DEV-09 privacy test. Then cover local file recovery, optional API, static delivery and failure handling. Separate M1–4 from M5–6 integration. For each, give inputs, checks, handoffs and a fallback. If my guide predates this split, describe the changes in chat only.
 
-No product code, staging, commit, push, deployment or outreach. For future authorised commits, use a modest number of meaningful, genuinely spaced commits with accurate, human-readable messages. Never fabricate authorship or timestamps.
+No product code, staging, commit, push, deployment or outreach. For future authorised commits and pushes, always work on a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to main—then open a pull request and merge into main. Use a modest number of meaningful, genuinely spaced commits with accurate, human-readable messages. Never fabricate authorship or timestamps.
 ```
 
 ## Kalpak
@@ -32,5 +32,5 @@ Before edits, stop and report any tracked, staged, conflicting or uncertain guid
 
 Use the latest task board in 03 and Kalpak.md for Q1–Q6. Explain how I will build the question generator, ranking, edits, swaps and keyboard-accessible review panel using the public decisions in 02. Separate Q1–4 from Q5–6 evaluation and packaging. For each, give inputs, checks, handoffs and a fallback. If my guide predates this split, describe the changes in chat only.
 
-Never create, request or inspect my private evaluation cases or answer key. Explain the limitation of building and scoring a feature. No product code, staging, commit, push, deployment, publication or outreach. For future authorised commits, use a modest number of meaningful, genuinely spaced commits with accurate, human-readable messages. Never fabricate authorship or timestamps.
+Never create, request or inspect my private evaluation cases or answer key. Explain the limitation of building and scoring a feature. No product code, staging, commit, push, deployment, publication or outreach. For future authorised commits and pushes, always work on a new branch named strictly after the work or feature (never include any member's name in a branch name)—never commit or push directly to main—then open a pull request and merge into main. Use a modest number of meaningful, genuinely spaced commits with accurate, human-readable messages. Never fabricate authorship or timestamps.
 ```
