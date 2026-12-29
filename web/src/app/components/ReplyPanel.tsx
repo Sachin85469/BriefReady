@@ -1,10 +1,44 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Lock, Plus } from 'lucide-react';
 import type { ReplyChangeItem } from '../../contracts';
 import { useLanguage } from '../i18n';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 import type { AppState } from '../state/reducer';
 import { StatusBadge } from './StatusBadge';
+
+const MAX_MANUAL_SUBJECT_LENGTH = 200;
+const MAX_MANUAL_QUOTE_LENGTH = 500;
+
+const SINGLE_LINE_SEPARATOR_RE = /[\r\n\t\v\f\u0085\u2028\u2029]+/g;
+const CONTROL_CHAR_RE = /[\u0000-\u0008\u000E-\u001F\u007F-\u009F]/g;
+// Strips invisible/filler/BOM/bidi controls while preserving ZWNJ (\u200C) and ZWJ (\u200D).
+const INVISIBLE_AND_BIDI_RE =
+  /[\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200E\u200F\u202A-\u202E\u2060\u2066-\u2069\u2800\u3164\uFEFF]/g;
+const SURROGATE_PAIR_OR_LONE_RE = /[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g;
+const REPEATED_SPACES_RE = / {2,}/g;
+
+function truncateWithoutSplittingSurrogate(value: string, maxLength: number): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+  const lastCodeUnit = value.charCodeAt(maxLength - 1);
+  const safeEnd =
+    lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff ? maxLength - 1 : maxLength;
+  return value.slice(0, safeEnd);
+}
+
+function sanitizeManualText(raw: string, maxLength: number): string {
+  const cleaned = raw
+    .replace(SURROGATE_PAIR_OR_LONE_RE, (match) =>
+      match.length === 2 ? match : ''
+    )
+    .replace(SINGLE_LINE_SEPARATOR_RE, ' ')
+    .replace(CONTROL_CHAR_RE, '')
+    .replace(INVISIBLE_AND_BIDI_RE, '')
+    .replace(REPEATED_SPACES_RE, ' ')
+    .trim();
+  return truncateWithoutSplittingSurrogate(cleaned, maxLength).trim();
+}
 
 interface ReplyPanelProps {
   readonly state: AppState;
@@ -33,19 +67,43 @@ export function ReplyPanel({
   const [manualSubject, setManualSubject] = useState('');
   const [manualQuote, setManualQuote] = useState('');
   const [manualKind, setManualKind] = useState<ReplyChangeItem['kind']>('changed');
+  const manualIdCounterRef = useRef(0);
+
+  const nextManualChangeId = () => {
+    const existingIds = new Set(
+      state.replyChanges.map((change) => change.changeId)
+    );
+    let candidate: string;
+    do {
+      manualIdCounterRef.current += 1;
+      candidate = `manual-rc-${manualIdCounterRef.current}`;
+    } while (existingIds.has(candidate));
+    return candidate;
+  };
 
   const handleManualSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!manualSubject.trim()) return;
+    const cleanedSubject = sanitizeManualText(
+      manualSubject,
+      MAX_MANUAL_SUBJECT_LENGTH
+    );
+    if (!cleanedSubject) {
+      setManualSubject('');
+      return;
+    }
+    const cleanedQuote = sanitizeManualText(
+      manualQuote,
+      MAX_MANUAL_QUOTE_LENGTH
+    );
 
     const item: ReplyChangeItem = {
-      changeId: `manual-rc-${Date.now()}`,
+      changeId: nextManualChangeId(),
       field: 'scope',
-      subject: manualSubject.trim(),
+      subject: cleanedSubject,
       kind: manualKind,
       sentValue: state.project.sentCopy ? 'In sent brief' : null,
       currentDraftValue: 'In current draft',
-      replyQuote: manualQuote.trim() || null,
+      replyQuote: cleanedQuote || null,
       evidence: null,
       linkedFindingId: null,
       resolution: 'open',
@@ -141,6 +199,7 @@ export function ReplyPanel({
                   id="manual-rc-subject"
                   className="field-input"
                   value={manualSubject}
+                  maxLength={MAX_MANUAL_SUBJECT_LENGTH}
                   onChange={(e) => setManualSubject(e.target.value)}
                   required
                 />
@@ -169,6 +228,7 @@ export function ReplyPanel({
                 id="manual-rc-quote"
                 className="field-input"
                 value={manualQuote}
+                maxLength={MAX_MANUAL_QUOTE_LENGTH}
                 onChange={(e) => setManualQuote(e.target.value)}
               />
             </div>

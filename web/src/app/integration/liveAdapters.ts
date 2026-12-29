@@ -1,183 +1,214 @@
 /**
  * Live UI6 integration registry connecting:
  * - Sachin's browser analysis engine (`web/src/analysis/`)
- * - Kalpak's question ranking, selection state & controlled panel (`web/src/questions/`)
+ * - Kalpak's question ranking, selection state & adapter (`web/src/questions/`)
+ * - Mansi's plain-text output formatters (`web/src/outputs/`)
+ * - Mansi's validated project recovery module (`web/src/recovery/`)
  *
- * Mansi's `outputs/`, `recovery/`, and optional `api/` modules are not yet
- * present on `main`; those three boundaries honestly remain `available: false`.
+ * `reviewApi` remains honestly unavailable (`available: false`, AI off).
  * Zero teammate business logic is duplicated here.
  */
 
-import type { Finding, OpenDecision, Question, ReplyChangeItem } from '../../contracts';
+import type { Finding, Question, ReplyChangeItem } from '../../contracts';
 import { analysisAdapter } from '../../analysis/adapter';
 import { canonicalizeFieldName, isQuestionField } from '../../analysis/types';
+import { outputsAdapter } from '../../outputs/adapter';
 import {
-  getQuestionChoices,
-  type QuestionState,
-} from '../../questions/questionSelection';
-import {
-  rankQuestions,
-  type QuestionDecision,
-} from '../../questions/rankQuestions';
+  getReviewedSelection,
+  markReplyDecisions,
+  questionsAdapter,
+  reconcileProjectQuestionState,
+  toProjectQuestions,
+  toQuestionDecisions as adaptQuestionDecisions,
+  type QuestionOpenDecision,
+} from '../../questions/adapter';
+import type { QuestionState } from '../../questions/questionSelection';
+import type { QuestionDecisionInput } from '../../questions/rankQuestions';
+import { recoveryAdapter } from '../../recovery/adapter';
 import { UNAVAILABLE_TEAM_ADAPTERS, type TeamAdapters } from './adapters';
 
+export {
+  getReviewedSelection,
+  markReplyDecisions,
+  questionsAdapter,
+  reconcileProjectQuestionState,
+  type QuestionOpenDecision,
+};
+
 /**
- * Maps Sachin's canonical OpenDecision[] (plus optional reply/threatened context)
- * into Kalpak's QuestionDecision[] contract without mutating inputs.
+ * Enriches OpenDecision[] with reply-conflict, threatened-commitment, and
+ * revision metadata (plus unresolved replyChange fallbacks) before delegating
+ * conversion to Kalpak's `questions/adapter.ts`.
  */
-export function toQuestionDecisions(params: {
-  readonly openDecisions: readonly OpenDecision[];
+export function toQuestionOpenDecisions(params: {
+  readonly openDecisions: readonly QuestionOpenDecision[];
   readonly findings: readonly Finding[];
   readonly replyChanges?: readonly ReplyChangeItem[];
-  readonly decisionRevision?: number;
-}): QuestionDecision[] {
-  const { openDecisions, findings, replyChanges = [], decisionRevision = 1 } = params;
-  const result: QuestionDecision[] = [];
+  readonly decisionRevision?: number | null;
+  readonly previousOpenDecisions?: readonly QuestionOpenDecision[];
+}): QuestionOpenDecision[] {
+  const {
+    openDecisions,
+    findings,
+    replyChanges = [],
+    decisionRevision = null,
+    previousOpenDecisions,
+  } = params;
+  const enriched: QuestionOpenDecision[] = [];
   const seenKeys = new Set<string>();
-
+  const seenFieldSubjects = new Set<string>();
+  const seenLinkedFindingIds = new Set<string>();
   const findingById = new Map(findings.map((f) => [f.findingId, f]));
 
   for (const decision of openDecisions) {
     const normalizedField = canonicalizeFieldName(decision.field);
-    if (!isQuestionField(normalizedField)) {
-      continue;
-    }
-
-    const isReplyDecision =
-      decision.decisionId.startsWith('d-reply-') ||
-      replyChanges.some(
-        (rc) =>
-          rc.resolution === 'open' &&
-          (rc.linkedFindingId !== null &&
-            decision.affectedFindingIds.includes(rc.linkedFindingId))
-      );
-
+    const hasOpenReplyLink = replyChanges.some(
+      (rc) =>
+        rc.resolution === 'open' &&
+        rc.linkedFindingId !== null &&
+        decision.affectedFindingIds.includes(rc.linkedFindingId)
+    );
     const hasConflict =
       decision.hasConflict ||
       replyChanges.some(
         (rc) =>
           rc.resolution === 'open' &&
           rc.kind === 'conflict' &&
-          (rc.linkedFindingId !== null &&
-            decision.affectedFindingIds.includes(rc.linkedFindingId))
+          rc.linkedFindingId !== null &&
+          decision.affectedFindingIds.includes(rc.linkedFindingId)
       );
+    const threatenedCommitment =
+      decision.threatenedCommitment ??
+      decision.affectedFindingIds.some((id) => {
+        const f = findingById.get(id);
+        return f !== undefined && f.priorSupportedValue !== null;
+      });
+    const newInReply =
+      decision.newInReply ??
+      (decision.decisionId.startsWith('d-reply-') || hasOpenReplyLink
+        ? true
+        : previousOpenDecisions
+          ? undefined
+          : false);
 
-    const threatenedCommitment = decision.affectedFindingIds.some((id) => {
-      const f = findingById.get(id);
-      return f !== undefined && f.priorSupportedValue !== null;
-    });
+    seenKeys.add(
+      JSON.stringify([normalizedField, decision.subject, decision.release])
+    );
+    seenFieldSubjects.add(JSON.stringify([normalizedField, decision.subject]));
+    for (const id of decision.affectedFindingIds) {
+      seenLinkedFindingIds.add(id);
+    }
 
-    const dedupeKey = JSON.stringify([
-      normalizedField,
-      decision.subject,
-      decision.release,
-    ]);
-    seenKeys.add(dedupeKey);
-
-    result.push({
-      decisionId: decision.decisionId,
-      decisionRevision,
-      affectedFindings: decision.affectedFindingIds.map((findingId) => ({
-        findingId,
-        findingRevision: decision.affectedFindingRevisions[findingId] ?? 1,
-      })),
-      field: normalizedField,
-      subject: decision.subject,
-      release: decision.release,
-      conflict: hasConflict,
-      possibleFeeChange: decision.possibleFeeChange,
-      sourceOrder: decision.sourceOrder ?? undefined,
-      status: 'open',
+    enriched.push({
+      ...decision,
+      field: isQuestionField(normalizedField) ? normalizedField : decision.field,
+      decisionRevision: decision.decisionRevision ?? decisionRevision,
+      hasConflict,
       threatenedCommitment,
-      newInReply: isReplyDecision,
+      newInReply,
     });
   }
 
-  // Surface unresolved reply changes that Sachin flagged with conflict/scope/fee
-  // impact when they do not already appear inside openDecisions.
+  // Surface unresolved manual/unsourced reply changes when they do not already
+  // appear inside authoritative openDecisions from compareReply().
   for (const rc of replyChanges) {
     if (rc.resolution === 'resolved') continue;
+    if (!rc.changeId.startsWith('manual-rc-') && rc.evidence !== null) continue;
     const normalizedField = canonicalizeFieldName(rc.field);
     if (!isQuestionField(normalizedField)) continue;
 
     const dedupeKey = JSON.stringify([normalizedField, rc.subject, 'unknown']);
-    if (seenKeys.has(dedupeKey)) continue;
+    const fieldSubjectKey = JSON.stringify([normalizedField, rc.subject]);
+    if (
+      seenKeys.has(dedupeKey) ||
+      seenFieldSubjects.has(fieldSubjectKey) ||
+      (rc.linkedFindingId !== null &&
+        seenLinkedFindingIds.has(rc.linkedFindingId))
+    ) {
+      continue;
+    }
+    seenKeys.add(dedupeKey);
+    seenFieldSubjects.add(fieldSubjectKey);
+    if (rc.linkedFindingId !== null) {
+      seenLinkedFindingIds.add(rc.linkedFindingId);
+    }
 
     const isConflict = rc.kind === 'conflict';
     const isFeeOrAdded = rc.kind === 'added' || rc.kind === 'changed';
-    result.push({
+    const affectedFindingIds = rc.linkedFindingId ? [rc.linkedFindingId] : [];
+    const affectedFindingRevisions: Record<string, number> = {};
+    if (rc.linkedFindingId) {
+      const linked = findingById.get(rc.linkedFindingId);
+      if (linked) {
+        affectedFindingRevisions[rc.linkedFindingId] = linked.findingRevision;
+      }
+    }
+
+    enriched.push({
       decisionId: `d-reply-${rc.changeId}`,
       decisionRevision,
-      affectedFindings: rc.linkedFindingId
-        ? [
-            {
-              findingId: rc.linkedFindingId,
-              findingRevision:
-                findingById.get(rc.linkedFindingId)?.findingRevision ?? 1,
-            },
-          ]
-        : [],
+      affectedFindingIds,
+      affectedFindingRevisions,
       field: normalizedField,
       subject: rc.subject,
       release: 'unknown',
-      conflict: isConflict,
+      hasConflict: isConflict,
       possibleFeeChange: isFeeOrAdded,
-      status: 'open',
+      sourceOrder: null,
       threatenedCommitment: isConflict,
       newInReply: true,
     });
   }
 
-  return result;
+  return previousOpenDecisions
+    ? markReplyDecisions(previousOpenDecisions, enriched)
+    : enriched;
 }
 
 /**
- * Converts Kalpak's controlled QuestionState into shared Project.questions[]
- * so UI3 Outputs always reflects the exact selected order and edited wording.
+ * Maps canonical OpenDecision[] (plus optional reply/threatened context)
+ * into Kalpak's QuestionDecisionInput[] contract via `questions/adapter.ts`.
  */
-export function toSharedQuestions(questionState: QuestionState): readonly Question[] {
-  const { selected, remaining } = getQuestionChoices(questionState);
-  const all = [...selected, ...remaining];
-
-  return all.map((q) => ({
-    questionId: q.questionId,
-    affectedDecisionIds: q.affectedDecisions.map((d) => d.decisionId),
-    release:
-      q.release === 'launch' || q.release === 'later' ? q.release : 'unknown',
-    priorityGroup: q.priorityGroup,
-    wording: q.wording,
-    selected: q.selected,
-    reviewedRevision: q.reviewedRevision ?? questionState.draftRevision,
+export function toQuestionDecisions(params: {
+  readonly openDecisions: readonly QuestionOpenDecision[];
+  readonly findings: readonly Finding[];
+  readonly replyChanges?: readonly ReplyChangeItem[];
+  readonly decisionRevision?: number | null;
+  readonly previousOpenDecisions?: readonly QuestionOpenDecision[];
+}): QuestionDecisionInput[] {
+  const decisionRevision = params.decisionRevision ?? null;
+  const enriched = toQuestionOpenDecisions(params);
+  return adaptQuestionDecisions(enriched).map((decision) => ({
+    ...decision,
+    decisionRevision: decision.decisionRevision ?? decisionRevision,
   }));
 }
 
 /**
- * Default live team adapter bundle wired into App.tsx for UI6.
- * Sachin (`analysis`) and Kalpak (`questions`) are live; Mansi's modules
- * (`outputs`, `recovery`, `reviewApi`) remain honestly unavailable until delivered.
+ * Converts Kalpak's controlled QuestionState into shared Project.questions[]
+ * via `toProjectQuestions`, stripping adapter-local reconciliation fields.
+ */
+export function toSharedQuestions(questionState: QuestionState): readonly Question[] {
+  return toProjectQuestions(questionState).map((q) => ({
+    questionId: q.questionId,
+    affectedDecisionIds: q.affectedDecisionIds,
+    release: q.release,
+    priorityGroup: q.priorityGroup,
+    wording: q.wording,
+    selected: q.selected,
+    reviewedRevision: q.reviewedRevision,
+  }));
+}
+
+/**
+ * Default live team adapter bundle wired into App.tsx.
+ * Sachin (`analysis`), Kalpak (`questions`), and Mansi (`outputs`, `recovery`)
+ * are live; `reviewApi` remains honestly unavailable (AI off / simulated-only).
  */
 export const DEFAULT_TEAM_ADAPTERS: TeamAdapters = {
   ...UNAVAILABLE_TEAM_ADAPTERS,
   analysis: analysisAdapter,
-  questions: {
-    available: true,
-    reconcileQuestions({ openDecisions, draftRevision }) {
-      const decisions = toQuestionDecisions({
-        openDecisions,
-        findings: [],
-        decisionRevision: draftRevision,
-      });
-      const ranked = rankQuestions(decisions);
-      return ranked.map((q, index) => ({
-        questionId: q.questionId,
-        affectedDecisionIds: q.affectedDecisions.map((d) => d.decisionId),
-        release:
-          q.release === 'launch' || q.release === 'later' ? q.release : 'unknown',
-        priorityGroup: q.priorityGroup,
-        wording: q.wording,
-        selected: index < 3,
-        reviewedRevision: draftRevision,
-      }));
-    },
-  },
+  questions: questionsAdapter,
+  outputs: outputsAdapter,
+  recovery: recoveryAdapter,
 };

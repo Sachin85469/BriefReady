@@ -288,3 +288,173 @@ test("AT08 an unsupported change from two banners to ten reopens the count witho
     findingId: banner.findingId, findingRevision: edit.updatedFinding.findingRevision,
   })
 })
+
+function hasUnpairedSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= text.length || text.charCodeAt(i + 1) < 0xdc00 || text.charCodeAt(i + 1) > 0xdfff) {
+        return true
+      }
+      i += 1
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true
+    }
+  }
+  return false
+}
+
+test("sanitized and clamped questionIds flow through adapter reconciliation, editing, swapping, and deduplication", () => {
+  const tailA = "s".repeat(1200) + "alpha"
+  const tailB = "s".repeat(1200) + "beta"
+  const emojiZwj = "team 👨‍👩‍👧"
+  const devanagariZwnj = "राज\u200cधानी"
+  const inputs = [
+    open("copy", { decisionId: "dirty-1", subject: "banners\u200b\u202e\u0000" }),
+    open("copy", { decisionId: "dirty-2", subject: "banners\ud83d" }),
+    open("launch", { decisionId: "zwj", subject: `\ufeff${emojiZwj}` }),
+    open("purpose", { decisionId: "zwnj", subject: `\u2060${devanagariZwnj}` }),
+    open("images", { decisionId: "long-a", subject: tailA, sourceOrder: 0 }),
+    open("images", { decisionId: "long-b", subject: tailB, sourceOrder: 1 }),
+  ]
+  const state = reconcileProjectQuestionState({ openDecisions: inputs, existingQuestions: [], draftRevision: 1 })
+  const questions = toProjectQuestions(state)
+  expect(questions).toHaveLength(5)
+  const mergedCopy = questionFor(questions, "dirty-1")
+  expect(mergedCopy.questionId).toBe(JSON.stringify(["copy", "banners", "unknown"]))
+  expect(mergedCopy.affectedDecisionIds).toEqual(["dirty-1", "dirty-2"])
+  expect(questionFor(questions, "zwj").questionId).toBe(JSON.stringify(["launch", emojiZwj, "unknown"]))
+  expect(questionFor(questions, "zwnj").questionId).toBe(JSON.stringify(["purpose", devanagariZwnj, "unknown"]))
+
+  const longA = questionFor(questions, "long-a")
+  const longB = questionFor(questions, "long-b")
+  expect(longA.selected).toBe(true)
+  expect(longB.selected).toBe(false)
+  expect(longA.questionId).not.toBe(longB.questionId)
+  for (const question of questions) {
+    expect(question.questionId.length).toBeLessThanOrEqual(1024)
+    expect(hasUnpairedSurrogate(question.questionId)).toBe(false)
+  }
+
+  const edited = reduceQuestionSelection(state, {
+    type: "edit", questionId: longA.questionId, wording: "Which oversized asset set applies?", draftRevision: 1,
+  })
+  const swapped = reduceQuestionSelection(edited, {
+    type: "swap", outId: longA.questionId, inId: longB.questionId, draftRevision: 1,
+  })
+  expect(swapped.selectedIds).toContain(longB.questionId)
+  expect(swapped.selectedIds).not.toContain(longA.questionId)
+  expect(questionFor(toProjectQuestions(swapped), "long-a").wording).toBe("Which oversized asset set applies?")
+})
+
+test("AT18 default mode with zero open questions returns empty list and empty reviewed selection without placeholders", () => {
+  const empty = reconcileProjectQuestionState({ openDecisions: [], existingQuestions: [], draftRevision: 1 })
+  expect(empty.rankedQuestions).toEqual([])
+  expect(empty.selectedIds).toEqual([])
+  expect(toProjectQuestions(empty)).toEqual([])
+  expect(getReviewedSelection(empty, 1)).toEqual([])
+  expect(getReviewedSelection(empty, 2)).toBeNull()
+
+  const populated = reconcileProjectQuestionState({ openDecisions: request, existingQuestions: [], draftRevision: 1 })
+  const imagesId = questionFor(toProjectQuestions(populated), "issue-images").questionId
+  const edited = reduceQuestionSelection(populated, {
+    type: "edit", questionId: imagesId, wording: "Who supplies images?", draftRevision: 1,
+  })
+  const cleared = reconcileProjectQuestionState({ previousState: edited, openDecisions: [], draftRevision: 2 })
+  expect(toProjectQuestions(cleared)).toEqual([])
+  expect(cleared.edits).toEqual({})
+  expect(getReviewedSelection(cleared, 2)).toEqual([])
+})
+
+test("AT10/AT24 selection cap, swap order, stale-revision guard, and edit/review transitions behave deterministically", () => {
+  const initial = reconcileProjectQuestionState({ openDecisions: request, existingQuestions: [], draftRevision: 1 })
+  const all = toProjectQuestions(initial)
+  const purposeId = questionFor(all, "issue-purpose").questionId
+  const launchId = questionFor(all, "issue-launch").questionId
+  const imagesId = questionFor(all, "issue-images").questionId
+  const budgetId = questionFor(all, "issue-budget").questionId
+  const styleId = questionFor(all, "issue-style").questionId
+
+  // Cap of 3 enforced; duplicate or unknown selections are no-ops.
+  expect(reduceQuestionSelection(initial, { type: "select", questionId: budgetId, draftRevision: 1 })).toBe(initial)
+  expect(reduceQuestionSelection(initial, { type: "select", questionId: purposeId, draftRevision: 1 })).toBe(initial)
+  expect(reduceQuestionSelection(initial, { type: "select", questionId: "missing-id", draftRevision: 1 })).toBe(initial)
+
+  // Stale draft actions and backward decisionsChanged are ignored.
+  expect(reduceQuestionSelection(initial, { type: "remove", questionId: imagesId, draftRevision: 2 })).toBe(initial)
+  expect(reduceQuestionSelection(initial, { type: "edit", questionId: imagesId, wording: "Stale edit", draftRevision: 0 })).toBe(initial)
+  expect(reduceQuestionSelection(initial, { type: "reset", draftRevision: 0 })).toBe(initial)
+  expect(reduceQuestionSelection(initial, { type: "decisionsChanged", decisions: [], draftRevision: 0 })).toBe(initial)
+
+  // Remove -> select -> swap preserves exact slot order and cap.
+  const removed = reduceQuestionSelection(initial, { type: "remove", questionId: launchId, draftRevision: 1 })
+  const filled = reduceQuestionSelection(removed, { type: "select", questionId: budgetId, draftRevision: 1 })
+  expect(filled.selectedIds).toEqual([purposeId, imagesId, budgetId])
+  expect(reduceQuestionSelection(filled, { type: "select", questionId: styleId, draftRevision: 1 })).toBe(filled)
+  const swapped = reduceQuestionSelection(filled, { type: "swap", outId: imagesId, inId: styleId, draftRevision: 1 })
+  expect(swapped.selectedIds).toEqual([purposeId, styleId, budgetId])
+
+  // Edit stays valid across unrelated changes, requires review on revision change, and clears on re-edit.
+  const baseDecisions = request.map(d =>
+    d.field === "budget"
+      ? { ...d, decisionRevision: 1, affectedFindingIds: ["F-budget"], affectedFindingRevisions: { "F-budget": 1 } }
+      : d,
+  )
+  const versioned = reconcileProjectQuestionState({ openDecisions: baseDecisions, existingQuestions: [], draftRevision: 2 })
+  const edited = reduceQuestionSelection(versioned, {
+    type: "edit", questionId: budgetId, wording: "What budget applies?", draftRevision: 2,
+  })
+  const unrelated = reconcileProjectQuestionState({
+    previousState: edited,
+    openDecisions: baseDecisions.map(d => d.field === "style" ? { ...d, decisionRevision: 9 } : d),
+    draftRevision: 3,
+  })
+  expect(questionFor(toProjectQuestions(unrelated), "issue-budget").wordingEdit).toMatchObject({
+    needsReview: false, reviewedRevision: 2,
+  })
+
+  const findingChanged = reconcileProjectQuestionState({
+    previousState: unrelated,
+    openDecisions: baseDecisions.map(d =>
+      d.field === "budget" ? { ...d, affectedFindingRevisions: { "F-budget": 2 } } : d,
+    ),
+    draftRevision: 4,
+  })
+  const selectedAfterSwap = reduceQuestionSelection(findingChanged, {
+    type: "swap", outId: questionFor(toProjectQuestions(findingChanged), "issue-images").questionId,
+    inId: budgetId, draftRevision: 4,
+  })
+  expect(questionFor(toProjectQuestions(selectedAfterSwap), "issue-budget").wordingEdit?.needsReview).toBe(true)
+  expect(getReviewedSelection(selectedAfterSwap, 4)).toBeNull()
+  const reReviewed = reduceQuestionSelection(selectedAfterSwap, {
+    type: "edit", questionId: budgetId, wording: "What updated budget applies?", draftRevision: 4,
+  })
+  expect(getReviewedSelection(reReviewed, 4)?.map(q => q.questionId)).toContain(budgetId)
+  expect(questionFor(toProjectQuestions(reReviewed), "issue-budget").wordingEdit).toMatchObject({
+    needsReview: false, reviewedRevision: 4,
+  })
+})
+
+test("reply conflict and threatenedCommitment outrank replyFee without promoting non-fee or pre-existing choices", () => {
+  const preExisting = open("budget", { possibleFeeChange: true })
+  const replyNoFee = open("style", { sourceOrder: 1 })
+  const replyFee = open("copy", { sourceOrder: 2, possibleFeeChange: true })
+  const threatened = open("hosting", { sourceOrder: 3, threatenedCommitment: true })
+  const conflicting = open("orderScope", { decisionId: "conflict-1", sourceOrder: 4, hasConflict: true })
+  const replyFeeDuplicate = open("orderScope", { decisionId: "reply-fee-dup", sourceOrder: 4, possibleFeeChange: true })
+  const explicitOldFee = open("revisions", { sourceOrder: 0, possibleFeeChange: true, newInReply: false })
+
+  const replyDecisions = markReplyDecisions(
+    [preExisting],
+    [preExisting, replyNoFee, replyFee, threatened, conflicting, replyFeeDuplicate, explicitOldFee],
+  )
+  const ranked = questionsAdapter.reconcileQuestions({ openDecisions: replyDecisions, existingQuestions: [], draftRevision: 2 })
+  expect(ranked.map(q => [q.affectedDecisionIds.join(","), q.priorityGroup])).toEqual([
+    ["issue-hosting", "conflict"],
+    ["conflict-1,reply-fee-dup", "conflict"],
+    ["issue-copy", "replyFee"],
+    ["issue-revisions", "budget"],
+    ["issue-budget", "budget"],
+    ["issue-style", "style"],
+  ])
+})

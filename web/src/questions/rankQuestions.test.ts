@@ -1,4 +1,5 @@
 import { expect, test } from "vitest"
+import { questionBank } from "./questionBank.ts"
 import { rankQuestions } from "./rankQuestions.ts"
 import type { QuestionDecision, QuestionField } from "./rankQuestions.ts"
 
@@ -207,4 +208,322 @@ test("Ranking frozen records preserves input order and canonicalises the returne
   expect(inputs.map(d => d.field)).toStrictEqual(["style", "launch"])
   expect(links).toStrictEqual([first, second])
   expect(questions[0]!.affectedDecisions[0]!.affectedFindings).toStrictEqual([second, first])
+})
+
+function hasUnpairedSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= text.length || text.charCodeAt(i + 1) < 0xdc00 || text.charCodeAt(i + 1) > 0xdfff) {
+        return true
+      }
+      i += 1
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true
+    }
+  }
+  return false
+}
+
+test("Normal questionIds stay byte-for-byte identical up to 1024 UTF-16 code units", () => {
+  const exactSubject = "s".repeat(1024 - JSON.stringify(["copy", "", "unknown"]).length)
+  const records = [
+    decision("purpose"),
+    decision("copy", { subject: "shop|mobile\"\\test", release: "later" }),
+    decision("copy", { decisionId: "exact-1024", subject: exactSubject, release: "unknown" }),
+  ]
+  const questions = rankQuestions(records)
+  for (const record of records) {
+    const expectedId = JSON.stringify([record.field, record.subject, record.release])
+    expect(questions.some(q => q.questionId === expectedId)).toBe(true)
+  }
+  const exactId = JSON.stringify(["copy", exactSubject, "unknown"])
+  expect(exactId.length).toBe(1024)
+  expect(questions.find(q => q.questionId === exactId)?.questionId).toBe(exactId)
+})
+
+test("Control, bidi, line-separator, BOM, and invisible characters are stripped from questionId", () => {
+  const forbiddenChars = [
+    "\u0000", "\u0007", "\t", "\n", "\r", "\u001b", "\u001f",
+    "\u007f", "\u0080", "\u0085", "\u009f",
+    "\u034f", "\u061c", "\u115f", "\u1160", "\u17b4", "\u17b5", "\u180e",
+    "\u200b", "\u200e", "\u200f", "\u2028", "\u2029",
+    "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
+    "\u2060", "\u2061", "\u2062", "\u2063", "\u2064",
+    "\u2066", "\u2067", "\u2068", "\u2069",
+    "\u2800", "\u3164", "\ufeff",
+  ]
+  for (const ch of forbiddenChars) {
+    const [question] = rankQuestions([
+      decision("copy", {
+        field: `co${ch}py` as QuestionField,
+        subject: `ban${ch}ners`,
+        release: `lau${ch}nch`,
+      }),
+    ])
+    expect(question!.questionId, `U+${ch.charCodeAt(0).toString(16)}`).toBe(JSON.stringify(["copy", "banners", "launch"]))
+    expect(question!.questionId).not.toContain(ch)
+  }
+  const [invisibleOnly] = rankQuestions([decision("copy", { subject: "\u200b\u202e\ufeff" })])
+  expect(invisibleOnly!.questionId).toBe(JSON.stringify(["copy", "", "unknown"]))
+})
+
+test("Lone UTF-16 surrogates are stripped from questionId while valid surrogate pairs stay intact", () => {
+  const cases = [
+    { subject: "a\ud83db", expected: "ab" },
+    { subject: "a\ude80b", expected: "ab" },
+    { subject: "a\ude80\ud83db", expected: "ab" },
+    { subject: "a\ud83d\ud83d\ude80b", expected: "a🚀b" },
+    { subject: "a\ud83d\ude80\ude80b", expected: "a🚀b" },
+    // Stripping ZWSP must not fuse two previously separated lone surrogates into a pair.
+    { subject: "a\ud83d\u200b\ude80b", expected: "ab" },
+  ]
+  for (const { subject, expected } of cases) {
+    const [question] = rankQuestions([decision("copy", { subject })])
+    expect(question!.questionId).toBe(JSON.stringify(["copy", expected, "unknown"]))
+    expect(hasUnpairedSurrogate(question!.questionId)).toBe(false)
+  }
+  const [dirtyField] = rankQuestions([
+    decision("copy", { field: "co\ud83dpy" as QuestionField, release: "lau\ude80nch" }),
+  ])
+  expect(dirtyField!.questionId).toBe(JSON.stringify(["copy", "website", "launch"]))
+  expect(hasUnpairedSurrogate(dirtyField!.questionId)).toBe(false)
+})
+
+test("ZWNJ (U+200C) and ZWJ (U+200D) remain intact in questionId for Devanagari and emoji sequences", () => {
+  const devanagariZwnj = "राज\u200cधानी"
+  const devanagariZwj = "र्\u200dय"
+  const emojiZwj = "👨‍👩‍👧 👩‍💻"
+  const [q1, q2, q3] = rankQuestions([
+    decision("copy", { decisionId: "zwnj", subject: `\u200b${devanagariZwnj}\u202e`, sourceOrder: 1 }),
+    decision("copy", { decisionId: "zwj-dev", subject: `${devanagariZwj}\ufeff`, sourceOrder: 2 }),
+    decision("copy", { decisionId: "zwj-emoji", subject: `\u2060${emojiZwj}\u0000`, sourceOrder: 3 }),
+  ])
+  expect(q1!.questionId).toBe(JSON.stringify(["copy", devanagariZwnj, "unknown"]))
+  expect(q2!.questionId).toBe(JSON.stringify(["copy", devanagariZwj, "unknown"]))
+  expect(q3!.questionId).toBe(JSON.stringify(["copy", emojiZwj, "unknown"]))
+  expect(q1!.questionId).toContain("\u200c")
+  expect(q2!.questionId).toContain("\u200d")
+  expect(q3!.questionId).toContain("\u200d")
+})
+
+test("Oversized subjects clamp questionId deterministically to <= 1024 without losing tail differences or splitting surrogate pairs", () => {
+  const tailA = "x".repeat(1200) + "tail-ab"
+  const tailB = "x".repeat(1200) + "tail-ba"
+  const longer = "x".repeat(1200) + "tail-ab1"
+  const firstRun = rankQuestions([
+    decision("copy", { decisionId: "A", subject: tailA }),
+    decision("copy", { decisionId: "B", subject: tailB }),
+    decision("copy", { decisionId: "C", subject: longer }),
+  ])
+  const secondRun = rankQuestions([
+    decision("copy", { decisionId: "C", subject: longer }),
+    decision("copy", { decisionId: "A", subject: tailA }),
+    decision("copy", { decisionId: "B", subject: tailB }),
+  ])
+  expect(firstRun.map(q => q.questionId)).toStrictEqual(secondRun.map(q => q.questionId))
+  expect(new Set(firstRun.map(q => q.questionId)).size).toBe(3)
+  for (const question of firstRun) {
+    expect(question.questionId.length).toBeLessThanOrEqual(1024)
+    expect(hasUnpairedSurrogate(question.questionId)).toBe(false)
+    expect(question.questionId).toMatch(/#h:[0-9a-f]+:[0-9a-f]{16}$/)
+  }
+
+  // Place 🚀 (U+D83D U+DE80) across the exact prefix cut (serialized indices 1000..1001 for 3-hex-digit length 0x45a).
+  const boundarySubject = "a".repeat(991) + "🚀" + "b".repeat(100)
+  const rawBoundary = JSON.stringify(["copy", boundarySubject, "unknown"])
+  expect(rawBoundary.length).toBe(0x45a)
+  expect(rawBoundary.charCodeAt(1000)).toBe(0xd83d)
+  expect(rawBoundary.charCodeAt(1001)).toBe(0xde80)
+  const [boundaryQuestion] = rankQuestions([decision("copy", { subject: boundarySubject })])
+  expect(boundaryQuestion!.questionId.length).toBe(1023)
+  expect(hasUnpairedSurrogate(boundaryQuestion!.questionId)).toBe(false)
+  expect(boundaryQuestion!.questionId.startsWith('["copy","' + "a".repeat(991) + "#h:45a:")).toBe(true)
+
+  // Identical oversized subjects after stripping invisible/bidi characters collapse into one question.
+  const collapsed = rankQuestions([
+    decision("copy", { decisionId: "clean", subject: tailA }),
+    decision("copy", { decisionId: "dirty", subject: `\u200b${tailA}\u202e` }),
+  ])
+  expect(collapsed).toHaveLength(1)
+  expect(collapsed[0]!.affectedDecisions.map(d => d.decisionId)).toStrictEqual(["clean", "dirty"])
+})
+
+test("Duplicate collapsing merges decisions whose subjects become identical after sanitization", () => {
+  const questions = rankQuestions([
+    decision("copy", { decisionId: "plain", subject: "banners", sourceOrder: 5, possibleFeeChange: true }),
+    decision("copy", { decisionId: "zwsp", subject: "banners\u200b", sourceOrder: 2, newInReply: true }),
+    decision("copy", { decisionId: "bidi", subject: "ban\u202eners\u0000" }),
+    decision("copy", { decisionId: "lone", subject: "banners\ud83d", conflict: true }),
+  ])
+  expect(questions).toHaveLength(1)
+  expect(questions[0]!.questionId).toBe(JSON.stringify(["copy", "banners", "unknown"]))
+  expect(questions[0]!.priorityGroup).toBe("conflict")
+  expect(questions[0]!.sourceOrder).toBe(2)
+  expect(questions[0]!.affectedDecisions.map(d => d.decisionId)).toStrictEqual(["bidi", "lone", "plain", "zwsp"])
+})
+
+test("Dirty and clean bank fields collapse identically regardless of input order and preserve field tie-breaking", () => {
+  const dirtyCopy = decision("copy", { decisionId: "dirty-copy", field: "copy\u200B" as QuestionField })
+  const cleanCopy = decision("copy", { decisionId: "clean-copy", field: "copy" })
+  const dirtyFirst = rankQuestions([dirtyCopy, cleanCopy])
+  const cleanFirst = rankQuestions([cleanCopy, dirtyCopy])
+
+  expect(dirtyFirst).toStrictEqual(cleanFirst)
+  expect(dirtyFirst).toHaveLength(1)
+  expect(dirtyFirst[0]).toMatchObject({
+    questionId: JSON.stringify(["copy", "website", "unknown"]),
+    field: "copy",
+    subject: "website",
+    release: "unknown",
+    priorityGroup: "hostingAndCopy",
+    wording: questionBank.copy.wording,
+    quoteImpact: [...questionBank.copy.quoteImpact],
+  })
+  expect(dirtyFirst[0]!.affectedDecisions.map(d => d.decisionId)).toStrictEqual(["clean-copy", "dirty-copy"])
+
+  const tied = rankQuestions([
+    decision("copy", { decisionId: "copy-id", conflict: true, sourceOrder: 2 }),
+    decision("hosting", { decisionId: "hosting-id", field: "hosting\u200B" as QuestionField, conflict: true, sourceOrder: 2 }),
+  ])
+  expect(tied.map(q => q.field)).toStrictEqual(["hosting", "copy"])
+
+  const [unknownField] = rankQuestions([
+    decision("copy", { decisionId: "custom", field: "custom\u200BField" as QuestionField }),
+  ])
+  expect(unknownField!.field).toBe("customField")
+  expect(unknownField!.priorityGroup).toBe("other")
+})
+
+test("Sanitizing release removes invisible and bidi characters from the returned RankedQuestion", () => {
+  const questions = rankQuestions([
+    decision("copy", { decisionId: "r-launch", release: "launch\u200B", sourceOrder: 1 }),
+    decision("copy", { decisionId: "r-later", release: "later\u202E", sourceOrder: 2 }),
+    decision("copy", { decisionId: "r-unknown", release: "\uFEFFunknown", sourceOrder: 3 }),
+  ])
+  expect(questions.map(q => q.release)).toStrictEqual(["launch", "later", "unknown"])
+  expect(questions.map(q => q.questionId)).toStrictEqual([
+    JSON.stringify(["copy", "website", "launch"]),
+    JSON.stringify(["copy", "website", "later"]),
+    JSON.stringify(["copy", "website", "unknown"]),
+  ])
+})
+
+test("Returned field, subject, and release strip forbidden chars and lone surrogates while keeping valid pairs, ZWJ, and ZWNJ", () => {
+  const forbiddenChars = [
+    "\u0000", "\u0007", "\t", "\n", "\r", "\u001b", "\u001f",
+    "\u007f", "\u0080", "\u0085", "\u009f",
+    "\u034f", "\u061c", "\u115f", "\u1160", "\u17b4", "\u17b5", "\u180e",
+    "\u200b", "\u200e", "\u200f", "\u2028", "\u2029",
+    "\u202a", "\u202b", "\u202c", "\u202d", "\u202e",
+    "\u2060", "\u2061", "\u2062", "\u2063", "\u2064",
+    "\u2066", "\u2067", "\u2068", "\u2069",
+    "\u2800", "\u3164", "\ufeff",
+  ]
+  for (const ch of forbiddenChars) {
+    const [question] = rankQuestions([
+      decision("copy", {
+        field: `co${ch}py` as QuestionField,
+        subject: `ban${ch}ners`,
+        release: `lau${ch}nch`,
+      }),
+    ])
+    const label = `U+${ch.charCodeAt(0).toString(16)}`
+    expect(question!.field, label).toBe("copy")
+    expect(question!.subject, label).toBe("banners")
+    expect(question!.release, label).toBe("launch")
+    expect(question!.priorityGroup, label).toBe("hostingAndCopy")
+    expect(question!.wording, label).toBe(questionBank.copy.wording)
+  }
+
+  const surrogateCases = [
+    { raw: "a\ud83db", expected: "ab" },
+    { raw: "a\ude80b", expected: "ab" },
+    { raw: "a\ude80\ud83db", expected: "ab" },
+    { raw: "a\ud83d\ud83d\ude80b", expected: "a🚀b" },
+    { raw: "a\ud83d\ude80\ude80b", expected: "a🚀b" },
+    { raw: "a\ud83d\u200b\ude80b", expected: "ab" },
+    { raw: "\u200b\u202e\ufeff", expected: "" },
+  ]
+  for (const { raw, expected } of surrogateCases) {
+    const [question] = rankQuestions([
+      decision("copy", {
+        field: `co\ud83d\u200b\ude80py` as QuestionField,
+        subject: raw,
+        release: `lau\ud83d\u200b\ude80nch`,
+      }),
+    ])
+    expect(question!.field).toBe("copy")
+    expect(question!.subject).toBe(expected)
+    expect(question!.release).toBe("launch")
+    expect(hasUnpairedSurrogate(question!.field)).toBe(false)
+    expect(hasUnpairedSurrogate(question!.subject)).toBe(false)
+    expect(hasUnpairedSurrogate(question!.release)).toBe(false)
+  }
+
+  const devanagariZwnj = "राज\u200cधानी"
+  const devanagariZwj = "र्\u200dय"
+  const emojiZwj = "👨‍👩‍👧 👩‍💻"
+  const [q1, q2, q3] = rankQuestions([
+    decision("copy", { decisionId: "zwnj", subject: `\u200b${devanagariZwnj}\u202e`, sourceOrder: 1 }),
+    decision("copy", { decisionId: "zwj-dev", subject: `${devanagariZwj}\ufeff`, sourceOrder: 2 }),
+    decision("copy", { decisionId: "zwj-emoji", subject: `\u2060${emojiZwj}\u0000`, sourceOrder: 3 }),
+  ])
+  expect(q1!.subject).toBe(devanagariZwnj)
+  expect(q2!.subject).toBe(devanagariZwj)
+  expect(q3!.subject).toBe(emojiZwj)
+})
+
+test("Normal ranked question fields remain byte-for-byte identical", () => {
+  const input = decision("copy", {
+    decisionId: "normal-copy",
+    subject: "shop|mobile\"\\test 🚀",
+    release: "later",
+  })
+  const [question] = rankQuestions([input])
+  expect(question).toMatchObject({
+    questionId: JSON.stringify(["copy", "shop|mobile\"\\test 🚀", "later"]),
+    field: "copy",
+    subject: "shop|mobile\"\\test 🚀",
+    release: "later",
+    priorityGroup: "hostingAndCopy",
+    wording: questionBank.copy.wording,
+    quoteImpact: [...questionBank.copy.quoteImpact],
+  })
+})
+
+test("Frozen dirty input objects are neither mutated nor rejected and keep decisionId and findingId untouched", () => {
+  const dirtyFinding = Object.freeze({ findingId: "find\u200B-1", findingRevision: 2 })
+  const findings = Object.freeze([dirtyFinding])
+  const dirtyDecision = Object.freeze(
+    decision("copy", {
+      decisionId: "dec\u200B-1",
+      field: "copy\u200B" as QuestionField,
+      subject: "ban\u202eners\ud83d",
+      release: "launch\u200B",
+      affectedFindings: findings,
+    }),
+  )
+  const inputs = Object.freeze([dirtyDecision])
+  const [question] = rankQuestions(inputs)
+
+  expect(dirtyDecision.field).toBe("copy\u200B")
+  expect(dirtyDecision.subject).toBe("ban\u202eners\ud83d")
+  expect(dirtyDecision.release).toBe("launch\u200B")
+  expect(dirtyDecision.decisionId).toBe("dec\u200B-1")
+  expect(dirtyFinding.findingId).toBe("find\u200B-1")
+
+  expect(question!.field).toBe("copy")
+  expect(question!.subject).toBe("banners")
+  expect(question!.release).toBe("launch")
+  expect(question!.priorityGroup).toBe("hostingAndCopy")
+  expect(question!.wording).toBe(questionBank.copy.wording)
+  expect(question!.questionId).toBe(JSON.stringify(["copy", "banners", "launch"]))
+  expect(question!.affectedDecisions).toStrictEqual([
+    {
+      decisionId: "dec\u200B-1",
+      decisionRevision: 1,
+      affectedFindings: [{ findingId: "find\u200B-1", findingRevision: 2 }],
+    },
+  ])
 })

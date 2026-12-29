@@ -14,8 +14,10 @@ import {
   UNAVAILABLE_TEAM_ADAPTERS,
   type TeamAdapters,
 } from '../app/integration/adapters';
+import { DEFAULT_TEAM_ADAPTERS } from '../app/integration/liveAdapters';
 import { appReducer, createInitialState } from '../app/state/reducer';
 import { App } from '../app/App';
+import { outputsAdapter } from '../outputs/adapter';
 
 describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks', () => {
   beforeEach(() => {
@@ -90,6 +92,57 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
       },
     });
     expect(state.project.draftRevision).toBe(revBefore);
+  });
+
+  it('ADD_FINDING: downgrades unsourced Confirmed to Unclear and keeps Missing evidence empty', () => {
+    let state = createInitialState();
+    state = appReducer(state, {
+      type: 'SET_DRAFT_TEXT',
+      text: 'Build a landing page with launch date TBD.',
+    });
+    state = appReducer(state, { type: 'REVIEW_INPUT' });
+    const src = state.project.activeRequest!;
+
+    state = appReducer(state, {
+      type: 'ADD_FINDING',
+      payload: {
+        subject: 'Unsourced scope item',
+        field: 'launchScope',
+        kind: 'deliverable',
+        value: 'Extra landing page',
+        owner: 'freelancer',
+        release: 'launch',
+        evidenceStatus: 'Confirmed',
+        evidence: null,
+      },
+    });
+    const unsourced = state.project.findings[0]!;
+    expect(unsourced.evidenceStatus).toBe('Unclear');
+    expect(unsourced.evidence).toEqual([]);
+
+    state = appReducer(state, {
+      type: 'ADD_FINDING',
+      payload: {
+        subject: 'Launch date',
+        field: 'launchDate',
+        kind: 'date',
+        value: 'Not stated',
+        owner: 'unknown',
+        release: 'launch',
+        evidenceStatus: 'Missing',
+        evidence: {
+          sourceId: src.sourceId,
+          sourceRevision: src.sourceRevision,
+          clauseId: 'cl-1',
+          start: 0,
+          end: 20,
+          quote: 'Build a landing page',
+        },
+      },
+    });
+    const missing = state.project.findings[1]!;
+    expect(missing.evidenceStatus).toBe('Missing');
+    expect(missing.evidence).toEqual([]);
   });
 
   it('AT07 / AT08 / AT19: material edit reopens only the changed finding and keeps unrelated decisions', () => {
@@ -190,6 +243,30 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
     expect(bundle.brief).not.toContain('INTERNAL-82');
     expect(bundle.checklist).not.toContain('PRIVATE-47');
     expect(bundle.questions).not.toContain('PRIVATE-47');
+
+    // Parallel check against real outputsAdapter.formatAll (with accepted item so checklist is non-empty)
+    const stateWithAccepted = appReducer(state, {
+      type: 'SET_FINDING_ACCEPTANCE',
+      findingId: 'F01',
+      acceptState: 'Accepted',
+    });
+    const realBundle = outputsAdapter.formatAll({
+      project: stateWithAccepted.project,
+      selectedQuestions: SAMPLE_SUPPLIED_QUESTIONS,
+    });
+    expect(realBundle).not.toBeNull();
+    expect(realBundle!.sourceLabel).toBe('mansi_formatter');
+    expect(realBundle!.brief).toContain('Project Brief');
+    expect(realBundle!.checklist).toContain('Website build');
+    expect(realBundle!.questions).toContain('Questions before quoting:');
+    for (const field of [
+      realBundle!.brief,
+      realBundle!.checklist,
+      realBundle!.questions,
+    ]) {
+      expect(field).not.toContain('PRIVATE-47');
+      expect(field).not.toContain('INTERNAL-82');
+    }
   });
 
   it('AT12 / stale copy: delayed clipboard completion cannot mark a newer revision copied', () => {
@@ -233,8 +310,16 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
       screen.getAllByRole('button', { name: /open example in workspace/i })[0]!
     );
 
-    // Go to Outputs step
+    // Go to Outputs step -> real mansi_formatter brief renders (no supplied preview banner)
     await user.click(screen.getByRole('button', { name: /4\s*outputs/i }));
+    expect(
+      screen.queryByText(/example preview text/i)
+    ).not.toBeInTheDocument();
+    const briefText = (
+      screen.getByLabelText(/client brief/i) as HTMLTextAreaElement
+    ).value;
+    expect(briefText).toContain('Project Brief');
+    expect(briefText).toContain('Client agreement: Unverified');
 
     // Attempt copy -> denied error, manual confirm appears
     await user.click(screen.getByRole('button', { name: /copy text/i }));
@@ -322,11 +407,23 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
     expect(state.project.decisions.F01?.acceptState).toBe('Accepted');
   });
 
-  it('AT21 / AT22: hides recovery buttons when validator unavailable and strips private state on import', () => {
+  it('AT21 / AT22: hides recovery buttons when validator unavailable and strips private state on import', async () => {
+    const user = userEvent.setup();
     render(<App adapters={UNAVAILABLE_TEAM_ADAPTERS} />);
+    await user.click(
+      screen.getAllByRole('button', { name: /open example in workspace/i })[0]!
+    );
+    await user.click(screen.getByRole('button', { name: /6\s*privacy/i }));
+
     expect(
       screen.queryByRole('button', { name: /save project file/i })
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText(/open saved file/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/save & reopen files are hidden until the file validator is connected/i)
+    ).toBeInTheDocument();
 
     // Verify reducer import strips consent, private notes, mask preview, and pending calls
     let state = appReducer(createInitialState(), {
@@ -348,6 +445,28 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
     expect(afterImport.apiConsentGranted).toBe(false);
     expect(afterImport.maskedPreviewText).toBe('');
     expect(afterImport.activeAiRequest).toBeNull();
+  });
+
+  it('AT21 / AT22: shows recovery Save/Open controls under DEFAULT_TEAM_ADAPTERS while keeping reviewApi unavailable', async () => {
+    const user = userEvent.setup();
+    render(<App adapters={DEFAULT_TEAM_ADAPTERS} />);
+    await user.click(
+      screen.getAllByRole('button', { name: /open example in workspace/i })[0]!
+    );
+    await user.click(screen.getByRole('button', { name: /6\s*privacy/i }));
+
+    expect(
+      screen.getByRole('button', { name: /save project file/i })
+    ).toBeVisible();
+    expect(
+      screen.getByLabelText(/open saved file/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/save & reopen files are hidden until the file validator is connected/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/optional external review is currently unavailable/i)
+    ).toBeVisible();
   });
 
   it('AT13 / UI6: connects real adapter hooks cleanly while working offline when unavailable', async () => {

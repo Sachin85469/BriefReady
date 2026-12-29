@@ -160,10 +160,42 @@ const EXPLICIT_DATE_PATTERNS: readonly RegExp[] = [
 ];
 
 const RELATIVE_DATE_PATTERN =
-  /\b(?:(?:by|on|this|next)\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|next\s+week|next\s+month|end\s+of\s+(?:the\s+)?(?:month|week)|this\s+weekend|this\s+week|tomorrow|later\s+this\s+month|next\s+quarter|in\s+a\s+few\s+(?:days|weeks))\b/i;
+  /\b(?:(?:by|on|this|next|due)\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|next\s+week|next\s+month|end\s+of\s+(?:the\s+)?(?:month|week)|this\s+weekend|this\s+week|tomorrow|later\s+this\s+month|next\s+quarter|in\s+a\s+few\s+(?:days|weeks))\b/i;
 
 const VAGUE_URGENCY_PATTERN =
   /\b(?:as\s+soon\s+as\s+possible|quickly|asap|soon|urgently|urgent|right\s+away|immediately)\b/i;
+
+// Split dates at clause-like boundaries (preserving numeric grouping commas)
+// so an unrelated date in one part of a reply never blocks or leaks into
+// another part that states a real launch or delivery date.
+const DATE_SCOPE_SPLIT_PATTERN =
+  /(?<!\d),|,(?!\d)|;|[\u2013\u2014]|\s+-\s+|\b(?:but|however|while|whereas|although|though|so)\b/gi;
+
+const DATE_CONJUNCT_SPLIT_PATTERN = /\band\b/gi;
+
+// Explicit launch, release, deadline, or website deliverable context.
+const STRONG_LAUNCH_DATE_CUE_PATTERN =
+  /\b(?:launch(?:es|ed|ing)?|go(?:ing)?[\s-]+live|(?:be|get|stay|set|put|is|are|was|were|it|this|that|site|website|pages?|storefront|portal|build|app)\s+live|live\s+(?:date|by|on|this|next|tomorrow|asap|soon|urgently|immediately|site|website|launch)|deadline|release(?:d|s|ing)?|roll[\s-]?out|deploy(?:ed|ing|ment)?|publish(?:ed|ing)?|handoff|hand[\s-]?over|turnaround|timeline|schedule(?:d)?|target\s+date|due\s+date|completion\s+date|cutover|soft\s+launch|hard\s+launch|mvp|v[12]|phase\s*\d+|web\s*sites?|site|web\s*apps?|landing\s+pages?|home\s*pages?|web\s*pages?|pages?|storefronts?|(?:online|web|e-?commerce)\s+stores?|portal|banner\s+images?|banners?|hero\s+images?|stock\s+(?:photos?|images?)|product\s+(?:shots?|photos?|images?)|images?|photos?|(?:final|website|site|page|home\s*page|landing\s*page)\s+copy|designs?|mockups?|prototypes?|wireframes?|layouts?|drafts?|builds?|projects?|checkouts?|payment\s+gateways?|log[\s-]?ins?|sign[\s-]?ins?|(?:user|customer|client|buyer|member)\s+accounts?|order\s+history|features?|revisions?)\b/i;
+
+// Generic schedule/delivery phrasing that counts as a launch/delivery date only
+// when the same sub-clause does not look like unrelated personal/office chatter.
+const WEAK_SCHEDULE_DATE_CUE_PATTERN =
+  /^\s*(?:please\s+)?(?:ship|deliver)\b|\b(?:(?:need|want|have)\s+(?:it|this|that|them)\s+(?:by|on|for|before|until|till|ready|done|finished|completed|built|up|out|live|shipped|delivered|published|deployed|quickly|soon|asap|urgently|immediately|right\s+away|as\s+soon\s+as\s+possible|this|next|tomorrow|end\s+of)|make\s+(?:it|that)\s+(?:by|on|for|before|this|next|end\s+of|tomorrow|asap|soon|urgent|quickly|immediately|right\s+away|as\s+soon\s+as\s+possible)|(?:can\s+we|could\s+we|shall\s+we|let['\u2019]?s)\s+(?:do|aim\s+for|target|hit|finish|complete|wrap\s+up|move|push|bump|shift|postpone|delay|reschedule)(?=\s+(?:it|this|that|by|on|for|this|next|end\s+of|tomorrow|asap|soon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d))|aim(?:ing)?\s+for|target(?:ing)?|ready\s+(?:by|for|this|next|tomorrow|asap|soon)|done\s+(?:by|this|next|tomorrow|asap|soon)|finish(?:ed)?\s+(?:it|this|that)\b|complete(?:d)?\s+(?:it|this|that)\b|wrap\s+(?:it|this|that)\s+up|finali[sz]e\s+(?:it|this|that)\b|(?:move|push|bump|shift|change|update)\s+(?:it|this|that)\s+(?:to|up|back|forward)\b|(?:postpone|delay|reschedule)(?:d|ing)?\s+(?:it|this|that)\b|ship(?:ped|ping)?\s+(?:it|this|that|on|by|next|tomorrow)\b|deliver(?:ed|ing)?\s+(?:it|this|that)\b|delivery\s+(?:date|deadline|by|this|next|tomorrow|end\s+of)\b|no\s+later\s+than|at\s+the\s+latest|finished?\s+by|completed?\s+by)\b/i;
+
+// Unrelated personal, office, or admin chatter that suppresses weak cues and
+// elliptical fallbacks (never overrides explicit launch/deliverable context).
+const NON_PROJECT_DATE_NOISE_PATTERN =
+  /\b(?:lunch|dinner|breakfast|coffee|accountants?|invoices?|receipts?|taxes?|tax\s+filing|rent|payroll|salary|office(?:s)?|wi[\s-]?fi|internet|router|printers?|laptops?|computers?|phones?|desks?|chairs?|air\s+conditioner|ac|repaired?|repair|serviced?|plumbers?|electricians?|dentists?|doctors?|hospital|clinic|vet|vacation|holiday|leave|trip|flight|airport|hotel|travel(?:ing|ling)?|party|birthday|wedding|family|parents?|kids?|dog|cat|groceries?|package|courier|furniture|kitchen|car|traffic|commute|meeting|meetings|reply|replies|respond|responding|email(?:ing)?|call(?:ing)?|text(?:ing)?|ping(?:ing)?)\b/i;
+
+// Linear prefix/suffix token strippers for short elliptical date replies such as
+// "Actually ten by Friday.", "Due Friday.", "Wait, tomorrow.", or "Can we do next week?".
+const ELLIPTICAL_DATE_PREFIX_ITEM_PATTERN = new RegExp(
+  `^(?:hi|hello|hey|thanks?|thank\\s+you|ok(?:ay)?|sure|yes|no|not|sorry|wait|well|actually|instead|also|plus|maybe|possibly|perhaps|ideally|hopefully|probably|prefer(?:red)?|please|just|hmm|oh|so|and|but|or|by|on|due|for|from|before|until|till|around|roughly|approx(?:imately)?|no\\s+later\\s+than|at\\s+the\\s+latest|latest|earliest|it['\\u2019]?s|that['\\u2019]?s|this\\s+is|it\\s+is|its|need\\s+it|we\\s+need\\s+it|i\\s+need\\s+it|want\\s+it|we\\s+want\\s+it|make\\s+it|make\\s+that|can\\s+we\\s+do(?:\\s+it)?|could\\s+we\\s+do(?:\\s+it)?|let['\\u2019]?s\\s+do(?:\\s+it)?|how\\s+about|what\\s+about|target(?:ing)?|aim(?:ing)?\\s+for|${QUANTITY_TOKEN_PATTERN_STR})(?=[\\s,!.:?\\u2013\\u2014-]|$)`,
+  'i',
+);
+
+const ELLIPTICAL_DATE_SUFFIX_ITEM_PATTERN =
+  /^(?:please|thanks?|thank\s+you|instead|works?(?:\s+for\s+(?:us|me))?|would\s+(?:work|be\s+(?:great|ideal|best))|is\s+(?:fine|good|great|best|ideal)|sounds?\s+good|if\s+possible|at\s+the\s+latest|latest|no\s+later|max|at\s+the\s+earliest|earliest|or\s+(?:earlier|later|sooner)|maybe|perhaps|ideally|actually|too|as\s+well|for\s+sure|definitely|preferred|preferable|tops)(?=[\s,!.?:\u2013\u2014-]|$)/i;
 
 const VERSION_OR_DATE_STRIP_PATTERNS: readonly RegExp[] = [
   /\b\d{4}-\d{2}-\d{2}\b/gi,
@@ -391,6 +423,140 @@ function splitSubClauses(text: string): readonly SubClauseSpan[] {
     }
   }
   return spans;
+}
+
+function splitTextSpansByPattern(
+  text: string,
+  pattern: RegExp,
+): readonly SubClauseSpan[] {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const splitter = new RegExp(pattern.source, flags);
+  const spans: SubClauseSpan[] = [];
+  let cursor = 0;
+  let m: RegExpExecArray | null;
+  while ((m = splitter.exec(text)) !== null) {
+    if (m.index > cursor) {
+      const raw = text.slice(cursor, m.index);
+      if (raw.trim().length > 0) {
+        spans.push({ start: cursor, end: m.index, text: raw });
+      }
+    }
+    cursor = m.index + m[0].length;
+    if (m[0].length === 0) {
+      splitter.lastIndex += 1;
+    }
+  }
+  if (cursor < text.length) {
+    const raw = text.slice(cursor);
+    if (raw.trim().length > 0) {
+      spans.push({ start: cursor, end: text.length, text: raw });
+    }
+  }
+  return spans;
+}
+
+function stripEllipticalItems(text: string, itemPattern: RegExp): string {
+  let remaining = text.replace(/^[\s,!.?:\u2013\u2014-]+/, '');
+  while (remaining.length > 0) {
+    const match = itemPattern.exec(remaining);
+    if (match === null || match[0].length === 0) {
+      break;
+    }
+    remaining = remaining
+      .slice(match[0].length)
+      .replace(/^[\s,!.?:\u2013\u2014-]+/, '');
+  }
+  return remaining;
+}
+
+/**
+ * Returns true when a date or urgency match sits in a genuine launch, delivery,
+ * deadline, or short elliptical reply context rather than unrelated personal,
+ * office, or admin chatter (AT10 false-positive guard).
+ */
+function isProjectDateContext(
+  clauseText: string,
+  subScopes: readonly SubClauseSpan[],
+  matchStart: number,
+  matchEnd: number,
+): boolean {
+  // Merge all sub-scopes overlapping the match so comma-containing explicit
+  // dates like "May 15, 2026" stay intact during context evaluation.
+  const overlapping = subScopes.filter(
+    (sc) => sc.start < matchEnd && matchStart < sc.end,
+  );
+  const firstScope = overlapping[0];
+  const lastScope = overlapping[overlapping.length - 1];
+  const scopeStart = firstScope?.start ?? 0;
+  const scopeEnd = lastScope?.end ?? clauseText.length;
+  const scopeText = clauseText.slice(scopeStart, scopeEnd);
+
+  // Narrow further across bare "and" conjuncts while keeping the match span
+  // intact so unrelated chatter or deliverables across "and" cannot leak.
+  const conjuncts = splitTextSpansByPattern(
+    scopeText,
+    DATE_CONJUNCT_SPLIT_PATTERN,
+  );
+  const relStart = matchStart - scopeStart;
+  const relEnd = matchEnd - scopeStart;
+  const overlappingConjuncts = conjuncts.filter(
+    (c) => c.start < relEnd && relStart < c.end,
+  );
+  const firstConjunct = overlappingConjuncts[0];
+  const lastConjunct = overlappingConjuncts[overlappingConjuncts.length - 1];
+  const conjStart = firstConjunct?.start ?? 0;
+  const conjEnd = lastConjunct?.end ?? scopeText.length;
+  const conjText = scopeText.slice(conjStart, conjEnd);
+  const localText = conjText.trim();
+
+  if (STRONG_LAUNCH_DATE_CUE_PATTERN.test(localText)) {
+    return true;
+  }
+
+  // Suppress weak cues and elliptical fallbacks when the same sub-clause
+  // contains unrelated personal, office, or admin chatter.
+  if (NON_PROJECT_DATE_NOISE_PATTERN.test(scopeText)) {
+    return false;
+  }
+
+  if (WEAK_SCHEDULE_DATE_CUE_PATTERN.test(localText)) {
+    return true;
+  }
+
+  const localPrefix = conjText.slice(0, Math.max(0, relStart - conjStart));
+  const localSuffix = conjText.slice(Math.max(0, relEnd - conjStart));
+  return (
+    stripEllipticalItems(localPrefix, ELLIPTICAL_DATE_PREFIX_ITEM_PATTERN)
+      .length === 0 &&
+    stripEllipticalItems(localSuffix, ELLIPTICAL_DATE_SUFFIX_ITEM_PATTERN)
+      .length === 0
+  );
+}
+
+function findFirstProjectDateMatch(
+  text: string,
+  pattern: RegExp,
+  subScopes: readonly SubClauseSpan[],
+): RegExpExecArray | null {
+  const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
+  const globalPattern = new RegExp(pattern.source, flags);
+  let match: RegExpExecArray | null;
+  while ((match = globalPattern.exec(text)) !== null) {
+    if (
+      isProjectDateContext(
+        text,
+        subScopes,
+        match.index,
+        match.index + match[0].length,
+      )
+    ) {
+      return match;
+    }
+    if (match[0].length === 0) {
+      globalPattern.lastIndex += 1;
+    }
+  }
+  return null;
 }
 
 function findSubClauseForRange(
@@ -1647,9 +1813,10 @@ export function compareReply(params: {
     // -----------------------------------------------------------------------
     // 5. Launch date changes & ambiguous relative dates (e.g., "by Friday")
     // -----------------------------------------------------------------------
+    const dateSubScopes = splitTextSpansByPattern(text, DATE_SCOPE_SPLIT_PATTERN);
     let matchedExplicitDate = false;
     for (const datePattern of EXPLICIT_DATE_PATTERNS) {
-      const dm = datePattern.exec(text);
+      const dm = findFirstProjectDateMatch(text, datePattern, dateSubScopes);
       if (dm !== null) {
         matchedExplicitDate = true;
         const dateEv =
@@ -1709,9 +1876,19 @@ export function compareReply(params: {
     }
 
     if (!matchedExplicitDate) {
-      const relMatch = RELATIVE_DATE_PATTERN.exec(text);
+      const relMatch = findFirstProjectDateMatch(
+        text,
+        RELATIVE_DATE_PATTERN,
+        dateSubScopes,
+      );
       const urgMatch =
-        relMatch === null ? VAGUE_URGENCY_PATTERN.exec(text) : null;
+        relMatch === null
+          ? findFirstProjectDateMatch(
+              text,
+              VAGUE_URGENCY_PATTERN,
+              dateSubScopes,
+            )
+          : null;
       const dateMatch = relMatch ?? urgMatch;
 
       if (dateMatch !== null) {

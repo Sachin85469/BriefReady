@@ -1929,10 +1929,12 @@ export function validateAndParseImportDetailed(
     ? validateSource(rawProject['reply'], 'reply', '$.project.reply', issues)
     : null;
 
+  // Accept replyCompare change/slug IDs scoped to the active reply plus manual
+  // reply-change IDs (d-reply-manual-rc-<positive-int>); isSafeIdString caps length.
   const syntheticReplyDecisionIdPattern =
     reply !== null
       ? new RegExp(
-          `^(?:d-reply-chg-${escapeRegExp(reply.sourceId)}-rev${reply.sourceRevision}-(?:ack-1|[1-9]\\d*)|d-reply-${escapeRegExp(reply.sourceId)}-[a-z0-9]+(?:-[a-z0-9]+)+-(?:launch|later|unknown)(?:-(?:[2-9]|[1-9]\\d+))?)$`
+          `^(?:d-reply-chg-${escapeRegExp(reply.sourceId)}-rev${reply.sourceRevision}-(?:ack-1|[1-9]\\d*)|d-reply-${escapeRegExp(reply.sourceId)}-[a-z0-9]+(?:-[a-z0-9]+)+-(?:launch|later|unknown)(?:-(?:[2-9]|[1-9]\\d+))?|d-reply-manual-rc-[1-9]\\d*)$`
         )
       : null;
 

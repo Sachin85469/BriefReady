@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../app/App';
+import { WORKSPACE_EXTRA } from '../app/i18n/workspaceExtra';
 
 const WALKTHROUGH_REPLY =
   'We’ll send the product shots. Please find two banner images. Customers should sign in to see their orders.';
@@ -145,11 +146,32 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
     });
     expect(firstEditor.value).toBe('Custom edited question about launch?');
 
-    // Mark brief as sent in Outputs step (note: Mansi formatter honestly shows supplied preview)
+    // Mark brief as sent in Outputs step (real Mansi outputsAdapter is live)
     await user.click(screen.getByRole('button', { name: /4\s*outputs/i }));
     expect(
-      screen.getByText(/example preview text/i)
-    ).toBeInTheDocument();
+      screen.queryByText(/example preview text/i)
+    ).not.toBeInTheDocument();
+    const briefOutput = (
+      screen.getByLabelText(/client brief/i) as HTMLTextAreaElement
+    ).value;
+    expect(briefOutput).toContain('Project Brief');
+    expect(briefOutput).toContain('Confirmed requests:');
+    expect(briefOutput).toContain('Client agreement: Unverified');
+
+    await user.click(screen.getByRole('tab', { name: /deliverables checklist/i }));
+    const checklistOutput = (
+      screen.getByLabelText(/deliverables checklist/i) as HTMLTextAreaElement
+    ).value;
+    expect(checklistOutput).toContain('Website build');
+    expect(checklistOutput).toContain('(Client agreement: unverified)');
+
+    await user.click(screen.getByRole('tab', { name: /clarification questions/i }));
+    const questionsOutput = (
+      screen.getByLabelText(/clarification questions/i) as HTMLTextAreaElement
+    ).value;
+    expect(questionsOutput).toContain('Custom edited question about launch?');
+
+    await user.click(screen.getByRole('tab', { name: /client brief/i }));
     await user.click(screen.getByRole('button', { name: /mark brief as sent/i }));
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', {
@@ -166,14 +188,22 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
       screen.getByRole('button', { name: /save reply for review/i })
     );
 
-    // Real conflict row appears in comparison table
-    expect(screen.getByText(/conflict/i)).toBeInTheDocument();
+    // Real conflict row appears in comparison table (scoped to avoid multiple matches)
+    const compareTable = screen.getByRole('table');
+    expect(
+      within(compareTable).getAllByText(/^conflict$/i).length
+    ).toBeGreaterThanOrEqual(1);
 
     // Return to Review step -> QuestionPanel surfaces conflict alert / prioritisation
     await user.click(screen.getByRole('button', { name: /2\s*review/i }));
+    const questionPanel = document.querySelector('.brq-panel') as HTMLElement | null;
+    expect(questionPanel).not.toBeNull();
     expect(
-      screen.getByRole('heading', { name: /client questions/i })
+      within(questionPanel!).getByRole('heading', { name: /client questions/i })
     ).toBeInTheDocument();
+    const conflictFlag = questionPanel!.querySelector('.brq-flag.brq-conflict');
+    expect(conflictFlag).not.toBeNull();
+    expect(conflictFlag?.textContent).toMatch(/conflict/i);
 
     // Switch interface language to Hindi -> verbatim English source stays untouched
     await user.click(screen.getAllByRole('button', { name: /language:/i })[0]!);
@@ -183,11 +213,23 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
       document.querySelector('.raw-message-view')?.textContent
     ).toContain('No login for launch.');
 
-    // Privacy step honestly shows API unavailable & hides save/reopen until Mansi delivers M3
+    // Privacy step shows real Hindi Save/Open controls while keeping API unavailable
     await user.click(screen.getByRole('button', { name: /6\s*गोपनीयता/i }));
     expect(
-      screen.queryByRole('button', { name: /save project file/i })
+      screen.getByRole('button', { name: WORKSPACE_EXTRA.hi.saveFileBtn })
+    ).toBeVisible();
+    expect(
+      screen.getByLabelText(WORKSPACE_EXTRA.hi.reopenFileBtn)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(WORKSPACE_EXTRA.hi.reopenFileBtn)
+    ).toBeVisible();
+    expect(
+      screen.queryByText(WORKSPACE_EXTRA.hi.recoveryHiddenNote)
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(WORKSPACE_EXTRA.hi.apiUnavailableNote)
+    ).toBeVisible();
 
     expect(fetchSpy).not.toHaveBeenCalled();
   });

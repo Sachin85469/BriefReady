@@ -1744,3 +1744,156 @@ describe('compareReply — Wave A S4 hardening regressions', () => {
     expect(idA1).not.toBe(idB);
   });
 });
+
+describe('compareReply — AT10 launchDate context gating', () => {
+  it.each([
+    'Thanks, I had lunch with the accountant and our office Wi-Fi is being repaired tomorrow.',
+    "I'm meeting my accountant next week.",
+    'The office printer will be fixed soon.',
+    "I'll reply quickly after lunch.",
+    'The invoice from our accountant is due tomorrow.',
+    'We moved offices this week.',
+    'Our laptop is being repaired tomorrow.',
+    'I had lunch on 2026-01-15.',
+    'Our lease expires on 15 January 2027.',
+    'My sister is visiting next month.',
+    "We're renovating the warehouse this weekend.",
+    "Thanks for the proposal, I'll read it over this weekend.",
+    "I'll get back to you soon.",
+    'Talk soon.',
+    'See you tomorrow.',
+    'My fridge broke, I need it fixed ASAP.',
+    'Our office Wi-Fi is down and we need it fixed tomorrow.',
+    "The site looks good and I'll be on vacation next week.",
+    "I'm meeting the accountant tomorrow and need it quickly.",
+    'Can we do lunch next week?',
+    "Let's do a call tomorrow.",
+    'I live nearby and will drop by tomorrow.',
+    'My rent payment is due tomorrow.',
+    'The furniture delivery is tomorrow.',
+    'Our contract renews on 01/04/2027.',
+  ])('suppresses spurious launchDate for unrelated non-launch reply %j', (replyText) => {
+    const priorPurpose = makeOpenDecision(
+      'd-purpose',
+      'purpose',
+      'Site purpose and users',
+    );
+    const sentSnapshot = makeSnapshot();
+    const project = makeBaseProject({
+      sentCopy: sentSnapshot,
+      openDecisions: [priorPurpose],
+    });
+    const reply = makeSource('rep-at10-neg', 'reply', 1, replyText);
+
+    const result = compareReply({ sentSnapshot, currentProject: project, reply });
+
+    expect(result.findings.filter((f) => f.field === 'launchDate')).toEqual([]);
+    expect(result.changes.filter((c) => c.field === 'launchDate')).toEqual([]);
+    expect(result.openDecisions.filter((d) => d.field === 'launchDate')).toEqual([]);
+    expect(result.findings).toEqual([]);
+    expect(result.updatedFindings).toEqual([]);
+    expect(result.changes).toEqual([]);
+    expect(result.invalidatedFindingIds).toEqual([]);
+    expect(result.preservedFindingIds).toEqual(['F-web-1', 'F-excl-1']);
+    expect(result.openDecisions).toEqual([priorPurpose]);
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it.each([
+    ['Actually ten by Friday.', 'by Friday'],
+    ['Launch next week.', 'next week'],
+    ['Can we go live tomorrow?', 'tomorrow'],
+    ['Deadline is end of month.', 'end of month'],
+    ['Need it live ASAP.', 'ASAP'],
+    ['Due Friday.', 'Due Friday'],
+    ['Ship this Monday.', 'this Monday'],
+    ['By Friday.', 'By Friday'],
+    ['Next week.', 'Next week'],
+    ['Can we do next week?', 'next week'],
+    ['Wait, tomorrow.', 'tomorrow'],
+    ['Please make it ASAP.', 'ASAP'],
+    ['Finish it by next month.', 'next month'],
+    ['Publish this week.', 'this week'],
+    ['Ready by Monday.', 'by Monday'],
+    ['Deliver this weekend.', 'this weekend'],
+    ["Let's target end of the week.", 'end of the week'],
+    ['We need it quickly.', 'quickly'],
+    ['Go live soon.', 'soon'],
+    ['Need the banners tomorrow.', 'tomorrow'],
+    ['We need the site quickly.', 'quickly'],
+    ['Thanks, can we go live tomorrow?', 'tomorrow'],
+  ])('preserves real relative/urgency deadline reply %j -> %j', (replyText, expectedQuote) => {
+    const sentSnapshot = makeSnapshot();
+    const project = makeBaseProject({ sentCopy: sentSnapshot });
+    const reply = makeSource('rep-at10-pos', 'reply', 1, replyText);
+
+    const result = compareReply({ sentSnapshot, currentProject: project, reply });
+
+    const dateFinding = result.findings.find((f) => f.field === 'launchDate');
+    expect(dateFinding).toBeDefined();
+    expect(dateFinding?.kind).toBe('date');
+    expect(dateFinding?.evidenceStatus).toBe('Unclear');
+    expect(dateFinding?.evidence[0]?.quote).toBe(expectedQuote);
+
+    const dateChange = result.changes.find((c) => c.field === 'launchDate');
+    expect(dateChange).toBeDefined();
+    expect(dateChange?.replyQuote).toBe(expectedQuote);
+
+    const dateDecision = result.openDecisions.find((d) => d.field === 'launchDate');
+    expect(dateDecision).toMatchObject({
+      field: 'launchDate',
+      release: 'launch',
+      hasConflict: false,
+      possibleFeeChange: false,
+    });
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it.each([
+    ['Launch on May 15, 2026.', 'May 15, 2026'],
+    ['May 15, 2026 works for us.', 'May 15, 2026'],
+    ['2026-05-01.', '2026-05-01'],
+  ])('preserves real explicit launch date reply %j -> %j', (replyText, expectedQuote) => {
+    const sentSnapshot = makeSnapshot();
+    const project = makeBaseProject({ sentCopy: sentSnapshot });
+    const reply = makeSource('rep-at10-exp', 'reply', 1, replyText);
+
+    const result = compareReply({ sentSnapshot, currentProject: project, reply });
+
+    const dateFinding = result.findings.find((f) => f.field === 'launchDate');
+    expect(dateFinding).toBeDefined();
+    expect(dateFinding?.kind).toBe('date');
+    expect(dateFinding?.evidenceStatus).toBe('Confirmed');
+    expect(dateFinding?.value).toBe(expectedQuote);
+    expect(dateFinding?.evidence[0]?.quote).toBe(expectedQuote);
+
+    const dateChange = result.changes.find((c) => c.field === 'launchDate');
+    expect(dateChange).toBeDefined();
+    expect(dateChange?.replyQuote).toBe(expectedQuote);
+    assertEvidenceSlicesExact(result, reply);
+  });
+
+  it.each([
+    ['Launch next week; office Wi-Fi is out tomorrow.', 'next week'],
+    ['Our office Wi-Fi is out tomorrow, but can we launch next week?', 'next week'],
+    ['Our office Wi-Fi is out tomorrow, and launch is next week.', 'next week'],
+    ['Our accountant approved the budget, and we need the site live tomorrow.', 'tomorrow'],
+    ['I had lunch on 2026-01-15, launch is 2026-05-01.', '2026-05-01'],
+    ['We have an office party tomorrow — please make it ASAP for the site.', 'ASAP'],
+  ])('selects only the real launch date in mixed reply %j -> %j', (replyText, expectedQuote) => {
+    const sentSnapshot = makeSnapshot();
+    const project = makeBaseProject({ sentCopy: sentSnapshot });
+    const reply = makeSource('rep-at10-mix', 'reply', 1, replyText);
+
+    const result = compareReply({ sentSnapshot, currentProject: project, reply });
+
+    const dateFindings = result.findings.filter((f) => f.field === 'launchDate');
+    expect(dateFindings).toHaveLength(1);
+    expect(dateFindings[0]?.evidence[0]?.quote).toBe(expectedQuote);
+
+    const dateChanges = result.changes.filter((c) => c.field === 'launchDate');
+    expect(dateChanges).toHaveLength(1);
+    expect(dateChanges[0]?.replyQuote).toBe(expectedQuote);
+    assertEvidenceSlicesExact(result, reply);
+  });
+});

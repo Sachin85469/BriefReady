@@ -32,6 +32,9 @@ export interface AnalysisAdapter {
     readonly clauses: readonly Clause[];
     readonly changes: readonly ReplyChangeItem[];
     readonly findings: readonly Finding[];
+    readonly openDecisions?: readonly OpenDecision[];
+    readonly updatedFindings?: readonly Finding[];
+    readonly invalidatedFindingIds?: readonly string[];
   };
   validateSuggestion(params: {
     readonly activeProject: Project;

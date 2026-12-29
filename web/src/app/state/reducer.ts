@@ -31,9 +31,14 @@ import {
   reduceQuestionSelection,
   type QuestionState,
 } from '../../questions/questionSelection';
-import type { QuestionDecision } from '../../questions/rankQuestions';
+import type { QuestionDecisionInput } from '../../questions/rankQuestions';
 import type { QuestionPanelEvent } from '../../questions/QuestionPanel';
-import { toSharedQuestions } from '../integration/liveAdapters';
+import {
+  reconcileProjectQuestionState,
+  toQuestionDecisions,
+  toQuestionOpenDecisions,
+  toSharedQuestions,
+} from '../integration/liveAdapters';
 
 export type AppView = 'landing' | 'workspace';
 
@@ -60,6 +65,7 @@ export interface EditFindingPayload {
   readonly condition: string | null;
   readonly evidenceStatus: EvidenceStatus;
   readonly isMaterialChange: boolean;
+  readonly evidence?: readonly Evidence[];
 }
 
 export interface AddFindingPayload {
@@ -78,7 +84,7 @@ export interface AppState {
   readonly project: Project;
   /** Controlled state for Kalpak's QuestionPanel (UI6). */
   readonly questionState: QuestionState | null;
-  readonly questionDecisions: readonly QuestionDecision[];
+  readonly questionDecisions: readonly QuestionDecisionInput[];
   /** Live text inside the client request editor input. */
   readonly draftText: string;
   /** Live text inside the reply input (UI4). */
@@ -158,6 +164,9 @@ export type AppAction =
       readonly clauses?: readonly Clause[];
       readonly changes?: readonly ReplyChangeItem[];
       readonly newFindings?: readonly Finding[];
+      readonly openDecisions?: readonly OpenDecision[];
+      readonly updatedFindings?: readonly Finding[];
+      readonly invalidatedFindingIds?: readonly string[];
     }
   | { readonly type: 'ADD_MANUAL_REPLY_CHANGE'; readonly item: ReplyChangeItem }
   | {
@@ -199,7 +208,7 @@ export type AppAction =
     }
   | {
       readonly type: 'SYNC_QUESTION_DECISIONS';
-      readonly decisions: readonly QuestionDecision[];
+      readonly decisions: readonly QuestionDecisionInput[];
       readonly resetMode?: boolean;
     }
   | {
@@ -246,7 +255,7 @@ export function createInitialState(): AppState {
     replyChanges: [],
     privateNotes: '',
     maskedPreviewText: '',
-    maskRevision: 0,
+    maskRevision: 1,
     apiConsentGranted: false,
     apiStatus: 'unavailable',
     activeAiRequest: null,
@@ -426,6 +435,24 @@ function applyReset(state: AppState): AppState {
     projectCounter: nextCounter,
     announcement: 'Workspace reset. A fresh blank draft is ready.',
   };
+}
+
+function nextCounterAfterIds(
+  current: number,
+  ids: readonly (string | undefined)[],
+  pattern: RegExp
+): number {
+  let next = current;
+  for (const id of ids) {
+    if (!id) continue;
+    const match = pattern.exec(id);
+    if (!match?.[1]) continue;
+    const num = Number.parseInt(match[1], 10);
+    if (Number.isSafeInteger(num) && num >= next) {
+      next = num + 1;
+    }
+  }
+  return next;
 }
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -693,11 +720,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
     case 'ADD_FINDING': {
       const { payload } = action;
       const newId = `F-manual-${state.nextFindingCounter}`;
-      // Missing findings never invent quotes.
+      // Missing findings never invent quotes; unsourced items cannot be Confirmed.
       const safeEvidence =
         payload.evidenceStatus === 'Missing' || !payload.evidence
           ? []
           : [payload.evidence];
+      const safeEvidenceStatus: EvidenceStatus =
+        payload.evidenceStatus === 'Confirmed' && safeEvidence.length === 0
+          ? 'Unclear'
+          : payload.evidenceStatus;
 
       const newFinding: Finding = {
         findingId: newId,
@@ -710,7 +741,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         owner: payload.owner,
         release: payload.release,
         condition: null,
-        evidenceStatus: payload.evidenceStatus,
+        evidenceStatus: safeEvidenceStatus,
         evidence: safeEvidence,
         priorSupportedValue: null,
       };
@@ -753,6 +784,22 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ? current.findingRevision + 1
         : current.findingRevision;
 
+      const hasNewEvidence =
+        payload.evidence !== undefined && payload.evidence.length > 0;
+      // Material edits without new supporting evidence reopen as Unclear (AT08).
+      const nextEvidenceStatus: EvidenceStatus =
+        payload.isMaterialChange &&
+        !hasNewEvidence &&
+        payload.evidenceStatus === 'Confirmed'
+          ? 'Unclear'
+          : payload.evidenceStatus;
+      const nextEvidence =
+        nextEvidenceStatus === 'Missing'
+          ? []
+          : hasNewEvidence
+            ? payload.evidence!
+            : current.evidence;
+
       const updated: Finding = {
         ...current,
         findingRevision: nextRevision,
@@ -762,9 +809,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         owner: payload.owner,
         release: payload.release,
         condition: payload.condition,
-        evidenceStatus: payload.evidenceStatus,
-        evidence:
-          payload.evidenceStatus === 'Missing' ? [] : current.evidence,
+        evidenceStatus: nextEvidenceStatus,
+        evidence: nextEvidence,
         priorSupportedValue: payload.isMaterialChange
           ? current.priorSupportedValue ?? current.value
           : current.priorSupportedValue,
@@ -794,6 +840,20 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             dependencyIds: [],
           };
 
+      const nextOpenDecisions = payload.isMaterialChange
+        ? state.project.openDecisions.map((od) =>
+            od.affectedFindingIds.includes(current.findingId)
+              ? {
+                  ...od,
+                  affectedFindingRevisions: {
+                    ...od.affectedFindingRevisions,
+                    [current.findingId]: nextRevision,
+                  },
+                }
+              : od
+          )
+        : state.project.openDecisions;
+
       return {
         ...state,
         ...invalidatePendingAi(),
@@ -801,6 +861,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...state.project,
           draftRevision: state.project.draftRevision + 1,
           findings: nextFindings,
+          openDecisions: nextOpenDecisions,
           decisions: {
             ...state.project.decisions,
             [current.findingId]: nextDecision,
@@ -910,19 +971,51 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case 'SUBMIT_REPLY': {
+      const prevReply = state.project.reply;
       const replySource: Source = {
         sourceId: `${state.project.projectId}-reply`,
         kind: 'reply',
-        sourceRevision: (state.project.reply?.sourceRevision ?? 0) + 1,
+        sourceRevision: (prevReply?.sourceRevision ?? 0) + 1,
         originalText: state.replyText,
       };
 
-      const mergedFindings = [...state.project.findings];
-      const mergedDecisions = { ...state.project.decisions };
+      const isStaleReplyEvidence = (ev: Evidence): boolean =>
+        prevReply !== null &&
+        ev.sourceId === prevReply.sourceId &&
+        ev.sourceRevision !== replySource.sourceRevision;
+
+      // Replace prior reply clauses when superseding rev N -> rev N+1 so recovery validation stays consistent.
+      const retainedClauses = prevReply
+        ? state.project.clauses.filter((c) => c.sourceId !== prevReply.sourceId)
+        : state.project.clauses;
+      const nextClauses = action.clauses
+        ? [...retainedClauses, ...action.clauses]
+        : retainedClauses;
+
+      const candidateFindings: Finding[] = [...state.project.findings];
+      const mergedDecisions: Record<string, typeof state.project.decisions[string]> = {
+        ...state.project.decisions,
+      };
+      const reopenedIds = new Set<string>(action.invalidatedFindingIds ?? []);
+
+      if (action.updatedFindings) {
+        for (const uf of action.updatedFindings) {
+          const existingIdx = candidateFindings.findIndex(
+            (f) => f.findingId === uf.findingId
+          );
+          if (existingIdx !== -1) {
+            candidateFindings[existingIdx] = uf;
+          } else {
+            candidateFindings.push(uf);
+          }
+          reopenedIds.add(uf.findingId);
+        }
+      }
+
       if (action.newFindings) {
         for (const nf of action.newFindings) {
-          if (!mergedFindings.some((f) => f.findingId === nf.findingId)) {
-            mergedFindings.push(nf);
+          if (!candidateFindings.some((f) => f.findingId === nf.findingId)) {
+            candidateFindings.push(nf);
             mergedDecisions[nf.findingId] = {
               findingId: nf.findingId,
               reviewedRevision: nf.findingRevision,
@@ -935,6 +1028,90 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         }
       }
 
+      // Strip evidence from any superseded reply revision; drop reply-only findings with no remaining evidence.
+      const mergedFindings: Finding[] = [];
+      const supersededReplyFindingIds = new Set<string>();
+      for (const finding of candidateFindings) {
+        const hadStaleReplyEvidence = finding.evidence.some(isStaleReplyEvidence);
+        const remainingEvidence = hadStaleReplyEvidence
+          ? finding.evidence.filter((ev) => !isStaleReplyEvidence(ev))
+          : finding.evidence;
+        if (hadStaleReplyEvidence && remainingEvidence.length === 0) {
+          supersededReplyFindingIds.add(finding.findingId);
+          delete mergedDecisions[finding.findingId];
+          continue;
+        }
+        const cleanedFinding = hadStaleReplyEvidence
+          ? {
+              ...finding,
+              evidence: remainingEvidence,
+            }
+          : finding;
+        mergedFindings.push(cleanedFinding);
+      }
+
+      const liveFindingById = new Map(
+        mergedFindings.map((f) => [f.findingId, f])
+      );
+
+      for (const findingId of reopenedIds) {
+        const liveFinding = liveFindingById.get(findingId);
+        if (!liveFinding) continue;
+        const prevDecision = mergedDecisions[findingId];
+        mergedDecisions[findingId] = {
+          findingId,
+          reviewedRevision: liveFinding.findingRevision,
+          acceptState: 'Pending',
+          agreementState: 'Unverified',
+          conflictEvidence: prevDecision?.conflictEvidence ?? [],
+          dependencyIds: prevDecision?.dependencyIds ?? [],
+        };
+      }
+
+      const nextDecisions: Record<string, typeof state.project.decisions[string]> = {};
+      for (const [key, decision] of Object.entries(mergedDecisions)) {
+        if (!liveFindingById.has(key)) continue;
+        nextDecisions[key] = {
+          ...decision,
+          conflictEvidence: prevReply
+            ? decision.conflictEvidence.filter((ev) => !isStaleReplyEvidence(ev))
+            : decision.conflictEvidence,
+          dependencyIds: decision.dependencyIds.filter((depId) =>
+            liveFindingById.has(depId)
+          ),
+        };
+      }
+
+      const sourceOpenDecisions =
+        action.openDecisions ?? state.project.openDecisions;
+      const nextOpenDecisions: OpenDecision[] = [];
+      for (const od of sourceOpenDecisions) {
+        const filteredIds = od.affectedFindingIds.filter((id) =>
+          liveFindingById.has(id)
+        );
+        if (od.affectedFindingIds.length > 0 && filteredIds.length === 0) {
+          continue;
+        }
+        const nextRevisions: Record<string, number> = {};
+        for (const id of filteredIds) {
+          const liveFinding = liveFindingById.get(id)!;
+          const rawRev = od.affectedFindingRevisions[id] ?? liveFinding.findingRevision;
+          nextRevisions[id] = Math.min(rawRev, liveFinding.findingRevision);
+        }
+        nextOpenDecisions.push({
+          ...od,
+          affectedFindingIds: filteredIds,
+          affectedFindingRevisions: nextRevisions,
+        });
+      }
+
+      const nextOpenDecisionIds = new Set(
+        nextOpenDecisions.map((d) => d.decisionId)
+      );
+      const nextQuestions = state.project.questions.filter((q) =>
+        q.affectedDecisionIds.every((id) => nextOpenDecisionIds.has(id))
+      );
+
       return {
         ...state,
         ...invalidatePendingAi(),
@@ -942,15 +1119,21 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...state.project,
           draftRevision: state.project.draftRevision + 1,
           reply: replySource,
-          clauses: action.clauses
-            ? [...state.project.clauses, ...action.clauses]
-            : state.project.clauses,
+          clauses: nextClauses,
           findings: mergedFindings,
-          decisions: mergedDecisions,
+          openDecisions: nextOpenDecisions,
+          decisions: nextDecisions,
+          questions: nextQuestions,
         },
+        selectedFindingId:
+          state.selectedFindingId &&
+          supersededReplyFindingIds.has(state.selectedFindingId)
+            ? null
+            : state.selectedFindingId,
         replyChanges: action.changes ?? [],
         lastCopyStatus: 'idle',
-        announcement: 'Client reply saved for comparison. Existing accepted work was preserved.',
+        announcement:
+          'Client reply saved for comparison. Existing accepted work was preserved.',
       };
     }
 
@@ -982,9 +1165,18 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case 'SET_API_CONSENT':
+      if (!action.granted) {
+        return {
+          ...state,
+          apiConsentGranted: false,
+          activeAiRequest: null,
+          pendingSuggestions: [],
+          apiStatus: state.apiStatus === 'pending' ? 'idle' : state.apiStatus,
+        };
+      }
       return {
         ...state,
-        apiConsentGranted: action.granted,
+        apiConsentGranted: true,
       };
 
     case 'START_API_REQUEST': {
@@ -1024,15 +1216,28 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
 
     case 'RECEIVE_API_SUGGESTIONS': {
-      // Strict DEV-10 stale response guard: reject mismatched session, draft, source, or mask revision.
+      // Strict DEV-10 stale & consent guard: require active granted consent/permission and matching session, draft, source (request or reply), and mask revision.
       const activeReq = state.activeAiRequest;
-      const activeSrcRev = state.project.activeRequest?.sourceRevision;
+      const reqSource = state.project.activeRequest;
+      const replySource = state.project.reply;
+      const matchesSourceRevision =
+        activeReq !== null &&
+        ((reqSource !== null &&
+          activeReq.sourceRevisions[reqSource.sourceId] ===
+            reqSource.sourceRevision &&
+          action.sourceRevision === reqSource.sourceRevision) ||
+          (replySource !== null &&
+            activeReq.sourceRevisions[replySource.sourceId] ===
+              replySource.sourceRevision &&
+            action.sourceRevision === replySource.sourceRevision));
       if (
+        !state.apiConsentGranted ||
         !activeReq ||
+        activeReq.permissionState !== 'granted' ||
         activeReq.requestId !== action.requestId ||
         action.projectId !== state.project.projectId ||
         action.draftRevision !== state.project.draftRevision ||
-        action.sourceRevision !== activeSrcRev ||
+        !matchesSourceRevision ||
         action.maskRevision !== state.maskRevision
       ) {
         return {
@@ -1075,25 +1280,63 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'APPLY_VALIDATED_IMPORT': {
       // Never restore consent, pending requests, private notes, mask maps, or secrets.
+      const imported = action.project;
+      const nextFindingCounter = nextCounterAfterIds(
+        state.nextFindingCounter,
+        imported.findings.map((f) => f.findingId),
+        /^F-manual-(\d+)$/
+      );
+      const nextSnapshotCounter = nextCounterAfterIds(
+        state.nextSnapshotCounter,
+        [imported.lastCopy?.snapshotId, imported.sentCopy?.snapshotId],
+        /^snap-(\d+)$/
+      );
+      const hasImportedOpenDecisions = imported.openDecisions.length > 0;
+      const nextQuestionDecisions = hasImportedOpenDecisions
+        ? toQuestionDecisions({
+            openDecisions: imported.openDecisions,
+            findings: imported.findings,
+          })
+        : [];
+      const nextQuestionState = hasImportedOpenDecisions
+        ? reconcileProjectQuestionState({
+            openDecisions: toQuestionOpenDecisions({
+              openDecisions: imported.openDecisions,
+              findings: imported.findings,
+            }),
+            existingQuestions: imported.questions,
+            draftRevision: imported.draftRevision,
+          })
+        : null;
+      const nextProject: Project = nextQuestionState
+        ? {
+            ...imported,
+            questions: toSharedQuestions(nextQuestionState),
+          }
+        : imported;
+
       return {
         ...state,
         ...invalidatePendingAi(),
-        project: action.project,
-        draftText: action.project.activeRequest?.originalText ?? '',
-        replyText: action.project.reply?.originalText ?? '',
+        project: nextProject,
+        draftText: imported.activeRequest?.originalText ?? '',
+        replyText: imported.reply?.originalText ?? '',
         privateNotes: '',
         maskedPreviewText: '',
         replyChanges: [],
-        questionState: null,
-        questionDecisions: [],
+        questionState: nextQuestionState,
+        questionDecisions: nextQuestionDecisions,
         lastCopyStatus: 'idle',
         lastCopyToken: null,
-        analysisMode: action.project.activeRequest
-          ? action.project.findings.length > 0
+        nextFindingCounter,
+        nextSnapshotCounter,
+        analysisMode: imported.activeRequest
+          ? imported.activeRequest.sourceId === SAMPLE_SOURCE.sourceId
             ? 'sample_fixture'
             : 'unanalysed_live_input'
           : 'empty',
-        announcement: 'Imported saved project. Please review decisions and grant fresh permissions if needed.',
+        announcement:
+          'Imported saved project. Please review decisions and grant fresh permissions if needed.',
       };
     }
 
@@ -1175,7 +1418,25 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
-    case 'TOGGLE_QUESTION_SELECTED':
+    case 'TOGGLE_QUESTION_SELECTED': {
+      const target = state.project.questions.find(
+        (q) => q.questionId === action.questionId
+      );
+      if (!target) {
+        return state;
+      }
+      if (!target.selected) {
+        const selectedCount = state.project.questions.filter(
+          (q) => q.selected
+        ).length;
+        if (selectedCount >= 3) {
+          return {
+            ...state,
+            announcement:
+              'You can select at most 3 questions. Remove one before adding another.',
+          };
+        }
+      }
       return {
         ...state,
         project: {
@@ -1187,6 +1448,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ),
         },
       };
+    }
 
     case 'EDIT_QUESTION_WORDING':
       return {

@@ -674,9 +674,8 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  // Upstream Khushi gap tracked honestly via it.fails (passes while reducer.ts:734 keeps Confirmed;
-  // automatically alerts once EDIT_FINDING auto-downgrades material edits without new evidence to Unclear).
-  it.fails('AT08 known reducer gap (reducer.ts:734): material edit without manually changing Evidence status should auto-downgrade to Unclear', async () => {
+  // Fixed in reducer.ts (EDIT_FINDING auto-downgrades material edits without new evidence to Unclear while preserving Missing).
+  it('AT08: material edit without manually changing Evidence status auto-downgrades to Unclear, keeps Missing as Missing, and drops only the edited item from Accepted Deliverables Checklist', async () => {
     const user = userEvent.setup();
     const inputText = 'Build a modern website. Please find two banner images.';
 
@@ -694,6 +693,14 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
       target: { value: inputText },
     });
     await user.click(screen.getByRole('button', { name: /review request/i }));
+
+    // Accept both Website build and Banner images
+    const websiteCard = findCardMatching(/website build/i);
+    await user.click(
+      within(websiteCard).getByRole('button', {
+        name: /^accept\s+website build$/i,
+      }),
+    );
 
     const bannerCard = findCardMatching(/banner images/i);
     await user.click(
@@ -714,7 +721,45 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
     await user.click(within(bannerCardToEdit).getByRole('button', { name: /save changes/i }));
 
     const bannerCardAfter = findCardMatching(/banner images/i);
+    expect(bannerCardAfter.textContent).toMatch(/pending/i);
     expect(bannerCardAfter.textContent).toMatch(/unclear/i);
+    expect(bannerCardAfter.textContent).toMatch(/previous value:/i);
+    expect(bannerCardAfter.querySelector('.status-badge--confirmed')).toBeNull();
+    expect(bannerCardAfter.querySelector('.status-badge--unclear')).not.toBeNull();
+    expect(bannerCardAfter.querySelector('.status-badge--pending')).not.toBeNull();
+
+    // Unrelated Website build remains Accepted
+    const websiteCardAfter = findCardMatching(/website build/i);
+    expect(
+      within(websiteCardAfter).getByRole('button', {
+        name: /accepted\s+website build/i,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    // Editing a Missing finding with isMaterialChange: true keeps Missing (never flips to Unclear)
+    const budgetCardToEdit = findCardMatching(/budget/i);
+    expect(budgetCardToEdit.querySelector('.status-badge--missing')).not.toBeNull();
+    await user.click(within(budgetCardToEdit).getByRole('button', { name: /^edit$/i }));
+    fireEvent.change(within(budgetCardToEdit).getByLabelText(/details/i), {
+      target: { value: 'Budget still not stated' },
+    });
+    const budgetMaterialCheckbox = within(budgetCardToEdit).getByRole('checkbox');
+    expect(budgetMaterialCheckbox).toBeChecked();
+    await user.click(within(budgetCardToEdit).getByRole('button', { name: /save changes/i }));
+
+    const budgetCardAfter = findCardMatching(/budget/i);
+    expect(budgetCardAfter.querySelector('.status-badge--missing')).not.toBeNull();
+    expect(budgetCardAfter.querySelector('.status-badge--unclear')).toBeNull();
+    expect(budgetCardAfter.querySelector('.status-badge--confirmed')).toBeNull();
+
+    // Banner images is removed from Accepted Deliverables Checklist while Website build stays
+    await user.click(screen.getByRole('button', { name: /4\s*outputs/i }));
+    await user.click(screen.getByRole('tab', { name: /deliverables checklist/i }));
+    const checklistAfter = (
+      screen.getByLabelText(/deliverables checklist/i) as HTMLTextAreaElement
+    ).value;
+    expect(checklistAfter).toMatch(/Website build/i);
+    expect(checklistAfter).not.toMatch(/Banner images/i);
   });
 
   it('AT09 / DEV-06: DEV-02 request -> accept Website pages -> mark sent -> reply with sign-in orders -> shows access conflict and order scope while Website pages stays Accepted', async () => {
