@@ -26,6 +26,15 @@ import {
   type SuggestedFinding,
 } from '../../contracts';
 
+import {
+  createQuestionState,
+  reduceQuestionSelection,
+  type QuestionState,
+} from '../../questions/questionSelection';
+import type { QuestionDecision } from '../../questions/rankQuestions';
+import type { QuestionPanelEvent } from '../../questions/QuestionPanel';
+import { toSharedQuestions } from '../integration/liveAdapters';
+
 export type AppView = 'landing' | 'workspace';
 
 export type ValidationErrorCode = 'BLANK_INPUT' | 'TOO_LONG';
@@ -67,6 +76,9 @@ export interface AddFindingPayload {
 export interface AppState {
   readonly activeView: AppView;
   readonly project: Project;
+  /** Controlled state for Kalpak's QuestionPanel (UI6). */
+  readonly questionState: QuestionState | null;
+  readonly questionDecisions: readonly QuestionDecision[];
   /** Live text inside the client request editor input. */
   readonly draftText: string;
   /** Live text inside the reply input (UI4). */
@@ -185,6 +197,15 @@ export type AppAction =
       readonly type: 'SET_QUESTIONS';
       readonly questions: readonly Question[];
     }
+  | {
+      readonly type: 'SYNC_QUESTION_DECISIONS';
+      readonly decisions: readonly QuestionDecision[];
+      readonly resetMode?: boolean;
+    }
+  | {
+      readonly type: 'QUESTION_PANEL_EVENT';
+      readonly event: QuestionPanelEvent;
+    }
   | { readonly type: 'TOGGLE_QUESTION_SELECTED'; readonly questionId: string }
   | {
       readonly type: 'EDIT_QUESTION_WORDING';
@@ -218,6 +239,8 @@ export function createInitialState(): AppState {
   return {
     activeView: 'landing',
     project: createEmptyProject(1),
+    questionState: null,
+    questionDecisions: [],
     draftText: '',
     replyText: '',
     replyChanges: [],
@@ -335,6 +358,8 @@ function applySampleFixture(state: AppState, openWorkspace: boolean): AppState {
     ...invalidatePendingAi(),
     activeView: openWorkspace ? 'workspace' : state.activeView,
     project: nextProject,
+    questionState: null,
+    questionDecisions: [],
     draftText: SAMPLE_REQUEST_TEXT,
     replyText: '',
     replyChanges: [],
@@ -362,6 +387,8 @@ function applyTemplateText(
     ...invalidatePendingAi(),
     activeView: openWorkspace ? 'workspace' : state.activeView,
     project: createEmptyProject(nextCounter),
+    questionState: null,
+    questionDecisions: [],
     draftText: text,
     replyText: '',
     replyChanges: [],
@@ -383,6 +410,8 @@ function applyReset(state: AppState): AppState {
     ...state,
     ...invalidatePendingAi(),
     project: createEmptyProject(nextCounter),
+    questionState: null,
+    questionDecisions: [],
     draftText: '',
     replyText: '',
     replyChanges: [],
@@ -480,6 +509,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         },
         lastCopyStatus: 'idle',
         analysisMode: 'unanalysed_live_input',
+        questionState: null,
+        questionDecisions: [],
         selectedFindingId: null,
         validationError: null,
         announcement: `Captured your request locally as source revision ${nextSourceRevision}. Automated extraction is not wired in UI1, so no fictional sample findings are shown.`,
@@ -1053,6 +1084,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         privateNotes: '',
         maskedPreviewText: '',
         replyChanges: [],
+        questionState: null,
+        questionDecisions: [],
         lastCopyStatus: 'idle',
         lastCopyToken: null,
         analysisMode: action.project.activeRequest
@@ -1064,7 +1097,19 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
-    case 'APPLY_ANALYSIS_RESULT':
+    case 'APPLY_ANALYSIS_RESULT': {
+      const nextDecisions: Record<string, typeof state.project.decisions[string]> = {};
+      for (const finding of action.findings) {
+        const existing = state.project.decisions[finding.findingId];
+        nextDecisions[finding.findingId] = existing ?? {
+          findingId: finding.findingId,
+          reviewedRevision: finding.findingRevision,
+          acceptState: 'Pending',
+          agreementState: 'Unverified',
+          conflictEvidence: [],
+          dependencyIds: [],
+        };
+      }
       return {
         ...state,
         project: {
@@ -1072,8 +1117,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           clauses: action.clauses,
           findings: action.findings,
           openDecisions: action.openDecisions,
+          decisions: nextDecisions,
         },
+        selectedFindingId: action.findings[0]?.findingId ?? null,
       };
+    }
 
     case 'SET_QUESTIONS':
       return {
@@ -1083,6 +1131,49 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           questions: action.questions,
         },
       };
+
+    case 'SYNC_QUESTION_DECISIONS': {
+      const nextQState =
+        action.resetMode || !state.questionState
+          ? createQuestionState(action.decisions, state.project.draftRevision)
+          : reduceQuestionSelection(state.questionState, {
+              type: 'decisionsChanged',
+              draftRevision: state.project.draftRevision,
+              decisions: action.decisions,
+            });
+      return {
+        ...state,
+        questionState: nextQState,
+        questionDecisions: action.decisions,
+        project: {
+          ...state.project,
+          questions: toSharedQuestions(nextQState),
+        },
+      };
+    }
+
+    case 'QUESTION_PANEL_EVENT': {
+      const { event } = action;
+      if (event.type === 'focusFinding') {
+        return {
+          ...state,
+          selectedFindingId: event.findingId,
+          announcement: `Focused ${event.findingId} in review.`,
+        };
+      }
+      if (!state.questionState) {
+        return state;
+      }
+      const nextQState = reduceQuestionSelection(state.questionState, event);
+      return {
+        ...state,
+        questionState: nextQState,
+        project: {
+          ...state.project,
+          questions: toSharedQuestions(nextQState),
+        },
+      };
+    }
 
     case 'TOGGLE_QUESTION_SELECTED':
       return {

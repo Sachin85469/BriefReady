@@ -382,7 +382,7 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
 
   it('UI4: handles manual reply change entry and resolution without affecting unrelated work', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    render(<App adapters={UNAVAILABLE_TEAM_ADAPTERS} />);
     await user.click(
       screen.getAllByRole('button', { name: /open example in workspace/i })[0]!
     );

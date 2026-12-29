@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MAX_REQUEST_LENGTH, SAMPLE_REQUEST_TEXT } from '../contracts';
+import { UNAVAILABLE_TEAM_ADAPTERS } from '../app/integration/adapters';
 import { LANGUAGE_STORAGE_KEY } from '../app/i18n';
 import { App } from '../app/App';
 
@@ -107,7 +108,7 @@ describe('BriefReady refined UI1 frontend', () => {
 
   it('lets users select organised examples without fabricating findings for non-walkthrough examples', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    render(<App adapters={UNAVAILABLE_TEAM_ADAPTERS} />);
 
     // Enter workspace and select Bakery website from desktop sidebar
     await user.click(screen.getByRole('button', { name: /^get started$/i }));
@@ -164,7 +165,7 @@ describe('BriefReady refined UI1 frontend', () => {
 
   it('supports mobile menu Escape dismissal, AT02 validation and documented walkthrough flow', async () => {
     const user = userEvent.setup();
-    render(<App />);
+    render(<App adapters={UNAVAILABLE_TEAM_ADAPTERS} />);
 
     // Mobile drawer toggle + Escape focus return
     const menuBtn = screen.getByRole('button', { name: /open menu/i });

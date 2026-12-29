@@ -1,25 +1,51 @@
 import type { Question } from '../../contracts';
-import type { QuestionPanelActions } from '../integration/adapters';
+import {
+  QuestionPanel,
+  type QuestionPanelEvent,
+} from '../../questions/QuestionPanel';
+import type { QuestionState } from '../../questions/questionSelection';
+import type { QuestionDecision } from '../../questions/rankQuestions';
 import { useLanguage } from '../i18n';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 
 interface QuestionPanelSlotProps {
   readonly questions: readonly Question[];
-  readonly actions: QuestionPanelActions;
+  readonly questionState: QuestionState | null;
+  readonly questionDecisions: readonly QuestionDecision[];
+  readonly draftRevision: number;
   readonly isModuleConnected: boolean;
+  readonly onPanelEvent: (event: QuestionPanelEvent) => void;
+  readonly onToggleLegacyQuestion: (questionId: string) => void;
 }
 
 /**
- * Controlled integration slot for Kalpak's Q4 question panel.
- * Stores zero ranking or generation logic.
+ * Mounts Kalpak's real controlled QuestionPanel when connected via UI6.
+ * Applies our scoped `.brq-theme-bridge` styles without modifying Kalpak's module.
  */
 export function QuestionPanelSlot({
   questions,
-  actions,
+  questionState,
+  questionDecisions,
+  draftRevision,
   isModuleConnected,
+  onPanelEvent,
+  onToggleLegacyQuestion,
 }: QuestionPanelSlotProps) {
   const { language } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
+
+  if (isModuleConnected && questionState) {
+    return (
+      <div className="ws-surface brq-theme-bridge">
+        <QuestionPanel
+          decisions={questionDecisions}
+          draftRevision={draftRevision}
+          state={questionState}
+          onEvent={onPanelEvent}
+        />
+      </div>
+    );
+  }
 
   return (
     <section className="ws-surface workspace-stack" aria-labelledby="q-slot-heading">
@@ -28,7 +54,7 @@ export function QuestionPanelSlot({
           {tx.questionSlotTitle}
         </h2>
       </div>
-      {!isModuleConnected && questions.length === 0 ? (
+      {questions.length === 0 ? (
         <p className="decision-note">{tx.questionSlotNote}</p>
       ) : (
         <ul className="decision-cards">
@@ -38,7 +64,7 @@ export function QuestionPanelSlot({
                 <input
                   type="checkbox"
                   checked={q.selected}
-                  onChange={() => actions.onToggleSelect(q.questionId)}
+                  onChange={() => onToggleLegacyQuestion(q.questionId)}
                 />
                 <span>{q.wording}</span>
               </label>

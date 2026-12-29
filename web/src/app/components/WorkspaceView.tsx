@@ -48,6 +48,7 @@ import { ExampleLibrary } from './ExampleLibrary';
 import { OutputPreviewPanel } from './OutputPreviewPanel';
 import { PrivacyPanel } from './PrivacyPanel';
 import { QuestionPanelSlot } from './QuestionPanelSlot';
+import type { QuestionPanelEvent } from '../../questions/QuestionPanel';
 import { ReplyPanel } from './ReplyPanel';
 import { StatusBadge } from './StatusBadge';
 
@@ -96,8 +97,7 @@ interface WorkspaceViewProps {
   readonly onDismissSuggestion: (suggestionId: string) => void;
   readonly onImportProject: (project: Project) => void;
   readonly onToggleQuestionSelected: (questionId: string) => void;
-  readonly onEditQuestionWording: (questionId: string, wording: string) => void;
-  readonly onSwapQuestions: (dropId: string, pickId: string) => void;
+  readonly onQuestionPanelEvent: (event: QuestionPanelEvent) => void;
 }
 
 function getLinkedFindingForClause(
@@ -173,8 +173,7 @@ export function WorkspaceView({
   onDismissSuggestion,
   onImportProject,
   onToggleQuestionSelected,
-  onEditQuestionWording,
-  onSwapQuestions,
+  onQuestionPanelEvent,
 }: WorkspaceViewProps) {
   const { language, t } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
@@ -577,7 +576,7 @@ export function WorkspaceView({
               </div>
             )}
 
-            {state.analysisMode === 'unanalysed_live_input' && (
+            {state.analysisMode === 'unanalysed_live_input' && !adapters.analysis.available && (
               <div className="inline-info" role="status">
                 <Info size={17} aria-hidden="true" />
                 <div>
@@ -1227,16 +1226,20 @@ export function WorkspaceView({
               </div>
             </div>
 
-            {/* Controlled question slot ready for Kalpak's Q4 module */}
+            {/* Controlled real QuestionPanel from Kalpak (Q4) */}
             <QuestionPanelSlot
               questions={state.project.questions}
+              questionState={state.questionState}
+              questionDecisions={state.questionDecisions}
+              draftRevision={state.project.draftRevision}
               isModuleConnected={adapters.questions.available}
-              actions={{
-                onToggleSelect: onToggleQuestionSelected,
-                onEditWording: onEditQuestionWording,
-                onSwap: onSwapQuestions,
-                onFocusFinding: handleJumpToFinding,
+              onPanelEvent={(event) => {
+                onQuestionPanelEvent(event);
+                if (event.type === 'focusFinding') {
+                  handleJumpToFinding(event.findingId);
+                }
               }}
+              onToggleLegacyQuestion={onToggleQuestionSelected}
             />
 
             <div className="ws-action-row">

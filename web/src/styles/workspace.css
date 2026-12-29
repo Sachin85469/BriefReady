@@ -244,3 +244,88 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Theme bridge so Kalpak's QuestionPanel matches BriefReady's white/navy/blue system
+   without modifying teammate-owned QuestionPanel.css */
+.brq-theme-bridge .brq-panel {
+  --brq-ink: var(--color-ink);
+  --brq-muted: var(--color-ink-secondary);
+  --brq-green: var(--color-blue);
+  --brq-rule: var(--color-border);
+  font-family: var(--font-body);
+}
+
+.brq-theme-bridge .brq-panel :is(h2, h3) {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.brq-theme-bridge .brq-panel h2 {
+  font-size: clamp(1.35rem, 1.15rem + 0.6vw, 1.65rem);
+}
+
+.brq-theme-bridge .brq-panel h3 {
+  font-size: 1.05rem;
+}
+
+.brq-theme-bridge .brq-header {
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: var(--sp-4);
+}
+
+.brq-theme-bridge .brq-panel button {
+  border-color: var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink);
+}
+
+.brq-theme-bridge .brq-panel button:hover {
+  background-color: var(--color-blue-soft);
+  border-color: var(--color-blue);
+  color: var(--color-blue);
+}
+
+.brq-theme-bridge .brq-panel .brq-link {
+  color: var(--color-blue);
+  border: 0;
+  background: transparent;
+}
+
+.brq-theme-bridge .brq-panel :is(button, textarea):focus-visible {
+  outline: 3px solid var(--color-blue);
+  outline-offset: 2px;
+}
+
+.brq-theme-bridge .brq-panel textarea {
+  border-color: var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+}
+
+.brq-theme-bridge .brq-flag {
+  background-color: var(--color-amber-bg);
+  color: var(--color-amber-ink);
+  border: 1px solid var(--color-amber-border);
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+
+.brq-theme-bridge .brq-review {
+  background-color: var(--color-amber-bg);
+  color: var(--color-amber-ink);
+  border-inline-start-color: var(--color-amber);
+  border-radius: var(--radius-sm);
+}
+
+.brq-theme-bridge .brq-swap {
+  background-color: var(--color-blue-soft);
+  border-radius: var(--radius-sm);
+}
+
+.brq-theme-bridge .brq-quote {
+  background-color: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-blue);
+  border-radius: var(--radius-md);
+}

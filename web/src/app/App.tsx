@@ -1,9 +1,11 @@
 import { useEffect, useReducer, useRef } from 'react';
+import { SAMPLE_REQUEST_TEXT, SAMPLE_SOURCE } from '../contracts';
 import type { ExampleRequestItem } from './data/exampleLibrary';
+import type { TeamAdapters } from './integration/adapters';
 import {
-  UNAVAILABLE_TEAM_ADAPTERS,
-  type TeamAdapters,
-} from './integration/adapters';
+  DEFAULT_TEAM_ADAPTERS,
+  toQuestionDecisions,
+} from './integration/liveAdapters';
 import { LanguageProvider, useLanguage, type TranslationDict } from './i18n';
 import {
   appReducer,
@@ -48,13 +50,19 @@ function localizeAnnouncement(raw: string, t: TranslationDict): string {
     return t.announcements.cannotAccept;
   }
   if (raw.includes('accepted as a deliverable')) {
-    return `${t.workspace.subjects['Website build']} ${t.announcements.accepted}`;
+    return raw.includes('Website build')
+      ? `${t.workspace.subjects['Website build']} ${t.announcements.accepted}`
+      : raw;
   }
   if (raw.includes('declined')) {
-    return `${t.workspace.subjects['Website build']} ${t.announcements.declined}`;
+    return raw.includes('Website build')
+      ? `${t.workspace.subjects['Website build']} ${t.announcements.declined}`
+      : raw;
   }
   if (raw.includes('returned to pending')) {
-    return `${t.workspace.subjects['Website build']} ${t.announcements.returnedPending}`;
+    return raw.includes('Website build')
+      ? `${t.workspace.subjects['Website build']} ${t.announcements.returnedPending}`
+      : raw;
   }
   return raw;
 }
@@ -116,9 +124,56 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // Keep Kalpak's controlled QuestionPanel reconciled after edits, acceptances, or replies.
+  useEffect(() => {
+    if (!adapters.questions.available || !state.project.activeRequest) return;
+    if (state.project.openDecisions.length === 0 && state.replyChanges.length === 0) {
+      return;
+    }
+    const nextDecisions = toQuestionDecisions({
+      openDecisions: state.project.openDecisions,
+      findings: state.project.findings,
+      replyChanges: state.replyChanges,
+      decisionRevision: Math.max(1, state.project.draftRevision),
+    });
+    dispatch({
+      type: 'SYNC_QUESTION_DECISIONS',
+      decisions: nextDecisions,
+    });
+    // Trigger strictly on draftRevision or reply-change count shifts to avoid loops.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    adapters.questions.available,
+    state.project.activeRequest?.sourceId,
+    state.project.activeRequest?.sourceRevision,
+    state.project.draftRevision,
+    state.replyChanges.length,
+  ]);
+
   const handleSelectExample = (item: ExampleRequestItem) => {
     if (item.hasSampleAnalysis) {
       dispatch({ type: 'REQUEST_LOAD_EXAMPLE', openWorkspace: true });
+      // When real analysis is connected and the draft is blank, populate real findings + questions.
+      if (adapters.analysis.available && state.draftText.trim().length === 0) {
+        const result = adapters.analysis.analyzeRequest(SAMPLE_SOURCE);
+        dispatch({
+          type: 'APPLY_ANALYSIS_RESULT',
+          clauses: result.clauses,
+          findings: result.findings,
+          openDecisions: result.openDecisions,
+        });
+        if (adapters.questions.available) {
+          dispatch({
+            type: 'SYNC_QUESTION_DECISIONS',
+            resetMode: true,
+            decisions: toQuestionDecisions({
+              openDecisions: result.openDecisions,
+              findings: result.findings,
+              decisionRevision: 1,
+            }),
+          });
+        }
+      }
     } else {
       dispatch({
         type: 'REQUEST_LOAD_TEMPLATE',
@@ -129,15 +184,22 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
   };
 
   const handleReviewSubmit = () => {
+    const isUnchangedSample =
+      state.analysisMode === 'sample_fixture' &&
+      state.project.activeRequest?.sourceId === SAMPLE_SOURCE.sourceId &&
+      state.draftText === SAMPLE_REQUEST_TEXT;
+
     dispatch({ type: 'REVIEW_INPUT' });
-    // Connect Sachin's real analysis adapter when available.
+
     if (adapters.analysis.available && state.draftText.trim().length > 0) {
-      const source = {
-        sourceId: `${state.project.projectId}-req`,
-        kind: 'request' as const,
-        sourceRevision: (state.project.activeRequest?.sourceRevision ?? 0) + 1,
-        originalText: state.draftText,
-      };
+      const source = isUnchangedSample
+        ? SAMPLE_SOURCE
+        : {
+            sourceId: `${state.project.projectId}-req`,
+            kind: 'request' as const,
+            sourceRevision: (state.project.activeRequest?.sourceRevision ?? 0) + 1,
+            originalText: state.draftText,
+          };
       const result = adapters.analysis.analyzeRequest(source);
       dispatch({
         type: 'APPLY_ANALYSIS_RESULT',
@@ -146,12 +208,15 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
         openDecisions: result.openDecisions,
       });
       if (adapters.questions.available) {
-        const nextQuestions = adapters.questions.reconcileQuestions({
-          openDecisions: result.openDecisions,
-          existingQuestions: state.project.questions,
-          draftRevision: state.project.draftRevision + 1,
+        dispatch({
+          type: 'SYNC_QUESTION_DECISIONS',
+          resetMode: true,
+          decisions: toQuestionDecisions({
+            openDecisions: result.openDecisions,
+            findings: result.findings,
+            decisionRevision: state.project.draftRevision + 1,
+          }),
         });
-        dispatch({ type: 'SET_QUESTIONS', questions: nextQuestions });
       }
     }
   };
@@ -271,15 +336,8 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
           onToggleQuestionSelected={(questionId) =>
             dispatch({ type: 'TOGGLE_QUESTION_SELECTED', questionId })
           }
-          onEditQuestionWording={(questionId, wording) =>
-            dispatch({
-              type: 'EDIT_QUESTION_WORDING',
-              questionId,
-              wording,
-            })
-          }
-          onSwapQuestions={(dropId, pickId) =>
-            dispatch({ type: 'SWAP_QUESTIONS', dropId, pickId })
+          onQuestionPanelEvent={(event) =>
+            dispatch({ type: 'QUESTION_PANEL_EVENT', event })
           }
         />
       )}
@@ -333,7 +391,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
   );
 }
 
-export function App({ adapters = UNAVAILABLE_TEAM_ADAPTERS }: AppProps = {}) {
+export function App({ adapters = DEFAULT_TEAM_ADAPTERS }: AppProps = {}) {
   return (
     <LanguageProvider>
       <AppShell adapters={adapters} />
