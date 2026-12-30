@@ -187,27 +187,8 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
 
   const handleSelectExample = (item: ExampleRequestItem) => {
     if (item.hasSampleAnalysis) {
-      dispatch({ type: 'REQUEST_LOAD_EXAMPLE', openWorkspace: true });
-      // When real analysis is connected and the draft is blank, populate real findings + questions.
-      if (adapters.analysis.available && state.draftText.trim().length === 0) {
-        const result = adapters.analysis.analyzeRequest(SAMPLE_SOURCE);
-        dispatch({
-          type: 'APPLY_ANALYSIS_RESULT',
-          clauses: result.clauses,
-          findings: result.findings,
-          openDecisions: result.openDecisions,
-        });
-        if (adapters.questions.available) {
-          dispatch({
-            type: 'SYNC_QUESTION_DECISIONS',
-            resetMode: true,
-            decisions: toQuestionDecisions({
-              openDecisions: result.openDecisions,
-              findings: result.findings,
-            }),
-          });
-        }
-      }
+      dispatch({type:'REQUEST_LOAD_EXAMPLE', openWorkspace:true,
+        analysis:adapters.analysis.available ? adapters.analysis.analyzeRequest(SAMPLE_SOURCE) : undefined});
     } else {
       dispatch({
         type: 'REQUEST_LOAD_TEMPLATE',
@@ -315,6 +296,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
             dispatch({ type: 'SET_DRAFT_TEXT', text })
           }
           onReviewSubmit={handleReviewSubmit}
+          onApplyBrief={(base,rows,keep) => dispatch({type:'APPLY_BRIEF_REVIEW',base,rows,keep})}
           onSelectExample={handleSelectExample}
           onRequestReset={() => dispatch({ type: 'REQUEST_RESET' })}
           onSelectFinding={(findingId) =>

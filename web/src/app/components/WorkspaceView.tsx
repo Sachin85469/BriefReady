@@ -55,6 +55,7 @@ import type { QuestionPanelEvent } from '../../questions/QuestionPanel';
 import { getReviewedSelection } from '../../questions/adapter';
 import { ReplyPanel } from './ReplyPanel';
 import { StatusBadge } from './StatusBadge';
+import { FullRequestReview, type ApplyBrief } from './FullRequestReview';
 
 export type WorkspaceStep =
   | 'request'
@@ -70,6 +71,7 @@ interface WorkspaceViewProps {
   readonly adapters: TeamAdapters;
   readonly onDraftTextChange: (text: string) => void;
   readonly onReviewSubmit: () => void;
+  readonly onApplyBrief?: ApplyBrief;
   readonly onSelectExample: (item: ExampleRequestItem) => void;
   readonly onRequestReset: () => void;
   readonly onSelectFinding: (findingId: string) => void;
@@ -159,6 +161,7 @@ export function WorkspaceView({
   adapters,
   onDraftTextChange,
   onReviewSubmit,
+  onApplyBrief,
   onSelectExample,
   onRequestReset,
   onSelectFinding,
@@ -297,7 +300,7 @@ export function WorkspaceView({
     .join(' ');
 
   const getSubjectLabel = (subject: string) =>
-    t.workspace.subjects[subject] ?? subject;
+    Object.hasOwn(t.workspace.subjects, subject) ? (t.workspace.subjects[subject] ?? subject) : subject;
   const getFieldLabel = (field: string) =>
     t.workspace.fieldNames[field] ?? field;
 
@@ -689,6 +692,13 @@ export function WorkspaceView({
               <span className="mono-tag">Draft rev {state.project.draftRevision}</span>
             </div>
 
+            {onApplyBrief && !isDirtySinceReview && (
+              <FullRequestReview
+                key={JSON.stringify([state.project.projectId,state.project.draftRevision,state.nextRequestCounter,
+                  state.project.activeRequest?.sourceRevision,state.project.questions])}
+                api={adapters.reviewApi} state={state} apply={onApplyBrief}
+              />
+            )}
             <div className="mobile-review-jumps">
               <button
                 type="button"

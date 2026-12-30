@@ -377,7 +377,7 @@ function isGreetingOrFiller(text: string): boolean {
   return PURE_GREETING_PATTERN.test(text.trim());
 }
 
-function isPromptInjection(text: string): boolean {
+export function isPromptInjection(text: string): boolean {
   return PROMPT_INJECTION_PATTERN.test(text);
 }
 
@@ -550,6 +550,9 @@ export function buildExclusionItems(text: string): Array<{
     .map((part) => {
       const trigger = NEGATION_TRIGGER_PATTERN.exec(part);
       if (!trigger) return '';
+      // Saying an asset is unavailable is not an instruction to exclude it.
+      if (/\b(?:have|has|got|there is|there are)\s+$/i.test(part.slice(0, trigger.index)) &&
+          /^no\s+(?!need\b|plans?\b|intention\b)/i.test(part.slice(trigger.index))) return '';
       PASSIVE_NEGATION_PATTERN.lastIndex = 0;
       if (PASSIVE_NEGATION_PATTERN.test(part)) {
         return part;
@@ -891,6 +894,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     release: ReleaseScope;
     hasConflict?: boolean;
     possibleFeeChange?: boolean;
+    suggestedQuestion?: string;
     sourceOrder: number | null;
   }): OpenDecision => {
     const baseKey = `d-${slugifyDecisionPart(source.sourceId)}-${slugifyDecisionPart(params.field)}-${slugifyDecisionPart(params.subject)}-${slugifyDecisionPart(params.release)}`;
@@ -910,6 +914,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       subject: params.subject,
       release: params.release,
       hasConflict: params.hasConflict ?? false,
+      ...(params.suggestedQuestion ? {suggestedQuestion:params.suggestedQuestion} : {}),
       possibleFeeChange: params.possibleFeeChange ?? false,
       sourceOrder: params.sourceOrder,
     };
@@ -982,6 +987,17 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     const clauseRelease = detectRelease(text);
     const clauseCondition = extractCondition(text);
     const clauseTentative = extractTentativePhrase(text);
+    const missingAsset = /\b(?:have|has|got|there is|there are)\s+no\s+(?!need\b|plans?\b|intention\b)([^.,;!?]{1,65}?)(?=\s+(?:yet|but|and|so)\b|[,.;!?]|$)/i.exec(text);
+    if (missingAsset && !/\b(?:budget|deadline|launch|login|access|payment|revisions?|idea|preference|images?|photos?|time)\b/i.test(missingAsset[1]!)) {
+      const ev = findClauseEvidence(source,clause,missingAsset.index,missingAsset.index + missingAsset[0].length);
+      if (ev) {
+        const subject = capitalizeFirst(missingAsset[1]!.trim());
+        const item = makeFinding({field:'featureScope',subject,kind:'constraint',
+          value:ev.quote,owner:'unknown',release:clauseRelease,evidenceStatus:'Unclear',evidence:[ev]});
+        makeOpenDecision({linkedFindings:[item],field:'featureScope',subject,release:clauseRelease,sourceOrder,
+          suggestedQuestion:'How should we handle the missing ' + missingAsset[1]!.trim() + '?'});
+      }
+    }
 
     // -----------------------------------------------------------------------
     // 1. check_conflict: Exclusions & conditional/ambiguous negations
@@ -1043,8 +1059,14 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // -----------------------------------------------------------------------
     // 2. check_domain: Website deliverables, page counts, style, dates, budget, revisions
     // -----------------------------------------------------------------------
-    const printScope = /\b(?:brochures?|booklets?|leaflets?|reports?|magazines?|manuals?|catalogues?|white\s*papers?|e-?books?)\b/i.test(text)
-      && !/\b(?:site|website|webpage|portal|app)\b/i.test(text);
+    // A page count can describe the length of a deliverable. Require web
+    // context before treating a modifier like “12-page …” as a site build.
+    const printScope = !STRONG_WEBSITE_NOUN_PATTERN.test(text) &&
+      !/\b(?:web|webpages?|apps?|online|e-?commerce)\b/i.test(text) && (
+        /\b(?:brochures?|booklets?|leaflets?|reports?|magazines?|manuals?|catalogues?|white\s*papers?|e-?books?|documents?|pdfs?|manuscripts?|handbooks?|guides?|books?)\b/i.test(text) ||
+        (/\bpages?\b/i.test(text) && (/\b(?:edit|translate|print|proofread|illustrate|transcribe|typeset|format|scan|summari[sz]e|write)\b/i.test(text) ||
+          /\bpage\s+(?!(?:for|with|by|in|at|or|to|and|before|after|plus|only)\b)\p{L}/iu.test(text)))
+      );
     const alternatives = printScope ? null : PAGE_ALTERNATIVES.exec(text);
     const pageMatch = alternatives || printScope ? null : PAGE_COUNT_PATTERN.exec(text);
     if (alternatives) {
@@ -1202,7 +1224,10 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     let styleMatch: RegExpExecArray | null;
     while ((styleMatch = STYLE_WORDS_PATTERN.exec(text)) !== null) {
       const beforeWord = text.slice(Math.max(0, styleMatch.index - 8), styleMatch.index);
-      if (/\bnot\s+$/i.test(beforeWord)) {
+      const imperative = /^clean$/i.test(styleMatch[0]) &&
+        /^(?:(?:please|kindly|can you|could you|we need you to)\s+)?$/i.test(text.slice(0,styleMatch.index).trimStart()) &&
+        /^\s+(?:(?:up|the|our|my|these|those|all)\b|\d+)/i.test(text.slice(styleMatch.index+styleMatch[0].length));
+      if (imperative || /\bnot\s+$/i.test(beforeWord)) {
         continue;
       }
       styleMatches.push({
@@ -2614,6 +2639,26 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     }
   }
 
+  // A deadline on a prerequisite is not a website launch. Tie offline prompts to
+  // the quoted work instead of using web-discovery wording for unrelated trades.
+  if (!isGenuineWebsiteRequest && !/\b(?:website|web[- ]?site|launch|go live)\b/i.test(source.originalText)) {
+    for (const [i,f] of findings.entries()) {
+      if (f.field === 'launchDate' && f.subject === 'Launch date') {
+        findings[i] = {...f, subject:f.condition ? 'Approval or timing' : 'Delivery deadline',
+          value:f.value.replace('exact launch date','exact date')};
+      }
+    }
+    for (const [i,d] of openDecisions.entries()) {
+      const f = findings.find(f => d.affectedFindingIds.includes(f.findingId));
+      if (d.field === 'launchDate' && f) {
+        openDecisions[i] = {...d,subject:f.subject,
+          suggestedQuestion:f.condition ? 'When must the prerequisite be confirmed, and when is the work due?'
+            : 'When should the finished work be delivered?'};
+      } else if (d.field === 'featureScope' && f?.condition && f.subject.length <= 100) {
+        openDecisions[i] = {...d, suggestedQuestion:'What needs to be confirmed before proceeding with “' + f.subject + '”?'};
+      }
+    }
+  }
   return {
     clauses,
     findings,

@@ -507,6 +507,7 @@ function cloneOpenDecisionPublic(decision: OpenDecision): OpenDecision {
     release: decision.release,
     hasConflict: decision.hasConflict,
     possibleFeeChange: decision.possibleFeeChange,
+    ...(decision.suggestedQuestion ? {suggestedQuestion: decision.suggestedQuestion} : {}),
     sourceOrder:
       decision.sourceOrder === null ? null : normalizeZero(decision.sourceOrder),
   };
@@ -2340,6 +2341,13 @@ export function validateAndParseImportDetailed(
       const release = rawDecision['release'];
       const hasConflict = rawDecision['hasConflict'];
       const possibleFeeChange = rawDecision['possibleFeeChange'];
+      const suggested = rawDecision['suggestedQuestion'];
+      if (suggested !== undefined && (typeof suggested !== 'string' || !suggested.trim() ||
+          suggested.length > 240 || hasUnpairedSurrogate(suggested) ||
+          /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(suggested))) {
+        addIssue(issues, path, 'invalid_open_decision', 'Invalid proposed question.');
+        continue;
+      }
       const sourceOrder = rawDecision['sourceOrder'];
 
       let valid = true;
@@ -2535,6 +2543,7 @@ export function validateAndParseImportDetailed(
         release: release as ReleaseScope,
         hasConflict: hasConflict as boolean,
         possibleFeeChange: possibleFeeChange as boolean,
+        ...(typeof suggested === 'string' ? {suggestedQuestion: suggested} : {}),
         sourceOrder:
           sourceOrder === null ? null : normalizeZero(sourceOrder as number),
       });

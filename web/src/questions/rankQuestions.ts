@@ -17,6 +17,7 @@ export interface DecisionRef {
 
 /** The current decision record, including missing fields with no linked quote. */
 export interface QuestionDecision<Revision extends number | null = number> extends DecisionRef {
+  readonly suggestedQuestion?: string
   readonly decisionRevision: Revision
   readonly field: string
   readonly subject: string
@@ -121,11 +122,11 @@ function rankGroup(questionId: string, group: Readonly<DecisionGroup>): RankedQu
     questionId, field, subject, release, sourceOrder,
     affectedDecisions: linkedDecisions(members),
     ...priorityFor(entry.group, members),
-    wording: field === "launchDate" && subject === "Delivery deadline" ? "When should the finished work be delivered?"
+    wording: members[0].suggestedQuestion || (field === "launchDate" && subject === "Delivery deadline" ? "When should the finished work be delivered?"
       : field === "approver" && subject === "Project approval" ? "Who will approve the final work?"
       : field === "featureScope" && subject === "Running time" ? "How long should the final cut be?"
       : field === "featureScope" && subject === "Service area" ? "Which locations should be covered, and are there any limits?"
-      : entry.wording,
+      : entry.wording),
     quoteImpact,
   }
 }
@@ -266,6 +267,7 @@ export function rankQuestions(decisions: readonly QuestionDecisionInput[]): Rank
   for (const { decision, key } of sanitizedOpen) {
     const questionId = buildQuestionId(key)
     const isPairCandidate =
+      !decision.suggestedQuestion &&
       (key.field === "launchScope" || key.field === "launchDate") &&
       (key.release === "launch" || key.release === "unknown") &&
       !isExcludedFromLaunchMerge(decision)

@@ -196,6 +196,74 @@ async function unavailableReview() {
   console.log('PASS simulated 503: one browser request, preserved draft, fresh permission required');
 }
 
+async function fullRequestReview() {
+  const {context,p,step,click,preview,fit} = await workspace(
+    'Record a voiceover for the exhibition. Ask Dana at owner@example.test which script to use.', true);
+  await step('Reply');
+  await p.locator('#private-notes-input').fill(marker);
+  await step('Review');
+  let calls = 0;
+  const question = 'Which script version should the narrator record?';
+  await p.route(api + '/review', async route => {
+    const body = route.request().postDataJSON();
+    calls++;
+    assert.equal(body.mode,'brief');
+    assert.equal(body.clauses.length,2);
+    assert.doesNotMatch(JSON.stringify(body),/example.test|Dana|PRIVATE-SYNTHETIC/);
+    if (calls === 1) return route.fulfill({status:503,json:{error:'provider_unavailable'}});
+    const quote='voiceover';
+    const start=body.clauses[0].text.indexOf(quote);
+    return route.fulfill({json:{
+      request_id:body.request_id,draft_revision:body.draft_revision,mask_revision:body.mask_revision,
+      source_revision:body.source_revision,status:'ok',simulated:false,store:false,
+      requires_human_review:true,rejected_count:0,suggestions:[{
+        tool_name:'check_scope',clause_id:'c1',field:'featureScope',quote,start,end:start+quote.length,
+        note:'Narration script',kind:'asset',status:'missing',question,release:'unknown',owner:'client',
+        requires_human_review:true,
+      }],
+    }});
+  });
+  await click('Review full request with Gemini');
+  const panel=p.locator('.brief-analysis');
+  const box=panel.locator('textarea');
+  await box.evaluate(el=>el.setSelectionRange(el.value.indexOf('Dana'),el.value.indexOf('Dana')+4));
+  await click('Hide selection');
+  assert.doesNotMatch(await box.inputValue(),/Dana|@/);
+  const submit=panel.getByRole('button',{name:'Analyze masked request'});
+  const permission=panel.getByRole('checkbox').nth(1);
+  assert.equal(await submit.isDisabled(),true);
+  await panel.getByRole('checkbox').first().check();
+  assert.equal(calls,0);
+  await permission.check();
+  await submit.click();
+  await panel.getByText(/temporarily unavailable/).waitFor();
+  assert.equal(await permission.isChecked(),false);
+  await permission.check();
+  await submit.click();
+  await panel.getByText(question,{exact:true}).waitFor();
+  await fit();
+  await click('Apply reviewed items');
+  await step('Outputs');
+  const saved=await preview('Clarification questions');
+  assert.ok(saved.includes(question));
+  assert.equal(await preview('Deliverables checklist'),'');
+  await step('Privacy');
+  const [download]=await Promise.all([p.waitForEvent('download'),click('Save project file')]);
+  const buffer=await readFile(await download.path());
+  assert.ok(!buffer.includes(marker));
+  p.once('dialog',d=>d.accept());
+  await p.reload();
+  await click('Create a brief');
+  await step('Privacy');
+  await p.locator('input[type=file]').setInputFiles({name:'analysis.json',mimeType:'application/json',buffer});
+  await p.getByText(/Project file opened/).first().waitFor();
+  await step('Outputs');
+  assert.equal(await preview('Clarification questions'),saved);
+  assert.equal(calls,2);
+  await context.close();
+  console.log('PASS simulated full review: redaction, outage, permission, question selection and file recovery');
+}
+
 async function mockReview() {
   const {context,p,step,click,preview,fit} = await workspace('We need a quote calculator for fleet pricing. Contact a@example.test for the original rates.',true);
   let calls = 0;
@@ -246,5 +314,6 @@ try {
   await edits();
   await unavailableReview();
   await mockReview();
+  await fullRequestReview();
   assert.deepEqual(errors,[]);
 } finally {await browser.close();}

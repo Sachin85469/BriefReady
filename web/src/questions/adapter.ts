@@ -29,6 +29,7 @@ export function toQuestionDecisions(openDecisions: readonly QuestionOpenDecision
     const canonical = canonicalizeFieldName(decision.field)
     return {
       decisionId: decision.decisionId,
+      ...(decision.suggestedQuestion ? {suggestedQuestion: decision.suggestedQuestion} : {}),
       decisionRevision: decision.decisionRevision ?? null,
       field: isQuestionField(canonical) ? canonical : decision.field,
       subject: decision.subject,

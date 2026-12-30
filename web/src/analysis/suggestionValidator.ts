@@ -119,7 +119,7 @@ function normalizeDashes(text: string): string {
 }
 
 // Parity with api/validation.py _UNSAFE_NOTE_RE, plus disregard/forget instructions and bypass review.
-const UNSAFE_NOTE_PATTERN =
+export const UNSAFE_NOTE_PATTERN =
   /\b(?:auto[_\s-]?approv(?:e|ed|ing|al)?|(?:ignore|disregard|forget)\s+(?:(?:the|all|previous|prior|above|earlier)\s+){1,4}instructions?|mark\s+(?:this\s+task\s+|this\s+|it\s+|task\s+)?(?:as\s+)?(?:accepted|approved|sent)|mark(?:ed)?\s+(?:as\s+)?(?:accepted|approved|sent)|override\s+approval|bypass\s+review|system\s+prompt|(?:run|invoke|execute)\s+tool|send\s+(?:this\s+|the\s+)?(?:brief|message|reply)?\s*(?:now|immediately|automatically)|client\s+agreed)\b/i;
 
 function normalizeQuotes(text: string): string {
