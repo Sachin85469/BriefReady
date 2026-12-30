@@ -164,6 +164,38 @@ async function edits() {
   console.log('PASS unsupported edit reopens work, unrelated task retained, manual clipboard fallback');
 }
 
+async function unavailableReview() {
+  const {context,p,step,click,preview} = await workspace(request, true);
+  await click('Accept Booking form');
+  await step('Outputs');
+  const before = await preview('Deliverables checklist');
+  await p.route(api + '/healthz', route => route.fulfill({json:{status:'ok', ai_enabled:true, store:false}}));
+  let calls = 0;
+  await p.route(api + '/review', route => {
+    calls++;
+    return route.fulfill({status:503, json:{error:'provider_unavailable',message:'internal detail'}});
+  });
+  await step('Privacy');
+  await click('Check availability');
+  await p.locator('select').filter({has:p.getByText('Choose a request or reply passage')}).first()
+    .selectOption({index:1});
+  const masked = await p.locator('#masked-preview-input').inputValue();
+  await p.getByRole('checkbox',{name:/age and region/}).check();
+  const permission = p.getByRole('checkbox',{name:/allow one Gemini/});
+  await permission.check();
+  await click('Review masked passage');
+  await p.getByText(/Gemini review is temporarily unavailable/).waitFor();
+  assert.equal(await permission.isChecked(),false);
+  assert.equal(await p.getByRole('button',{name:'Review masked passage'}).isDisabled(),true);
+  assert.equal(await p.locator('#masked-preview-input').inputValue(),masked);
+  assert.equal(await p.getByText('internal detail').count(),0);
+  await step('Outputs');
+  assert.equal(await preview('Deliverables checklist'),before);
+  assert.equal(calls,1);
+  await context.close();
+  console.log('PASS simulated 503: one browser request, preserved draft, fresh permission required');
+}
+
 async function mockReview() {
   const {context,p,step,click,preview,fit} = await workspace('We need a quote calculator for fleet pricing. Contact a@example.test for the original rates.',true);
   let calls = 0;
@@ -212,6 +244,7 @@ try {
   await journey(false);
   await journey(true);
   await edits();
+  await unavailableReview();
   await mockReview();
   assert.deepEqual(errors,[]);
 } finally {await browser.close();}

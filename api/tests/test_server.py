@@ -1,11 +1,16 @@
 """Exercise real ASGI + Gemini HTTP framing with an offline transport."""
+import asyncio
 import json
 import os
+import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 
+from api.app import ReviewService
+from api.gemini import GeminiProvider
+from api.models import ServiceConfig
 from api.server import make_server
 
 ORIGIN = "http://127.0.0.1:5173"
@@ -119,8 +124,8 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual((await client.post("/review", json=request_payload())).status_code, 200)
             self.assertEqual([r.headers["x-goog-api-key"] for r in self.calls], ["primary","primary"])
 
-    async def test_failures_other_than_explicit_key_rejection_never_replay(self):
-        for mode in (400, 401, 403, 500, 504, "timeout", "invalid",
+    async def test_non_retryable_failures_do_not_replay(self):
+        for mode in (400, 401, 403, 408, 500, 502, 504, "timeout", "invalid",
                      lambda _: self.credential_error("PERMISSION_DENIED"),
                      lambda _: self.credential_error(status=403)):
             self.calls.clear()
@@ -129,6 +134,122 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
                 result = await client.post("/review", json=request_payload())
                 self.assertIn(result.status_code, (502,504))
             self.assertEqual(len(self.calls), 1)
+
+    async def test_503_then_recovery_preserves_permission_evidence_and_key(self):
+        def unavailable_once(_):
+            self.mode = 200
+            return httpx.Response(503, json={"error": {"message": "private provider detail"}})
+
+        self.mode = unavailable_once
+        with self.assertLogs("briefready.api", level="INFO") as logs:
+            async with self.client(GEMINI_API_KEYS='["first-placeholder","spare-placeholder"]') as client:
+                result = await client.post("/review", json=request_payload())
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.calls[0].content, self.calls[1].content)
+        self.assertEqual([r.headers["x-goog-api-key"] for r in self.calls], ["first-placeholder"] * 2)
+        self.assertLess(self.calls[1].extensions["timeout"]["read"], self.calls[0].extensions["timeout"]["read"])
+        self.assertEqual(result.json()["rejected_count"], 2)
+        self.assertTrue(result.json()["requires_human_review"])
+        self.assertFalse(result.json()["store"])
+        self.assertEqual(result.json()["draft_revision"], request_payload()["draft_revision"])
+        events = " ".join(logs.output)
+        self.assertIn("provider_retry_scheduled", events)
+        self.assertIn("retry_number=1", events)
+        self.assertIn("status_code=503", events)
+        for private in ("private provider detail", "internal-1", "first-placeholder", "stock photos"):
+            self.assertNotIn(private, events)
+
+    async def test_persistent_outage_stops_at_three_attempts_and_returns_safe_503(self):
+        self.mode = lambda _: httpx.Response(503, text="sensitive upstream details")
+        with patch("api.app._BACKOFF_SECONDS", (0, 0)), patch("api.app.random.uniform", return_value=0):
+            async with self.client(GEMINI_API_KEYS='["first-placeholder","spare-placeholder"]') as client:
+                result = await client.post("/review", json=request_payload())
+        self.assertEqual([r.headers["x-goog-api-key"] for r in self.calls], ["first-placeholder"] * 3)
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(result.json()["error"], "provider_unavailable")
+        self.assertEqual(result.headers["cache-control"], "no-store")
+        self.assertEqual(result.headers["access-control-allow-origin"], ORIGIN)
+        for private in ("sensitive upstream details", "internal-1", "first-placeholder", "stock photos"):
+            self.assertNotIn(private, result.text)
+
+    async def test_long_retry_hint_never_sleeps_past_budget(self):
+        for headers, details in (
+            ({"Retry-After":"25"}, []),
+            ({"Retry-After":"1"}, [{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"30s"}]),
+        ):
+            self.mode = lambda _: httpx.Response(503, headers=headers, json={"error":{"details":details}})
+            self.calls.clear()
+            async with self.client() as client:
+                result = await client.post("/review", json=request_payload())
+            self.assertEqual(result.status_code, 503)
+            self.assertEqual(len(self.calls), 1)
+
+    def test_backoff_honours_hints_and_one_total_deadline(self):
+        # Advance a virtual clock rather than sleeping through backoff.
+        with patch("api.app.time") as clock, patch("api.app.random.uniform", return_value=0.125):
+            clock.monotonic.return_value = 10.0
+            def advance(seconds):
+                clock.monotonic.return_value += seconds
+                return False
+
+            def overload(_):
+                advance(.75)
+                if len(self.calls) == 2:
+                    self.mode = 200
+                    return httpx.Response(503, headers={"Retry-After":"3"})
+                return httpx.Response(503, json={"error": {"status": "UNAVAILABLE"}})
+
+            self.mode = overload
+            stop = Mock(spec=threading.Event)
+            stop.is_set.return_value = False
+            stop.wait.side_effect = advance
+            service = ReviewService(ServiceConfig(ai_enabled=True, rate_limit_per_ip=1),
+                                    GeminiProvider("stub", "gemini-test", httpx.MockTransport(self.respond)))
+            body, status = service.handle_review(request_payload(), cancelled=stop)
+            self.assertEqual((status, body["status"]), (200, "ok"))
+            self.assertEqual([args.args[0] for args in stop.wait.call_args_list], [1.125, 3.125])
+            self.assertEqual(len(self.calls), 3)
+            self.assertEqual(service.handle_review(request_payload())[1], 429)
+            self.assertEqual(len(self.calls), 3)
+
+    async def test_quota_after_503_does_not_retry_or_switch_key(self):
+        def unavailable_once(_):
+            self.mode = 429
+            return httpx.Response(503)
+        self.mode = unavailable_once
+        with patch("api.app._BACKOFF_SECONDS", (0, 0)), patch("api.app.random.uniform", return_value=0):
+            async with self.client(GEMINI_API_KEYS='["primary","secondary"]') as client:
+                for _ in range(2):
+                    self.assertEqual((await client.post("/review", json=request_payload())).status_code, 429)
+        self.assertEqual([r.headers["x-goog-api-key"] for r in self.calls], ["primary", "primary"])
+
+    async def test_disconnect_during_wait_cancels_pending_retry(self):
+        # Deliver the ASGI disconnect after the first provider call, before its retry.
+        loop = asyncio.get_running_loop()
+        first_call = asyncio.Event()
+        def overload(_):
+            loop.call_soon_threadsafe(first_call.set)
+            return httpx.Response(503)
+        self.mode = overload
+        with patch.dict(os.environ, self.env, clear=True):
+            app = make_server(httpx.MockTransport(self.respond))
+        body = json.dumps(request_payload()).encode()
+        scope = {"type":"http", "method":"POST", "scheme":"http", "path":"/review",
+                 "query_string":b"", "headers":[(b"origin", ORIGIN.encode()),(b"content-type",b"application/json")]}
+        delivered = False
+        async def receive():
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type":"http.request", "body":body, "more_body":False}
+            await first_call.wait()
+            return {"type":"http.disconnect"}
+        async def send(message):
+            pass
+        await asyncio.wait_for(app(scope,receive,send), timeout=2)
+        self.assertTrue(first_call.is_set())
+        self.assertEqual(len(self.calls), 1)
 
     async def test_new_key_format_blocked_in_passage_and_suggestion(self):
         secret = "AQ." + ("X" * 50)

@@ -141,6 +141,7 @@ ALLOWED_SUGGESTION_KEYS: frozenset[str] = frozenset(
 
 PROVIDER_OUTCOME_STATUSES: tuple[str, ...] = (
     "ok",
+    "unavailable",
     "timeout",
     "rate_limited",
     "refused",
@@ -149,6 +150,7 @@ PROVIDER_OUTCOME_STATUSES: tuple[str, ...] = (
 
 ProviderOutcomeStatus = Literal[
     "ok",
+    "unavailable",
     "timeout",
     "rate_limited",
     "refused",
@@ -358,9 +360,13 @@ class ProviderOutcome:
     simulated: bool
     suggestions: tuple[dict[str, Any], ...] = ()
     error_code: str | None = None
+    retry_after_seconds: float = 0.0
 
     def __post_init__(self) -> None:
         if self.status not in PROVIDER_OUTCOME_STATUSES:
             raise ValueError("ProviderOutcome.status is not supported.")
         if type(self.simulated) is not bool:
             raise ValueError("ProviderOutcome.simulated must be a bool.")
+        if (type(self.retry_after_seconds) not in (int, float)
+                or not math.isfinite(self.retry_after_seconds) or self.retry_after_seconds < 0):
+            raise ValueError("Invalid provider retry delay.")

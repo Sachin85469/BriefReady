@@ -14,6 +14,7 @@ interface Props {
 const messages = {
   error: 'Review unavailable or the response could not be verified.',
   timeout: 'The service took too long.',
+  unavailable: 'Gemini review is temporarily unavailable. Try again later. You can still edit, copy and save locally.',
   refused: 'The service declined the review.',
   rate_limited: 'Review limit reached. Try again later. Editing, copying and saving still work locally.',
 };
@@ -137,7 +138,7 @@ export function OptionalReview({project, api, onAdd}: Props) {
           setEligible(e.target.checked); reset(preview);
         }}/>I meet the age and region requirements, have client permission for professional use and have approval for any applicable cost.</label>
         <label className="checkbox-row"><input type="checkbox" checked={consent} disabled={!eligible || busy || !safePreview(preview)}
-          onChange={e=>setConsent(e.target.checked)}/>I checked this masked passage and allow one Gemini review.</label>
+          onChange={e=>setConsent(e.target.checked)}/>I checked this masked passage and allow one Gemini review. If Gemini is temporarily unavailable, the service may retry this passage up to twice.</label>
         {busy ? <button type="button" className="btn btn-secondary" onClick={()=>{
           reset(preview); setNotice('Stopped waiting. Text already sent cannot be recalled.');
         }}>Cancel review</button> : <button type="button" className="btn btn-primary" disabled={!consent || !eligible} onClick={review}>Review masked passage</button>}

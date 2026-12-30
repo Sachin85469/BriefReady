@@ -57,6 +57,7 @@ export function createReviewApi(origin: string): ReviewApiAdapter {
           headers:{'Content-Type':'application/json'}, body: JSON.stringify(wire),
           signal: signal ? AbortSignal.any([timeout,signal]) : timeout});
         if (!response.ok) return { status: response.status === 429 ? 'rate_limited' :
+          response.status === 503 ? 'unavailable' :
           response.status === 504 ? 'timeout' : response.status === 422 ? 'refused' : 'error', suggestions: []};
         const data = await response.json();
         if (data.status !== 'ok' || data.simulated !== false || data.store !== false ||
