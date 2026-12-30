@@ -5,6 +5,7 @@ import './styles/base.css';
 import './styles/app.css';
 import './styles/workspace.css';
 import './styles/motion.css';
+import './styles/workspace-refine.css';
 import { App } from './app/App';
 
 const rootEl = document.getElementById('root');

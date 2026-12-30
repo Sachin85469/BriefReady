@@ -54,9 +54,10 @@ export function ExampleLibrary({
 
   return (
     <ul className="example-list">
-      {EXAMPLE_LIBRARY.map((item) => {
+      {EXAMPLE_LIBRARY.map((item, idx) => {
         const copy = t.examples[item.id];
         const isActive = selectedId === item.id;
+        const num = String(idx + 1).padStart(2, '0');
         return (
           <li key={item.id}>
             <button
@@ -65,6 +66,7 @@ export function ExampleLibrary({
               data-active={isActive ? 'true' : 'false'}
               onClick={() => onSelect(item)}
             >
+              <span className="example-item-num" aria-hidden="true">{num}</span>
               <span className="example-item-icon">{getExampleIcon(item.id)}</span>
               <span className="example-item-copy">
                 <span className="example-item-title">
@@ -74,6 +76,7 @@ export function ExampleLibrary({
                   <span className="example-item-desc">{copy.description}</span>
                 )}
               </span>
+              <span className="example-item-arrow" aria-hidden="true">↗</span>
             </button>
           </li>
         );
