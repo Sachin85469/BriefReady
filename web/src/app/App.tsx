@@ -71,7 +71,7 @@ function localizeAnnouncement(raw: string, t: TranslationDict): string {
 }
 
 function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
-  const { language, t } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
   const [state, dispatch] = useReducer(
     appReducer,
@@ -368,16 +368,16 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
         />
       )}
 
-      <footer className="site-footer">
-        <div className="container site-footer__inner">
-          <div className="site-footer__brand">
+      <footer className="site-footer sf-editorial">
+        <div className="container sf-editorial__inner">
+          <div className="site-footer__brand sf-editorial__brand">
             <div className="brand-button" style={{ cursor: 'default' }}>
               <BrandMark variant="footer" />
             </div>
             <p className="footer-note">{t.landing.footerNote}</p>
           </div>
 
-          <nav className="footer-links" aria-label={t.nav.footerAria}>
+          <nav className="sf-editorial__links" aria-label={t.nav.footerAria}>
             <button
               type="button"
               onClick={() =>
@@ -409,7 +409,29 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
             </button>
           </nav>
 
-          <span className="mono-meta">English · हिंदी · मराठी</span>
+          <div className="sf-editorial__langs" role="group" aria-label="Footer language selector">
+            {(
+              [
+                { code: 'en', label: 'English' },
+                { code: 'hi', label: 'हिंदी' },
+                { code: 'mr', label: 'मराठी' },
+              ] as const
+            ).map(({ code, label }, i) => (
+              <span key={code} className="sf-lang-item">
+                {i > 0 && (
+                  <span className="sf-lang-dot" aria-hidden="true">·</span>
+                )}
+                <button
+                  type="button"
+                  className={`sf-lang-btn${language === code ? ' is-active' : ''}`}
+                  aria-pressed={language === code}
+                  onClick={() => setLanguage(code)}
+                >
+                  {label}
+                </button>
+              </span>
+            ))}
+          </div>
         </div>
       </footer>
 

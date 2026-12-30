@@ -846,3 +846,452 @@
     background-size: 100% 100%;
   }
 }
+
+/* -------------------- 9. Design 3 — Continuous 9s Editorial Timeline (#how-it-works) -------------------- */
+
+@keyframes htRuleDraw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes htInkDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes htAccentSweep {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0.35;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes ex2ScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ex2ProgressFill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.ht-title {
+  transition: color 240ms var(--ease-cinematic);
+}
+
+.autoplay-toggle {
+  transition: color 180ms var(--ease-cinematic), background-color 180ms var(--ease-cinematic);
+}
+
+/* Active step emphasis in royal blue — all headings/descriptions/numbers stay 100% readable */
+.ht-row[data-active='true'] .ht-title {
+  color: var(--color-blue);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Interactive Examples subtle incoming illustration scale (0.96 -> 1) */
+  .ex2-preview__illus[data-anim='draw'] {
+    animation: ex2ScaleIn 420ms var(--ease-cinematic) 0ms both;
+  }
+
+  /* Thin royal-blue 8-second autoplay progress indicator (zero JS per-frame updates) */
+  .ex2-progress__bar {
+    animation: ex2ProgressFill 8000ms linear forwards;
+  }
+
+  .ex2-progress__bar[data-running='false'] {
+    animation-play-state: paused;
+  }
+
+  /* Continuous Timeline row states: waiting -> active -> done (never hides text!) */
+  .ht-row[data-state='waiting'] .ht-rule {
+    transform: scaleX(0);
+  }
+
+  .ht-row[data-state='active'] .ht-rule {
+    transform: scaleX(0);
+    animation: htRuleDraw 750ms var(--ease-cinematic) 0ms forwards;
+  }
+
+  .ht-row[data-state='active'][data-paused='true'] .ht-rule {
+    animation-play-state: paused;
+  }
+
+  .ht-row[data-state='done'] .ht-rule {
+    transform: scaleX(1);
+  }
+
+  /* Illustration stroke states inside each step phase */
+  .ht-illus[data-state='waiting'] .ht-stroke,
+  .ht-illus[data-state='waiting'] .ht-accent,
+  .ht-illus[data-state='waiting'] .ht-accent-ring {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0.2;
+  }
+
+  .ht-illus[data-state='active'] .ht-stroke {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: htInkDraw var(--ht-dur, 440ms) var(--ease-cinematic) var(--ht-delay, 120ms) forwards;
+  }
+
+  .ht-illus[data-state='active'] .ht-accent,
+  .ht-illus[data-state='active'] .ht-accent-ring {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: htAccentSweep var(--ht-dur, 420ms) var(--ease-cinematic) var(--ht-delay, 1120ms) forwards;
+  }
+
+  .ht-illus[data-state='active'][data-paused='true'] .ht-stroke,
+  .ht-illus[data-state='active'][data-paused='true'] .ht-accent,
+  .ht-illus[data-state='active'][data-paused='true'] .ht-accent-ring {
+    animation-play-state: paused;
+  }
+
+  .ht-illus[data-state='done'] .ht-stroke,
+  .ht-illus[data-state='done'] .ht-accent,
+  .ht-illus[data-state='done'] .ht-accent-ring,
+  .ht-illus[data-state='static'] .ht-stroke,
+  .ht-illus[data-state='static'] .ht-accent,
+  .ht-illus[data-state='static'] .ht-accent-ring {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+/* Reduced motion: zero animation, instant complete static state */
+@media (prefers-reduced-motion: reduce) {
+  .ht-title,
+  .autoplay-toggle {
+    transition: none;
+  }
+
+  .ht-rule {
+    transform: scaleX(1);
+  }
+
+  .ht-illus .ht-stroke,
+  .ht-illus .ht-accent,
+  .ht-illus .ht-accent-ring {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+
+  .ex2-progress {
+    display: none;
+  }
+}
+
+/* -------------------- 10. Design 3 — Connected Evidence (#before-after) -------------------- */
+
+@keyframes baArrowForward {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes baArrowReverse {
+  from {
+    stroke-dashoffset: -1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes baHeadPop {
+  0%, 70% {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes baMarkerSweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@keyframes baCheckDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.ba-src,
+.ba-req {
+  transition: background-color 220ms var(--ease-cinematic);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Marker sweep states */
+  .ba-mark[data-state='waiting'] {
+    background-size: 0% 100%;
+  }
+
+  .ba-mark[data-state='active'] {
+    background-size: 0% 100%;
+    animation: baMarkerSweep 620ms var(--ease-cinematic) 0ms forwards;
+  }
+
+  .ba-mark[data-state='active'][data-paused='true'] {
+    animation-play-state: paused;
+  }
+
+  .ba-mark[data-state='done'],
+  .ba-mark[data-state='static'] {
+    background-size: 100% 100%;
+  }
+
+  /* Connecting curved arrow states */
+  .ba-arrow[data-state='waiting'] .ba-arrow__line,
+  .ba-arrow[data-state='waiting'] .ba-arrow__head {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0.16;
+  }
+
+  .ba-arrow[data-state='active'][data-dir='forward'] .ba-arrow__line {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: baArrowForward 640ms var(--ease-cinematic) 360ms forwards;
+  }
+
+  .ba-arrow[data-state='active'][data-dir='reverse'] .ba-arrow__line {
+    stroke-dasharray: 1;
+    stroke-dashoffset: -1;
+    animation: baArrowReverse 640ms var(--ease-cinematic) 0ms forwards;
+  }
+
+  .ba-arrow[data-state='active'] .ba-arrow__head {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    animation: baHeadPop 820ms var(--ease-cinematic) 360ms forwards;
+  }
+
+  .ba-arrow[data-state='active'][data-dir='reverse'] .ba-arrow__head {
+    animation-delay: 0ms;
+  }
+
+  .ba-arrow[data-state='active'][data-paused='true'] .ba-arrow__line,
+  .ba-arrow[data-state='active'][data-paused='true'] .ba-arrow__head {
+    animation-play-state: paused;
+  }
+
+  .ba-arrow[data-state='done'] .ba-arrow__line,
+  .ba-arrow[data-state='done'] .ba-arrow__head,
+  .ba-arrow[data-state='static'] .ba-arrow__line,
+  .ba-arrow[data-state='static'] .ba-arrow__head {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+
+  /* Checkmark draw on Requested row */
+  .ba-check-anim {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: baCheckDraw 420ms var(--ease-cinematic) 760ms forwards;
+  }
+}
+
+/* Reduced motion: all 3 connections visible statically with zero animation */
+@media (prefers-reduced-motion: reduce) {
+  .ba-src,
+  .ba-req {
+    transition: none;
+  }
+
+  .ba-mark {
+    background-size: 100% 100%;
+  }
+
+  .ba-arrow__line,
+  .ba-arrow__head {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+/* -------------------- 11. Design 3 — Split Editorial Privacy, FAQ & Footer -------------------- */
+
+@keyframes pfInkDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pfAccentPop {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes pfMarkerSweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+.pf-accent-fill {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.pf-faq-text,
+.pf-faq-plus,
+.sf-editorial__links button,
+.sf-editorial__links button::after,
+.sf-lang-btn {
+  transition-timing-function: var(--ease-cinematic);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Pre-entry resting state before viewport intersection */
+  .pf-illus-svg[data-anim='pending'] .pf-stroke {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+
+  .pf-illus-svg[data-anim='pending'] .pf-accent-fill {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+
+  .pf-heading-hl[data-anim='pending'] {
+    background-size: 0% 100%;
+  }
+
+  /* Play & scroll-back replay (0-1000 laptop, 450-1450 shield, 900-1750 check + marker) */
+  .pf-illus-svg[data-anim='play'] .pf-stroke,
+  .pf-illus-svg[data-anim='replay'] .pf-stroke {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: pfInkDraw var(--pf-dur, 640ms) var(--ease-cinematic) var(--pf-delay, 0ms) forwards;
+  }
+
+  .pf-illus-svg[data-anim='play'] .pf-accent-fill,
+  .pf-illus-svg[data-anim='replay'] .pf-accent-fill {
+    opacity: 0;
+    animation: pfAccentPop var(--pf-dur, 480ms) var(--ease-cinematic) var(--pf-delay, 920ms) forwards;
+  }
+
+  .pf-heading-hl[data-anim='play'],
+  .pf-heading-hl[data-anim='replay'] {
+    background-size: 0% 100%;
+    animation: pfMarkerSweep 620ms var(--ease-cinematic) 820ms forwards;
+  }
+
+  /* Settled state holds everything cleanly with zero looping */
+  .pf-illus-svg[data-anim='settled'] .pf-stroke {
+    stroke-dashoffset: 0;
+  }
+
+  .pf-illus-svg[data-anim='settled'] .pf-accent-fill {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .pf-heading-hl[data-anim='settled'] {
+    background-size: 100% 100%;
+  }
+
+  /* FAQ smooth expansion/collapse (~400ms) + rotating plus -> close icon */
+  .pf-faq-text {
+    transition: color 220ms var(--ease-cinematic);
+  }
+
+  .pf-faq-plus {
+    transition: transform 360ms var(--ease-cinematic);
+  }
+
+  .pf-faq-panel {
+    transition: grid-template-rows 400ms var(--ease-cinematic), visibility 400ms;
+  }
+
+  /* Footer link subtle hover underline */
+  .sf-editorial__links button {
+    transition: color 180ms var(--ease-cinematic);
+  }
+
+  .sf-editorial__links button::after {
+    transition: transform 240ms var(--ease-cinematic);
+  }
+
+  .sf-lang-btn {
+    transition: color 180ms var(--ease-cinematic);
+  }
+}
+
+/* Reduced motion: zero animation, instant accordion, static complete shield */
+@media (prefers-reduced-motion: reduce) {
+  .pf-illus-svg .pf-stroke {
+    stroke-dashoffset: 0;
+  }
+
+  .pf-illus-svg .pf-accent-fill {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .pf-heading-hl {
+    background-size: 100% 100%;
+  }
+
+  .pf-faq-panel,
+  .pf-faq-plus,
+  .pf-faq-text,
+  .sf-editorial__links button,
+  .sf-editorial__links button::after,
+  .sf-lang-btn {
+    transition: none;
+  }
+}

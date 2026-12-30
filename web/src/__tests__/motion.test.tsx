@@ -102,22 +102,22 @@ describe('Minimalist Cinematic Reveal motion system', () => {
 
   it('reveals below-the-fold sections immediately when IntersectionObserver is unavailable', () => {
     const { container } = render(<App />);
-    expect(container.querySelector('.ed-how-grid')).toHaveAttribute(
-      'data-reveal',
-      'visible'
+    expect(container.querySelector('#how-it-works')).toHaveAttribute(
+      'data-phase',
+      'idle'
     );
-    expect(container.querySelector('.ed-ba-grid')).toHaveAttribute(
-      'data-reveal',
-      'visible'
+    expect(container.querySelector('#before-after')).toHaveAttribute(
+      'data-phase',
+      'idle'
     );
-    expect(container.querySelector('.ed-privacy-split')).toHaveAttribute(
-      'data-reveal',
-      'visible'
+    expect(container.querySelector('#privacy')).toHaveAttribute(
+      'data-anim',
+      'settled'
     );
-    expect(container.querySelector('.ed-faq-split')).toHaveAttribute(
-      'data-reveal',
-      'visible'
-    );
+    expect(container.querySelector('#faq')).toBeInTheDocument();
+    expect(
+      container.querySelector('#faq button[aria-expanded="true"]')
+    ).toBeInTheDocument();
   });
 
   it('tracks active tone and draws origin dot + tangent arrowhead when switching demo rows', async () => {
@@ -211,7 +211,7 @@ describe('Minimalist Cinematic Reveal motion system', () => {
     try {
       const { container } = render(<App />);
       const hero = container.querySelector('.ed-hero')!;
-      const how = container.querySelector('.ed-how-grid')!;
+      const how = container.querySelector('#how-it-works')!;
       const heroObs = observers.find((o) => o.target === hero)!;
       const howObs = observers.find((o) => o.target === how)!;
 
@@ -272,20 +272,27 @@ describe('Minimalist Cinematic Reveal motion system', () => {
       emit(heroObs, true, 0.5);
       expect(hero).toHaveAttribute('data-hero-replay', 'replay');
 
-      // Below-the-fold How it works: pending -> visible -> full exit -> reenter after 5s
-      expect(how).toHaveAttribute('data-reveal', 'pending');
+      // Below-the-fold How it works: idle -> step1 (0-2s) -> step2 (2-4s) -> step3 (4-6s) -> hold (6-9s) -> loop
+      expect(how).toHaveAttribute('data-phase', 'idle');
       emit(howObs, true, 0.3);
-      expect(how).toHaveAttribute('data-reveal', 'visible');
+      expect(how).toHaveAttribute('data-phase', 'step1');
       act(() => {
-        vi.advanceTimersByTime(5200);
+        vi.advanceTimersByTime(2000);
       });
-      emit(howObs, false, 0);
-      emit(howObs, true, 0.3);
-      expect(how).toHaveAttribute('data-reveal', 'reenter');
+      expect(how).toHaveAttribute('data-phase', 'step2');
       act(() => {
-        vi.advanceTimersByTime(600);
+        vi.advanceTimersByTime(2000);
       });
-      expect(how).toHaveAttribute('data-reveal', 'visible');
+      expect(how).toHaveAttribute('data-phase', 'step3');
+      act(() => {
+        vi.advanceTimersByTime(2000);
+      });
+      expect(how).toHaveAttribute('data-phase', 'hold');
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(how).toHaveAttribute('data-phase', 'step1');
+      expect(how).toHaveAttribute('data-cycle', '2');
     } finally {
       Object.defineProperty(globalThis, 'IntersectionObserver', {
         writable: true,

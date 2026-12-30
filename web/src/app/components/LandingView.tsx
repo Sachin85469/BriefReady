@@ -2,11 +2,8 @@ import { useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
-  ChevronDown,
-  FileEdit,
   Lock,
   PlayCircle,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   EXAMPLE_LIBRARY,
@@ -14,10 +11,12 @@ import {
   type ExampleRequestItem,
 } from '../data/exampleLibrary';
 import { useLanguage } from '../i18n';
-import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
-import { useHeroScrollReplay, useRevealOnView } from '../hooks/useMotion';
+import { useHeroScrollReplay } from '../hooks/useMotion';
 import { InteractiveDemo } from './InteractiveDemo';
 import { InteractiveExamplesSection } from './InteractiveExamplesSection';
+import { HowItWorksSection } from './HowItWorksSection';
+import { BeforeAfterSection } from './BeforeAfterSection';
+import { PrivacyFaqSection } from './PrivacyFaqSection';
 
 interface LandingViewProps {
   readonly onCreateBrief: () => void;
@@ -129,7 +128,6 @@ export function LandingView({
   isEntranceActive = false,
 }: LandingViewProps) {
   const { language, t } = useLanguage();
-  const tx = WORKSPACE_EXTRA[language];
   const [playTrigger, setPlayTrigger] = useState(0);
   const [isDemoPlaying, setIsDemoPlaying] = useState(false);
   const heroRef = useRef<HTMLElement | null>(null);
@@ -141,10 +139,6 @@ export function LandingView({
   const homeExamples = HOME_EXAMPLE_IDS.map((id) =>
     EXAMPLE_LIBRARY.find((item) => item.id === id)
   ).filter((item): item is ExampleRequestItem => Boolean(item));
-  const howReveal = useRevealOnView<HTMLDivElement>();
-  const baReveal = useRevealOnView<HTMLDivElement>();
-  const privacyReveal = useRevealOnView<HTMLDivElement>();
-  const faqReveal = useRevealOnView<HTMLDivElement>();
 
   const handleWatchItWork = () => {
     setPlayTrigger((n) => n + 1);
@@ -259,180 +253,14 @@ export function LandingView({
         onSelectExample={onSelectExample}
       />
 
-      {/* HOW IT WORKS: 3 EDITORIAL STEPS */}
-      <section id="how-it-works" className="ed-section" aria-labelledby="how-heading">
-        <div className="container ed-stack-xl">
-          <div className="ed-heading-narrow">
-            <span className="ed-eyebrow">How it works</span>
-            <h2 id="how-heading" className="ed-h2">
-              {t.landing.howHeading}
-            </h2>
-          </div>
+      {/* HOW IT WORKS: DESIGN 3 — EDITORIAL TIMELINE */}
+      <HowItWorksSection />
 
-          <div
-            ref={howReveal.ref}
-            className="ed-how-grid"
-            data-reveal={howReveal.revealState}
-          >
-            <div className="ed-how-step ed-how-step--primary">
-              <div className="ed-how-step__head">
-                <span className="mono-meta ed-txt-primary">01 · PASTE</span>
-                <span className="ed-hand-note ed-txt-primary" aria-hidden="true">keep original</span>
-              </div>
-              <h3 className="ed-h3">{t.landing.step1Title}</h3>
-              <p className="ed-body-sm">{t.landing.step1Text}</p>
-            </div>
+      {/* BEFORE & AFTER: DESIGN 3 — CONNECTED EVIDENCE */}
+      <BeforeAfterSection onCreateBrief={onCreateBrief} />
 
-            <div className="ed-how-step">
-              <div className="ed-how-step__head">
-                <span className="mono-meta">02 · PROOFREAD</span>
-                <span className="ed-hand-note ed-txt-unclear" aria-hidden="true">link evidence</span>
-              </div>
-              <h3 className="ed-h3">{t.landing.step2Title}</h3>
-              <p className="ed-body-sm">{t.landing.step2Text}</p>
-            </div>
-
-            <div className="ed-how-step">
-              <div className="ed-how-step__head">
-                <span className="mono-meta">03 · AGREE</span>
-                <span className="ed-hand-note ed-txt-confirmed" aria-hidden="true">ready to quote</span>
-              </div>
-              <h3 className="ed-h3">{t.landing.step5Title}</h3>
-              <p className="ed-body-sm">{t.landing.step5Text}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* BEFORE & AFTER COMPARISON */}
-      <section className="ed-section ed-section--subtle" aria-labelledby="ba-heading">
-        <div className="container ed-stack-xl">
-          <div className="ed-heading-narrow">
-            <span className="ed-eyebrow">Before &amp; After</span>
-            <h2 id="ba-heading" className="ed-h2">
-              See what changes before you send a quote
-            </h2>
-          </div>
-
-          <div
-            ref={baReveal.ref}
-            className="ed-ba-grid"
-            data-reveal={baReveal.revealState}
-          >
-            <div className="ed-ba-card">
-              <div>
-                <div className="ed-sheet__meta">
-                  <span className="mono-meta">BEFORE · UNSTRUCTURED EMAIL</span>
-                  <span className="ed-hand-note ed-txt-unclear" aria-hidden="true">3 hidden risks</span>
-                </div>
-                <p className="ed-ba-quote">
-                  &ldquo;Hey, we want a clean 5-page clinic website with online appointment requests. Needs to feel modern and go live soon. Also maybe add patient portal login later, though not for launch. Let us know cost!&rdquo;
-                </p>
-              </div>
-              <p className="ed-ba-foot">
-                Easy to misread timeline, form vs. calendar integration, and Phase 2 boundaries.
-              </p>
-            </div>
-
-            <div className="ed-ba-card ed-ba-card--after">
-              <div>
-                <div className="ed-sheet__meta">
-                  <span className="mono-meta ed-txt-confirmed">AFTER · BRIEFREADY SUMMARY</span>
-                  <span className="ed-hand-note ed-txt-primary" aria-hidden="true">evidence-linked</span>
-                </div>
-                <ul className="ed-ba-list">
-                  <li className="ed-ba-row ed-ba-row--confirmed">
-                    <span>✓ 5-page clinic website + request form</span>
-                    <span className="mono-meta ed-txt-confirmed">Accepted</span>
-                  </li>
-                  <li className="ed-ba-row ed-ba-row--unclear">
-                    <span>? Q1: Target launch date &amp; live calendar vs. email form?</span>
-                    <span className="mono-meta ed-txt-unclear">Clarify</span>
-                  </li>
-                  <li className="ed-ba-row ed-ba-row--excluded">
-                    <span>— Patient portal login deferred from launch</span>
-                    <span className="mono-meta ed-txt-excluded">Excluded</span>
-                  </li>
-                </ul>
-              </div>
-              <button
-                type="button"
-                className="ed-text-link ed-ba-foot"
-                onClick={onCreateBrief}
-              >
-                <span>Open brief workspace</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* PRIVACY & LOCAL PROCESSING (Clean light split matching HomeFinal.html) */}
-      <section id="privacy" className="ed-section" aria-labelledby="privacy-heading">
-        <div
-          ref={privacyReveal.ref}
-          className="container ed-privacy-split"
-          data-reveal={privacyReveal.revealState}
-        >
-          <div className="ed-privacy-split__copy">
-            <span className="ed-eyebrow">{tx.stepPrivacy} &amp; Local Processing</span>
-            <h2 id="privacy-heading" className="ed-h2">
-              {t.landing.privacyHeading}
-            </h2>
-            <p className="ed-section-lead">{t.landing.privacyLead}</p>
-            <button
-              type="button"
-              className="ed-text-link"
-              onClick={onCreateBrief}
-            >
-              <span>See privacy &amp; masking controls</span>
-              <ArrowRight size={15} aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="ed-privacy-cards">
-            <div className="ed-info-card">
-              <ShieldCheck size={20} className="ed-icon-primary" aria-hidden="true" />
-              <h3 className="ed-h3">{t.landing.privacyPoint1Title}</h3>
-              <p className="ed-body-sm">{t.landing.privacyPoint1Text}</p>
-            </div>
-            <div className="ed-info-card">
-              <FileEdit size={20} className="ed-icon-primary" aria-hidden="true" />
-              <h3 className="ed-h3">{t.landing.privacyPoint2Title}</h3>
-              <p className="ed-body-sm">{t.landing.privacyPoint2Text}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section id="faq" className="ed-section ed-section--subtle" aria-labelledby="faq-heading">
-        <div
-          ref={faqReveal.ref}
-          className="container ed-faq-split"
-          data-reveal={faqReveal.revealState}
-        >
-          <div>
-            <span className="ed-eyebrow">FAQ</span>
-            <h2 id="faq-heading" className="ed-h2">
-              {t.landing.faqHeading}
-            </h2>
-          </div>
-
-          <div className="ed-faq-card">
-            {t.landing.faq.map((item, idx) => (
-              <details key={item.q} className="ed-faq-item" open={idx === 0}>
-                <summary>
-                  <span>{item.q}</span>
-                  <ChevronDown size={19} className="ed-faq-chevron" aria-hidden="true" />
-                </summary>
-                <p className="ed-faq-answer">{item.a}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
+      {/* PRIVACY & FAQ: DESIGN 3 — SPLIT EDITORIAL LAYOUT */}
+      <PrivacyFaqSection onCreateBrief={onCreateBrief} />
     </main>
   );
 }

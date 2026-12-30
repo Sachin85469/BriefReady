@@ -1,0 +1,857 @@
+/* ============================================================
+   BriefReady — Scoped Workspace Refinement (Specification 02–09)
+   Strictly scoped under .workspace-main and dialog.confirm-dialog.
+   Zero impact on homepage, hero, Privacy/FAQ/footer, logo or favicon.
+   Flat geometry: no gradients (except flat marker), glass or heavy shadows.
+   ============================================================ */
+
+.workspace-main,
+dialog.confirm-dialog {
+  --ws-canvas: #ffffff;
+  --ws-text: #101828;
+  --ws-secondary: #526174;
+  --ws-ink: #3048d8;
+  --ws-ink-hover: #1e36bd;
+  --ws-line: #dce2ec;
+  --ws-line-strong: #cdd6e3;
+  --ws-sel: #eef3ff;
+  --ws-pos-ink: #146048;
+  --ws-pos-bg: #e7f5ed;
+  --ws-unc-ink: #875000;
+  --ws-unc-bg: #fff4d3;
+  --ws-err-ink: #af3227;
+  --ws-err-bg: #fdefeb;
+  --ws-exc-ink: #566174;
+  --ws-exc-bg: #f1f3f6;
+  --ws-marker: #ffebaa;
+  --ws-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ws-sans: 'Plus Jakarta Sans', 'DM Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --ws-body: 'DM Sans', 'Noto Sans Devanagari', system-ui, sans-serif;
+  --ws-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ws-serif: 'Source Serif 4', 'Noto Sans Devanagari', Georgia, serif;
+}
+
+/* ---------- 02 • Shared Geometry, Typography & Focus Rings ---------- */
+
+.workspace-main {
+  background-color: var(--ws-canvas);
+  color: var(--ws-text);
+  font-family: var(--ws-body);
+  font-size: 16px;
+  line-height: 24px;
+  padding-block: 34px 96px;
+}
+
+html:lang(hi) .workspace-main,
+html:lang(mr) .workspace-main {
+  line-height: 1.7;
+  letter-spacing: 0;
+}
+
+.workspace-main .container {
+  inline-size: min(1140px, 90%);
+  max-inline-size: 1140px;
+  padding-inline: 0;
+  margin-inline: auto;
+}
+
+.workspace-main .workspace-stack {
+  gap: 28px;
+}
+
+.workspace-main .ws-title {
+  font-family: var(--ws-sans);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 42px;
+  letter-spacing: -0.025em;
+  color: var(--ws-text);
+}
+
+.workspace-main .ws-subtitle {
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--ws-secondary);
+}
+
+.workspace-main .ws-panel-title,
+.workspace-main .ws-examples-panel__head h2 {
+  font-family: var(--ws-sans);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 29px;
+  letter-spacing: -0.015em;
+  color: var(--ws-text);
+}
+
+.workspace-main .decision-card__title {
+  font-family: var(--ws-sans);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--ws-text);
+}
+
+.workspace-main .ws-panel-meta,
+.workspace-main .decision-note,
+.workspace-main .editor-meta {
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ws-secondary);
+}
+
+.workspace-main .mono-tag,
+.workspace-main .char-meter,
+.workspace-main .stepper__num,
+.workspace-main .snapshot-card span,
+.workspace-main .output-sheet-meta {
+  font-family: var(--ws-mono);
+  font-size: 13px;
+}
+
+.workspace-main .btn {
+  min-block-size: 38px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 150ms var(--ws-ease), border-color 150ms var(--ws-ease), color 150ms var(--ws-ease);
+}
+
+.workspace-main .btn-primary {
+  background-color: var(--ws-ink);
+  border-color: var(--ws-ink);
+  color: #ffffff;
+}
+
+.workspace-main .btn-primary:hover:not(:disabled) {
+  background-color: var(--ws-ink-hover);
+  border-color: var(--ws-ink-hover);
+}
+
+.workspace-main .btn-secondary {
+  border-color: var(--ws-line);
+  color: var(--ws-text);
+  background-color: var(--ws-canvas);
+}
+
+.workspace-main .btn-secondary:hover:not(:disabled) {
+  background-color: var(--ws-sel);
+  border-color: #c8d2f7;
+  color: var(--ws-ink);
+}
+
+.workspace-main :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible,
+dialog.confirm-dialog button:focus-visible {
+  outline: 2px solid var(--ws-ink);
+  outline-offset: 3px;
+}
+
+/* Status pills — flat semantic colors always paired with text */
+.workspace-main .status-badge--confirmed {
+  background-color: var(--ws-pos-bg);
+  color: var(--ws-pos-ink);
+  border-color: transparent;
+}
+
+.workspace-main .status-badge--unclear {
+  background-color: var(--ws-unc-bg);
+  color: var(--ws-unc-ink);
+  border-color: transparent;
+}
+
+.workspace-main .status-badge--missing {
+  background-color: var(--ws-err-bg);
+  color: var(--ws-err-ink);
+  border-color: transparent;
+}
+
+.workspace-main .status-badge--excluded,
+.workspace-main .status-badge--pending {
+  background-color: var(--ws-exc-bg);
+  color: var(--ws-exc-ink);
+  border-color: transparent;
+}
+
+.workspace-main .ws-surface {
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  padding: 24px;
+  box-shadow: none;
+  background-color: var(--ws-canvas);
+}
+
+/* Sticky workflow step strip */
+.workspace-main .stepper-bar {
+  border-block-end: 1px solid var(--ws-line);
+  gap: 12px;
+}
+
+.workspace-main .stepper {
+  gap: 20px;
+}
+
+.workspace-main .stepper__btn {
+  min-block-size: 46px;
+  padding-inline: 2px;
+  color: #4e5e73;
+  border-block-end: 2px solid transparent;
+  transition: color 150ms var(--ws-ease), border-color 180ms var(--ws-ease);
+}
+
+.workspace-main .stepper__btn[aria-current='step'] {
+  color: var(--ws-ink);
+  border-block-end-color: var(--ws-ink);
+  font-weight: 600;
+}
+
+/* ---------- 03 • Request (65 / 35 + flat numbered examples) ---------- */
+
+.workspace-main .ws-request-layout {
+  grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.workspace-main .editor-input {
+  min-block-size: 255px;
+  padding: 20px;
+  font-size: 18px;
+  line-height: 30px;
+  border: 1px solid var(--ws-line-strong);
+  border-radius: 6px;
+  background-color: var(--ws-canvas);
+  transition: border-color 180ms var(--ws-ease), box-shadow 180ms var(--ws-ease);
+}
+
+.workspace-main .editor-input:focus {
+  border-color: var(--ws-ink);
+  box-shadow: 0 0 0 2px rgba(48, 72, 216, 0.16);
+}
+
+.workspace-main .ws-examples-panel__desktop {
+  border: 0;
+  padding: 0;
+  background-color: transparent;
+}
+
+.workspace-main .ws-examples-panel__head {
+  border-block-end: 1px solid var(--ws-line);
+  padding-block-end: 12px;
+}
+
+.workspace-main .example-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace-main .example-item-btn {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 11px 4px;
+  border: 0;
+  border-block-end: 1px solid var(--ws-line);
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--ws-text);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+  cursor: pointer;
+  transition: color 150ms var(--ws-ease), background-color 150ms var(--ws-ease);
+}
+
+.workspace-main .example-item-btn:hover,
+.workspace-main .example-item-btn[data-active='true'] {
+  color: var(--ws-ink);
+  background-color: var(--ws-sel);
+}
+
+.workspace-main .example-item-num {
+  font-family: var(--ws-mono);
+  font-size: 13px;
+  color: var(--ws-ink);
+  flex-shrink: 0;
+}
+
+.workspace-main .example-item-copy {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workspace-main .example-item-title {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 21px;
+}
+
+.workspace-main .example-item-desc {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ws-secondary);
+}
+
+.workspace-main .example-item-arrow {
+  color: var(--ws-ink);
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+/* ---------- 04 • Review & Evidence (42 / 58, flat rows, #FFEBAA lower 68%) ---------- */
+
+.workspace-main .review-split {
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.workspace-main .review-source-panel {
+  position: sticky;
+  inset-block-start: calc(var(--header-h) + 1rem);
+  scroll-margin-block-start: calc(var(--header-h) + 1rem);
+}
+
+.workspace-main .raw-message-view {
+  font-size: 16px;
+  line-height: 27px;
+  background-color: var(--ws-canvas);
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  padding: 18px;
+}
+
+.workspace-main .clause-row {
+  border-radius: 6px;
+  padding: 10px 8px;
+  gap: 12px;
+}
+
+.workspace-main .clause-row__label {
+  min-inline-size: 36px;
+  font-family: var(--ws-mono);
+  font-size: 13px;
+  border-radius: 4px;
+  color: var(--ws-ink);
+  background-color: transparent;
+  border: 0;
+  padding-inline: 0;
+  justify-content: flex-start;
+}
+
+.workspace-main .exact-highlight {
+  background-color: transparent;
+  background-image: linear-gradient(var(--ws-marker), var(--ws-marker));
+  background-position: left 78%;
+  background-repeat: no-repeat;
+  background-size: 100% 68%;
+  box-shadow: none;
+  color: inherit;
+  padding-inline: 2px;
+  border-radius: 2px;
+}
+
+.workspace-main .exact-highlight--exclusion {
+  background-image: linear-gradient(var(--ws-exc-bg), var(--ws-exc-bg));
+}
+
+/* Flat horizontal finding rows (no nested cards) */
+.workspace-main .decision-cards {
+  margin: 0;
+}
+
+.workspace-main .decision-card {
+  padding: 17px 4px;
+  border-block-end: 1px solid var(--ws-line);
+  background-color: var(--ws-canvas);
+  box-shadow: none;
+  transition: background-color 180ms var(--ws-ease);
+}
+
+.workspace-main .decision-card--selected {
+  background-color: var(--ws-sel);
+  border-inline-start: 3px solid var(--ws-ink);
+  padding-inline-start: 16px;
+  padding-inline-end: 12px;
+  box-shadow: none;
+}
+
+.workspace-main .decision-card--exclusion {
+  background-color: var(--ws-canvas);
+}
+
+.workspace-main .decision-card--missing {
+  background-color: var(--ws-canvas);
+}
+
+.workspace-main .inline-form-box {
+  border: 1px solid var(--ws-line);
+  border-block-start: 2px solid var(--ws-ink);
+  border-radius: 6px;
+  background-color: var(--ws-canvas);
+  padding: 18px;
+}
+
+/* ---------- 05 • Questions (.brq-theme-bridge scoped) ---------- */
+
+.workspace-main .brq-theme-bridge {
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  padding: 24px;
+  background-color: var(--ws-canvas);
+}
+
+.workspace-main .brq-theme-bridge .brq-panel {
+  --brq-paper: #ffffff;
+  --brq-sheet: #ffffff;
+  --brq-stone: #f8fafc;
+  --brq-rule: #dce2ec;
+  --brq-border: #cdd6e3;
+  --brq-ink: #101828;
+  --brq-muted: #526174;
+  --brq-pine: #3048d8;
+  --brq-review-ink: #875000;
+  --brq-review-bg: #fff4d3;
+  --brq-conflict-ink: #af3227;
+  --brq-conflict-bg: #fdefeb;
+  border: 0;
+  padding: 0;
+  font-family: var(--ws-body);
+}
+
+.workspace-main .brq-theme-bridge .brq-panel h2 {
+  font-family: var(--ws-sans);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 29px;
+}
+
+.workspace-main .brq-theme-bridge .brq-panel h3 {
+  font-family: var(--ws-sans);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 25px;
+}
+
+.workspace-main .brq-theme-bridge .brq-row[data-selected='true'],
+.workspace-main .brq-theme-bridge .brq-panel [aria-pressed='true'] {
+  border-color: var(--ws-ink);
+  background-color: var(--ws-sel);
+  color: var(--ws-ink);
+}
+
+.workspace-main .brq-theme-bridge .brq-panel .brq-quote {
+  border: 1px solid var(--ws-line);
+  border-block-start: 2px solid var(--ws-ink);
+  border-radius: 8px;
+  background-color: var(--ws-canvas);
+}
+
+.workspace-main .brq-theme-bridge .brq-header {
+  border-block-end: 1px solid var(--ws-line);
+  padding-block-end: 14px;
+}
+
+/* ---------- 06 • Brief & Outputs ---------- */
+
+.workspace-main .brief-sheet {
+  max-inline-size: 1140px;
+  border: 0;
+  padding: 0;
+  background-color: transparent;
+}
+
+.workspace-main .brief-stats-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 1px solid var(--ws-line);
+  padding-block: 20px;
+  margin-block-end: 26px;
+}
+
+.workspace-main .brief-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-inline-start: 24px;
+  border-inline-start: 1px solid var(--ws-line);
+}
+
+.workspace-main .brief-stat:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.workspace-main .brief-stat__label {
+  font-size: 13px;
+  color: var(--ws-secondary);
+}
+
+.workspace-main .brief-stat__value {
+  font-family: var(--ws-sans);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ws-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace-main .brief-split-52-48 {
+  display: grid;
+  grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.workspace-main .brief-col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.workspace-main .brief-box {
+  border: 0;
+  border-block-start: 1px solid var(--ws-line);
+  border-radius: 0;
+  background-color: transparent;
+  padding: 18px 0 0;
+}
+
+.workspace-main .brief-box--wide {
+  grid-column: 1 / -1;
+}
+
+/* Outputs reading paper */
+.workspace-main .snapshot-strip {
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  background-color: var(--ws-canvas);
+  padding: 14px 20px;
+  gap: 16px;
+}
+
+.workspace-main .output-tabs {
+  border-block-end: 1px solid var(--ws-line);
+  gap: 20px;
+  margin-block-end: 0;
+}
+
+.workspace-main .output-tab {
+  padding-inline: 2px;
+  transition: color 150ms var(--ws-ease), border-color 180ms var(--ws-ease);
+}
+
+.workspace-main .output-paper-wrap {
+  max-inline-size: 960px;
+  inline-size: 100%;
+  margin-inline: auto;
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  background-color: var(--ws-canvas);
+  padding: 30px 44px;
+}
+
+.workspace-main .output-sheet-meta {
+  border: 0;
+  border-block-end: 1px solid var(--ws-line);
+  border-radius: 0;
+  padding: 0 0 12px;
+  background-color: transparent;
+  margin-block-end: 14px;
+}
+
+.workspace-main .output-doc-title {
+  font-family: var(--ws-serif);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ws-text);
+  margin: 0 0 12px;
+}
+
+.workspace-main .output-preview-box {
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  min-block-size: 15rem;
+  font-family: var(--ws-mono);
+  font-size: 14px;
+  line-height: 1.7;
+  background-color: transparent;
+}
+
+/* ---------- 07 • Reply Comparison ---------- */
+
+.workspace-main .compare-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.workspace-main .compare-table tr.diff-row--conflict td {
+  background-color: var(--ws-err-bg);
+}
+
+.workspace-main .compare-table tr.diff-row--changed td {
+  background-color: var(--ws-unc-bg);
+}
+
+.workspace-main .table-scroll {
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+}
+
+/* ---------- 08 • Privacy Split (55 / 45) & Native Confirm Dialog ---------- */
+
+.workspace-main .privacy-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.workspace-main .privacy-file-block {
+  padding-block: 18px;
+  border-block-start: 1px solid var(--ws-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+dialog.confirm-dialog {
+  max-inline-size: min(460px, 90vw);
+  padding: 24px;
+  border: 1px solid var(--ws-line);
+  border-radius: 10px;
+  background-color: var(--ws-canvas);
+  color: var(--ws-text);
+  box-shadow: none;
+}
+
+dialog.confirm-dialog::backdrop {
+  background-color: rgba(14, 25, 45, 0.34);
+}
+
+dialog.confirm-dialog .confirm-dialog__title {
+  font-family: var(--ws-sans);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 28px;
+  color: var(--ws-text);
+  margin: 0;
+}
+
+dialog.confirm-dialog .confirm-dialog__copy {
+  font-size: 15px;
+  line-height: 23px;
+  color: var(--ws-secondary);
+}
+
+dialog.confirm-dialog .confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-block-start: 20px;
+}
+
+dialog.confirm-dialog .btn-danger-solid {
+  background-color: var(--ws-err-ink);
+  border-color: var(--ws-err-ink);
+  color: #ffffff;
+}
+
+/* ---------- 09 • Workspace Motion Contract (cubic-bezier(.22,1,.36,1)) ---------- */
+
+@keyframes wsStageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes wsMarkerSweep {
+  from {
+    background-size: 0% 68%;
+  }
+  to {
+    background-size: 100% 68%;
+  }
+}
+
+@keyframes wsDialogIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes wsCompareRowIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-main .ws-step-enter {
+    animation: wsStageIn 260ms var(--ws-ease) both;
+  }
+
+  .workspace-main .exact-highlight {
+    animation: wsMarkerSweep 500ms var(--ws-ease) both;
+  }
+
+  .workspace-main .inline-form-box {
+    animation: wsStageIn 210ms var(--ws-ease) both;
+  }
+
+  .workspace-main .output-panel-anim {
+    animation: wsStageIn 180ms var(--ws-ease) both;
+  }
+
+  .workspace-main .compare-table tbody tr {
+    animation: wsCompareRowIn 220ms var(--ws-ease) both;
+  }
+  .workspace-main .compare-table tbody tr:nth-child(2) {
+    animation-delay: 60ms;
+  }
+  .workspace-main .compare-table tbody tr:nth-child(3) {
+    animation-delay: 120ms;
+  }
+  .workspace-main .compare-table tbody tr:nth-child(4) {
+    animation-delay: 180ms;
+  }
+  .workspace-main .compare-table tbody tr:nth-child(n+5) {
+    animation-delay: 240ms;
+  }
+
+  dialog.confirm-dialog[open] {
+    animation: wsDialogIn 180ms var(--ws-ease) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-main *,
+  dialog.confirm-dialog {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Responsive (<= 1000px and <= 760px, 320px safe) ---------- */
+
+@media (max-width: 1000px) {
+  .workspace-main .ws-request-layout,
+  .workspace-main .review-split,
+  .workspace-main .privacy-split-grid,
+  .workspace-main .brief-split-52-48 {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .workspace-main .review-source-panel {
+    position: static;
+  }
+
+  .workspace-main .stepper-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .workspace-main .stepper {
+    inline-size: 100%;
+    overflow-x: auto;
+    padding-block-end: 2px;
+  }
+
+  .workspace-main .brief-stats-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 16px;
+  }
+
+  .workspace-main .brief-stat {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .workspace-main {
+    padding-block: 24px 64px;
+  }
+
+  .workspace-main .container {
+    inline-size: auto;
+    max-inline-size: none;
+    padding-inline: 16px;
+  }
+
+  .workspace-main .ws-title {
+    font-size: 27px;
+    line-height: 34px;
+  }
+
+  .workspace-main .ws-surface,
+  .workspace-main .brq-theme-bridge {
+    padding: 16px;
+  }
+
+  .workspace-main .editor-input {
+    min-block-size: 200px;
+    padding: 14px;
+    font-size: 16px;
+    line-height: 26px;
+  }
+
+  .workspace-main .btn,
+  .workspace-main .output-tab,
+  .workspace-main .stepper__btn {
+    min-block-size: 44px;
+  }
+
+  .workspace-main .output-paper-wrap {
+    padding: 18px;
+  }
+
+  .workspace-main .output-doc-title {
+    font-size: 23px;
+  }
+
+  .workspace-main .brief-stat__value {
+    font-size: 19px;
+  }
+
+  .workspace-main .mobile-review-jumps {
+    flex-wrap: wrap;
+    gap: 8px;
+    border: 0;
+    background: transparent;
+    padding: 0;
+  }
+
+  .workspace-main .mobile-review-jumps .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .workspace-main .output-tabs {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
+}

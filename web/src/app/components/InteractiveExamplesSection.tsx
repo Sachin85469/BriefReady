@@ -4,12 +4,21 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
 } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { ExampleId, ExampleRequestItem } from '../data/exampleLibrary';
 import { useLanguage } from '../i18n';
+import {
+  AUTOPLAY_LABELS,
+  useDocumentVisible,
+  usePausableTimer,
+  usePrefersReducedMotion,
+  useViewportActive,
+} from '../hooks/useAutoplay';
 import {
   EXAMPLE_HIGHLIGHT_PHRASE,
   ExampleIllustration,
@@ -17,13 +26,23 @@ import {
 
 const EXIT_DURATION_MS = 160;
 const DRAW_SETTLE_MS = 1480;
-const REPLAY_COOLDOWN_MS = 5000;
+const ROTATION_INTERVAL_MS = 8000;
+const HOVER_RESUME_DELAY_MS = 2000;
 
-function hasReducedMotion(): boolean {
-  if (typeof window === 'undefined' || !window.matchMedia) {
-    return false;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function MinimalPlayIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 3.5l8 4.5-8 4.5V3.5z" />
+    </svg>
+  );
+}
+
+function MinimalPauseIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5.5 3.5v9M10.5 3.5v9" />
+    </svg>
+  );
 }
 
 function renderHighlightedQuote(
@@ -69,34 +88,33 @@ export function InteractiveExamplesSection({
   onSelectExample,
 }: InteractiveExamplesSectionProps) {
   const { language, t } = useLanguage();
+  const labels = AUTOPLAY_LABELS[language];
   const initialItem = examples[0]!;
+
+  const reducedMotion = usePrefersReducedMotion();
+  const isDocVisible = useDocumentVisible();
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const isInView = useViewportActive(sectionRef, 0.18);
+
   const [selectedId, setSelectedId] = useState<ExampleId>(initialItem.id);
   const [displayedId, setDisplayedId] = useState<ExampleId>(initialItem.id);
   const [isExiting, setIsExiting] = useState(false);
   const [drawKey, setDrawKey] = useState(0);
+  const [rotationKey, setRotationKey] = useState(0);
 
-  const sectionRef = useRef<HTMLElement | null>(null);
+  // Manual Pause state (preserved when scrolling away and returning).
+  // Also activated when the user manually picks an example until they click Play.
+  const [userPaused, setUserPaused] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocusWithin, setIsFocusWithin] = useState(false);
+  const [animState, setAnimState] = useState<'pending' | 'draw' | 'settled'>('settled');
+
   const tablistRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const exitTimerRef = useRef<number | null>(null);
   const settleTimerRef = useRef<number | null>(null);
-  const hasEnteredRef = useRef(false);
-  const hasLeftViewportRef = useRef(false);
-  const lastDrawAtRef = useRef(0);
-  const animStateRef = useRef<'pending' | 'draw' | 'settled'>('settled');
-  const isManualSwitchingRef = useRef(false);
-
-  const [animState, setAnimState] = useState<'pending' | 'draw' | 'settled'>(() => {
-    if (
-      typeof window === 'undefined' ||
-      typeof IntersectionObserver === 'undefined' ||
-      hasReducedMotion()
-    ) {
-      return 'settled';
-    }
-    return 'pending';
-  });
-  animStateRef.current = animState;
+  const hoverResumeTimerRef = useRef<number | null>(null);
+  const hasEnteredOnceRef = useRef(false);
 
   const [indicator, setIndicator] = useState<{
     left: number;
@@ -116,7 +134,6 @@ export function InteractiveExamplesSection({
     }
     settleTimerRef.current = window.setTimeout(() => {
       settleTimerRef.current = null;
-      isManualSwitchingRef.current = false;
       setAnimState('settled');
     }, DRAW_SETTLE_MS);
   }, []);
@@ -125,10 +142,25 @@ export function InteractiveExamplesSection({
     return () => {
       if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
       if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
+      if (hoverResumeTimerRef.current !== null) window.clearTimeout(hoverResumeTimerRef.current);
     };
   }, []);
 
-  // Measure the gliding royal-blue underline accurately across columns, rows, resizes, and language switches.
+  // First meaningful viewport entry plays the initial Bakery draw smoothly.
+  useEffect(() => {
+    if (reducedMotion) {
+      setAnimState('settled');
+      return;
+    }
+    if (isInView && !hasEnteredOnceRef.current) {
+      hasEnteredOnceRef.current = true;
+      setDrawKey((k) => k + 1);
+      setAnimState('draw');
+      scheduleSettle();
+    }
+  }, [isInView, reducedMotion, scheduleSettle]);
+
+  // Measure gliding royal-blue underline cleanly across columns, rows, resizes, and language switches.
   const updateIndicator = useCallback(() => {
     const list = tablistRef.current;
     const idx = examples.findIndex((item) => item.id === selectedId);
@@ -166,91 +198,29 @@ export function InteractiveExamplesSection({
     };
   }, [updateIndicator]);
 
-  // First viewport entry + gentle scroll-back replay after full exit & 5s cooldown.
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') {
-      setAnimState('settled');
-      return;
-    }
-    const node = sectionRef.current;
-    if (!node) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[entries.length - 1];
-        if (!entry) return;
-
-        if (!entry.isIntersecting || entry.intersectionRatio === 0) {
-          if (hasEnteredRef.current) {
-            hasLeftViewportRef.current = true;
-          }
-          return;
-        }
-
-        if (hasReducedMotion()) {
-          hasEnteredRef.current = true;
-          hasLeftViewportRef.current = false;
-          setAnimState('settled');
-          return;
-        }
-
-        // First entrance draw
-        if (!hasEnteredRef.current && entry.intersectionRatio >= 0.18) {
-          hasEnteredRef.current = true;
-          lastDrawAtRef.current = Date.now();
-          setAnimState('draw');
-          scheduleSettle();
-          return;
-        }
-
-        // Replay after completely leaving the section + >= 5s cooldown
-        if (
-          hasEnteredRef.current &&
-          hasLeftViewportRef.current &&
-          entry.intersectionRatio >= 0.2 &&
-          !isManualSwitchingRef.current &&
-          animStateRef.current !== 'draw'
-        ) {
-          hasLeftViewportRef.current = false;
-          const now = Date.now();
-          if (now - lastDrawAtRef.current >= REPLAY_COOLDOWN_MS) {
-            lastDrawAtRef.current = now;
-            setDrawKey((k) => k + 1);
-            setAnimState('draw');
-            scheduleSettle();
-          }
-        }
-      },
-      { threshold: [0, 0.18, 0.2] }
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [scheduleSettle]);
-
-  const selectExampleById = useCallback(
-    (nextId: ExampleId) => {
-      if (nextId === selectedId) return;
+  const transitionToExample = useCallback(
+    (nextId: ExampleId, resetRotation: boolean) => {
       setSelectedId(nextId);
+      if (resetRotation) {
+        setRotationKey((k) => k + 1);
+      }
 
       if (exitTimerRef.current !== null) {
         window.clearTimeout(exitTimerRef.current);
         exitTimerRef.current = null;
       }
 
-      if (hasReducedMotion()) {
+      if (reducedMotion) {
         setDisplayedId(nextId);
         setIsExiting(false);
         setAnimState('settled');
         return;
       }
 
-      isManualSwitchingRef.current = true;
       setIsExiting(true);
       exitTimerRef.current = window.setTimeout(() => {
         exitTimerRef.current = null;
-        lastDrawAtRef.current = Date.now();
-        hasEnteredRef.current = true;
+        hasEnteredOnceRef.current = true;
         setDisplayedId(nextId);
         setIsExiting(false);
         setDrawKey((k) => k + 1);
@@ -258,8 +228,94 @@ export function InteractiveExamplesSection({
         scheduleSettle();
       }, EXIT_DURATION_MS);
     },
-    [selectedId, scheduleSettle]
+    [reducedMotion, scheduleSettle]
   );
+
+  // Automatic rotation active only when visible, tab active, not manually paused, not hovered, and not focused.
+  const isRotationActive =
+    !reducedMotion &&
+    isInView &&
+    isDocVisible &&
+    !userPaused &&
+    !isHovered &&
+    !isFocusWithin;
+
+  const advanceToNextExample = useCallback(() => {
+    const currentIndex = examples.findIndex((item) => item.id === selectedId);
+    const nextIndex = (currentIndex + 1) % examples.length;
+    const nextItem = examples[nextIndex];
+    if (nextItem) {
+      transitionToExample(nextItem.id, true);
+    }
+  }, [examples, selectedId, transitionToExample]);
+
+  usePausableTimer({
+    active: isRotationActive,
+    durationMs: ROTATION_INTERVAL_MS,
+    resetKey: rotationKey,
+    onComplete: advanceToNextExample,
+  });
+
+  const handleManualSelect = useCallback(
+    (nextId: ExampleId) => {
+      // Manual selection pauses autoplay until user explicitly clicks Play.
+      if (hoverResumeTimerRef.current !== null) {
+        window.clearTimeout(hoverResumeTimerRef.current);
+        hoverResumeTimerRef.current = null;
+      }
+      setUserPaused(true);
+      if (nextId !== selectedId) {
+        transitionToExample(nextId, true);
+      }
+    },
+    [selectedId, transitionToExample]
+  );
+
+  const handleToggleAutoplay = () => {
+    if (reducedMotion) return;
+    if (hoverResumeTimerRef.current !== null) {
+      window.clearTimeout(hoverResumeTimerRef.current);
+      hoverResumeTimerRef.current = null;
+    }
+    setUserPaused((prev) => {
+      const nextPaused = !prev;
+      if (!nextPaused) {
+        setIsHovered(false);
+      }
+      return nextPaused;
+    });
+  };
+
+  const handlePreviewPointerEnter = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') return;
+    if (hoverResumeTimerRef.current !== null) {
+      window.clearTimeout(hoverResumeTimerRef.current);
+      hoverResumeTimerRef.current = null;
+    }
+    setIsHovered(true);
+  };
+
+  const handlePreviewPointerLeave = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') return;
+    if (hoverResumeTimerRef.current !== null) {
+      window.clearTimeout(hoverResumeTimerRef.current);
+    }
+    hoverResumeTimerRef.current = window.setTimeout(() => {
+      hoverResumeTimerRef.current = null;
+      setIsHovered(false);
+    }, HOVER_RESUME_DELAY_MS);
+  };
+
+  const handlePreviewFocusCapture = () => {
+    setIsFocusWithin(true);
+  };
+
+  const handlePreviewBlurCapture = (event: FocusEvent<HTMLDivElement>) => {
+    const nextTarget = event.relatedTarget as Node | null;
+    if (!nextTarget || !event.currentTarget.contains(nextTarget)) {
+      setIsFocusWithin(false);
+    }
+  };
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const count = examples.length;
@@ -277,11 +333,14 @@ export function InteractiveExamplesSection({
       event.preventDefault();
       const target = examples[nextIndex];
       if (target) {
-        selectExampleById(target.id);
+        handleManualSelect(target.id);
         tabRefs.current[nextIndex]?.focus();
       }
     }
   };
+
+  const isPlayingVisual = !reducedMotion && !userPaused;
+  const showProgressBar = !reducedMotion && !userPaused;
 
   return (
     <section
@@ -289,6 +348,7 @@ export function InteractiveExamplesSection({
       id="examples"
       className="ed-section ex2-section"
       aria-labelledby="examples-heading"
+      data-autoplay={isRotationActive ? 'running' : 'paused'}
     >
       <div className="container ex2-stack">
         <div className="ed-section-row">
@@ -298,7 +358,21 @@ export function InteractiveExamplesSection({
               {t.landing.examplesHeading}
             </h2>
           </div>
-          <p className="ed-section-lead">{t.landing.examplesLead}</p>
+
+          <div className="ex2-lead-group">
+            <p className="ed-section-lead">{t.landing.examplesLead}</p>
+            <button
+              type="button"
+              className="autoplay-toggle"
+              onClick={handleToggleAutoplay}
+              disabled={reducedMotion}
+              aria-label={isPlayingVisual ? labels.examplesPause : labels.examplesPlay}
+              aria-pressed={!isPlayingVisual}
+            >
+              {isPlayingVisual ? <MinimalPauseIcon /> : <MinimalPlayIcon />}
+              <span>{isPlayingVisual ? t.demo.pause : t.demo.play}</span>
+            </button>
+          </div>
         </div>
 
         <div
@@ -323,7 +397,7 @@ export function InteractiveExamplesSection({
                 aria-controls="ex2-preview-panel"
                 tabIndex={isActive ? 0 : -1}
                 className={`ex2-tab${isActive ? ' is-active' : ''}`}
-                onClick={() => selectExampleById(item.id)}
+                onClick={() => handleManualSelect(item.id)}
                 onKeyDown={(event) => handleTabKeyDown(event, idx)}
               >
                 <span className="ex2-tab__icon">{renderIcon(item.id)}</span>
@@ -350,19 +424,27 @@ export function InteractiveExamplesSection({
           className={`ex2-preview${isExiting ? ' is-exiting' : ''}`}
           data-example-id={displayedExample.id}
           data-anim={animState}
+          onPointerEnter={handlePreviewPointerEnter}
+          onPointerLeave={handlePreviewPointerLeave}
+          onFocusCapture={handlePreviewFocusCapture}
+          onBlurCapture={handlePreviewBlurCapture}
         >
-          <div className="ex2-preview__illus">
+          <div
+            key={`illus-${displayedExample.id}-${drawKey}`}
+            className="ex2-preview__illus"
+            data-anim={reducedMotion ? 'settled' : animState}
+          >
             <ExampleIllustration
               id={displayedExample.id}
               drawKey={drawKey}
-              state={animState}
+              state={reducedMotion ? 'settled' : animState}
             />
           </div>
 
           <div
             key={`${displayedExample.id}-${drawKey}`}
             className="ex2-preview__content"
-            data-anim={animState}
+            data-anim={reducedMotion ? 'settled' : animState}
           >
             <div className="ex2-preview__meta">
               <span className="mono-meta ed-txt-primary">
@@ -381,7 +463,7 @@ export function InteractiveExamplesSection({
                 displayedExample.text,
                 highlightPhrase,
                 `${displayedExample.id}-${drawKey}`,
-                animState
+                reducedMotion ? 'settled' : animState
               )}
             </p>
 
@@ -398,6 +480,16 @@ export function InteractiveExamplesSection({
               </button>
             </div>
           </div>
+
+          {showProgressBar && (
+            <div className="ex2-progress" aria-hidden="true">
+              <span
+                key={`prog-${rotationKey}`}
+                className="ex2-progress__bar"
+                data-running={isRotationActive ? 'true' : 'false'}
+              />
+            </div>
+          )}
         </div>
       </div>
     </section>

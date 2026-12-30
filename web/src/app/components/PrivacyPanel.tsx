@@ -289,6 +289,7 @@ export function PrivacyPanel({
         </div>
       )}
 
+      <div className="privacy-split-grid">
       {reviewApi?.available && onAdd ? (
         state.draftText !== state.project.activeRequest?.originalText ||
           state.replyText !== (state.project.reply?.originalText ?? '') ?
@@ -297,6 +298,7 @@ export function PrivacyPanel({
             state.project.activeRequest?.sourceRevision, state.project.reply?.sourceRevision,
             state.nextRequestCounter].join(':')} project={state.project} api={reviewApi} onAdd={onAdd} />
       ) : (
+      /* Optional masked preview & unchecked-by-default consent */
       <section className="ws-surface workspace-stack">
         <div className="field-group">
           <label htmlFor="masked-preview-input">{tx.maskPreviewLabel}</label>
@@ -323,31 +325,6 @@ export function PrivacyPanel({
       </section>
       )}
 
-      {/* Dismissible optional suggestions (never auto-modify accepted work) */}
-      {state.pendingSuggestions.length > 0 && (
-        <section className="ws-surface workspace-stack" aria-labelledby="sugg-title">
-          <h2 id="sugg-title" className="ws-panel-title">
-            {tx.suggestionsHeading}
-          </h2>
-          {state.pendingSuggestions.map((s) => (
-            <div key={s.suggestionId} className="suggestion-card">
-              <div>
-                <strong>{s.field}</strong>
-                <p className="decision-note">“{s.quote}” — {s.note}</p>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => onDismissSuggestion(s.suggestionId)}
-              >
-                <X size={14} aria-hidden="true" />
-                <span>{tx.dismissBtn}</span>
-              </button>
-            </div>
-          ))}
-        </section>
-      )}
-
       {/* File save / reopen — shown ONLY when Mansi's validated recovery adapter is connected */}
       <section className="ws-surface workspace-stack">
         {!recoveryAdapter.available ? (
@@ -355,15 +332,17 @@ export function PrivacyPanel({
         ) : (
           <>
             <p className="decision-note">{tx.saveWarning}</p>
-            <div className="decision-actions">
+            <div className="privacy-file-block">
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-primary"
                 onClick={handleExport}
               >
                 <Download size={16} aria-hidden="true" />
                 <span>{tx.saveFileBtn}</span>
               </button>
+            </div>
+            <div className="privacy-file-block">
               <label className="btn btn-secondary" style={{ cursor: 'pointer' }}>
                 <Upload size={16} aria-hidden="true" />
                 <span>{tx.reopenFileBtn}</span>
@@ -389,6 +368,32 @@ export function PrivacyPanel({
           </>
         )}
       </section>
+      </div>
+
+      {/* Dismissible optional suggestions (never auto-modify accepted work) */}
+      {state.pendingSuggestions.length > 0 && (
+        <section className="ws-surface workspace-stack" aria-labelledby="sugg-title">
+          <h2 id="sugg-title" className="ws-panel-title">
+            {tx.suggestionsHeading}
+          </h2>
+          {state.pendingSuggestions.map((s) => (
+            <div key={s.suggestionId} className="suggestion-card">
+              <div>
+                <strong>{s.field}</strong>
+                <p className="decision-note">“{s.quote}” — {s.note}</p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => onDismissSuggestion(s.suggestionId)}
+              >
+                <X size={14} aria-hidden="true" />
+                <span>{tx.dismissBtn}</span>
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
 }

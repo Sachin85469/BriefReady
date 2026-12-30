@@ -113,6 +113,14 @@ export function OutputPreviewPanel({
     setNonBriefStatus('idle');
   }, [activeTab, project.draftRevision, questionsBlockReason, isBundleUnavailable]);
 
+  useEffect(() => {
+    if (nonBriefStatus !== 'copied') return;
+    const timer = window.setTimeout(() => {
+      setNonBriefStatus('idle');
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [nonBriefStatus]);
+
   const currentText =
     bundle === null || isQuestionsBlocked
       ? ''
@@ -340,11 +348,12 @@ export function OutputPreviewPanel({
           <label htmlFor="output-preview-textarea" className="visually-hidden">
             {activeTabLabel}
           </label>
-          <div>
+          <div className="output-paper-wrap">
             <div className="output-sheet-meta">
               <span>{activeTabLabel}</span>
               <span>Draft rev {bundle?.draftRevision ?? project.draftRevision}</span>
             </div>
+            <h2 className="output-doc-title" aria-hidden="true">{activeTabLabel}</h2>
             <textarea
               ref={previewTextareaRef}
               id="output-preview-textarea"

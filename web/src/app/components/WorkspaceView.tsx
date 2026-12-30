@@ -724,6 +724,18 @@ export function WorkspaceView({
               >
                 {t.workspace.clientMessageTitle}
               </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  document.getElementById('review-questions')?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start',
+                  })
+                }
+              >
+                {tx.questionSlotTitle}
+              </button>
             </div>
 
             {state.analysisMode === 'sample_fixture' && (
@@ -1534,6 +1546,7 @@ export function WorkspaceView({
             </div>
 
             {/* Controlled real QuestionPanel from Kalpak (Q4) */}
+            <div id="review-questions" style={{ scrollMarginBlockStart: '5.5rem' }}>
             <QuestionPanelSlot
               questions={state.project.questions}
               questionState={state.questionState}
@@ -1548,6 +1561,7 @@ export function WorkspaceView({
               }}
               onToggleLegacyQuestion={onToggleQuestionSelected}
             />
+            </div>
 
             <div className="ws-action-row">
               <button
@@ -1600,75 +1614,100 @@ export function WorkspaceView({
                 <p>{t.workspace.briefEmptyText}</p>
               </div>
             ) : (
-              <div className="brief-grid">
-                <div className="brief-box">
-                  <h3>
-                    {t.workspace.acceptedDeliverables} (
-                    {acceptedDeliverables.length})
-                  </h3>
-                  {acceptedDeliverables.length === 0 ? (
-                    <p className="decision-note">{t.workspace.noAcceptedYet}</p>
-                  ) : (
-                    <ul>
-                      {acceptedDeliverables.map((item) => (
-                        <li key={item.findingId}>
-                          <strong>{getSubjectLabel(item.subject)}</strong> —{' '}
-                          {t.workspace.unverified}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+              <>
+                <div className="brief-stats-strip" role="region" aria-label="Brief summary counts">
+                  <div className="brief-stat">
+                    <span className="brief-stat__label">{t.workspace.acceptedDeliverables}</span>
+                    <span className="brief-stat__value">{String(acceptedDeliverables.length).padStart(2, '0')}</span>
+                  </div>
+                  <div className="brief-stat">
+                    <span className="brief-stat__label">{t.workspace.excludedFromLaunch}</span>
+                    <span className="brief-stat__value">{String(excludedItems.length).padStart(2, '0')}</span>
+                  </div>
+                  <div className="brief-stat">
+                    <span className="brief-stat__label">{t.workspace.stillMissing}</span>
+                    <span className="brief-stat__value">{String(missingItems.length).padStart(2, '0')}</span>
+                  </div>
+                  <div className="brief-stat">
+                    <span className="brief-stat__label">{t.workspace.clientAgreement}</span>
+                    <span className="brief-stat__value">{t.workspace.unverified}</span>
+                  </div>
                 </div>
 
-                <div className="brief-box">
-                  <h3>
-                    {t.workspace.excludedFromLaunch} ({excludedItems.length})
-                  </h3>
-                  {excludedItems.length === 0 ? (
-                    <p className="decision-note">{t.workspace.noExclusions}</p>
-                  ) : (
-                    <ul>
-                      {excludedItems.map((item) => (
-                        <li key={item.findingId}>
-                          {getSubjectLabel(item.subject)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+                <div className="brief-split-52-48">
+                  <div className="brief-col-stack">
+                    <div className="brief-box">
+                      <h3>
+                        {t.workspace.acceptedDeliverables} (
+                        {acceptedDeliverables.length})
+                      </h3>
+                      {acceptedDeliverables.length === 0 ? (
+                        <p className="decision-note">{t.workspace.noAcceptedYet}</p>
+                      ) : (
+                        <ul>
+                          {acceptedDeliverables.map((item) => (
+                            <li key={item.findingId}>
+                              <strong>{getSubjectLabel(item.subject)}</strong> —{' '}
+                              {t.workspace.unverified}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
 
-                <div className="brief-box">
-                  <h3>
-                    {t.workspace.stillMissing} ({missingItems.length})
-                  </h3>
-                  {missingItems.length === 0 ? (
-                    <p className="decision-note">{t.workspace.noMissing}</p>
-                  ) : (
-                    <ul>
-                      {missingItems.map((item) => (
-                        <li key={item.findingId}>
-                          {getSubjectLabel(item.subject)} —{' '}
-                          {t.workspace.notStatedInMessage}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+                    <div className="brief-box">
+                      <h3>
+                        {t.workspace.excludedFromLaunch} ({excludedItems.length})
+                      </h3>
+                      {excludedItems.length === 0 ? (
+                        <p className="decision-note">{t.workspace.noExclusions}</p>
+                      ) : (
+                        <ul>
+                          {excludedItems.map((item) => (
+                            <li key={item.findingId}>
+                              {getSubjectLabel(item.subject)}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
 
-                <div className="brief-box">
-                  <h3>{t.workspace.clientAgreement}</h3>
-                  <p className="decision-note">
-                    {t.workspace.agreementCardText}
-                  </p>
-                </div>
+                  <div className="brief-col-stack">
+                    <div className="brief-box">
+                      <h3>
+                        {t.workspace.stillMissing} ({missingItems.length})
+                      </h3>
+                      {missingItems.length === 0 ? (
+                        <p className="decision-note">{t.workspace.noMissing}</p>
+                      ) : (
+                        <ul>
+                          {missingItems.map((item) => (
+                            <li key={item.findingId}>
+                              {getSubjectLabel(item.subject)} —{' '}
+                              {t.workspace.notStatedInMessage}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
 
-                <div className="brief-box brief-box--wide">
-                  <h3>{t.workspace.originalMessageTitle}</h3>
-                  <p className="raw-message-view">
-                    {state.project.activeRequest.originalText}
-                  </p>
+                    <div className="brief-box">
+                      <h3>{t.workspace.clientAgreement}</h3>
+                      <p className="decision-note">
+                        {t.workspace.agreementCardText}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="brief-box brief-box--wide">
+                    <h3>{t.workspace.originalMessageTitle}</h3>
+                    <p className="raw-message-view">
+                      {state.project.activeRequest.originalText}
+                    </p>
+                  </div>
                 </div>
-              </div>
+              </>
             )}
 
             <div className="ws-action-row">
