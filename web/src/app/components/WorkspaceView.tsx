@@ -1,3 +1,4 @@
+import type { TabBackup } from '../hooks/useTabBackup';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
@@ -64,6 +65,7 @@ export type WorkspaceStep =
   | 'privacy';
 
 interface WorkspaceViewProps {
+  readonly backup?: TabBackup;
   readonly state: AppState;
   readonly adapters: TeamAdapters;
   readonly onDraftTextChange: (text: string) => void;
@@ -93,7 +95,7 @@ interface WorkspaceViewProps {
   readonly onAddManualChange: (item: ReplyChangeItem) => void;
   readonly onResolveChange: (
     changeId: string,
-    resolution: 'open' | 'resolved' | 'deferred'
+    resolution: 'open' | 'resolved' | 'deferred', choice?: 'original' | 'reply'
   ) => void;
   readonly onMaskedTextChange: (text: string) => void;
   readonly onConsentChange: (granted: boolean) => void;
@@ -152,6 +154,7 @@ function renderHighlightedText(
 }
 
 export function WorkspaceView({
+  backup,
   state,
   adapters,
   onDraftTextChange,
@@ -218,7 +221,7 @@ export function WorkspaceView({
     const target = findingRefs.current[pendingId];
     if (target) {
       pendingFocusFindingIdRef.current = null;
-      target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      target.scrollIntoView({ behavior: 'instant', block: 'nearest' });
       target.focus();
     }
   }, [step, state.selectedFindingId, state.project.findings]);
@@ -391,7 +394,7 @@ export function WorkspaceView({
     const target = findingRefs.current[findingId];
     if (target) {
       target.scrollIntoView({
-        behavior: 'smooth',
+        behavior: 'instant',
         block: 'nearest',
       });
       target.focus();
@@ -403,7 +406,7 @@ export function WorkspaceView({
   const handleJumpToSource = (findingId: string) => {
     onSelectFinding(findingId);
     sourcePanelRef.current?.scrollIntoView({
-      behavior: 'smooth',
+      behavior: 'instant',
       block: 'nearest',
     });
   };
@@ -528,6 +531,24 @@ export function WorkspaceView({
             </button>
           </div>
         </div>
+          {backup?.saved && !backup.active && step !== 'privacy' &&
+            <button className="btn btn-secondary btn-sm" type="button" onClick={() => setStep('privacy')}>
+              A tab backup is available · Review recovery options
+            </button>}
+          {backup?.error && <p role="alert">{backup.error}</p>}
+          {backup && adapters.recovery.available && step === 'privacy' && <section className="ws-surface workspace-stack" aria-label="Tab recovery">
+            <div><strong>Tab recovery</strong>
+              <p className="decision-note">Keep a readable copy of the reviewed request and saved reply in this tab for reloads.
+                Private notes, permissions and unreviewed typing are excluded. Use a project file before closing the tab.</p>
+            </div>
+            <div className="decision-actions">
+              {backup.active ? <span role="status">Tab recovery on</span> :
+                <button type="button" className="btn btn-secondary btn-sm"
+                  disabled={!state.project.activeRequest} onClick={backup.enable}>Enable tab recovery</button>}
+              {backup.saved && !backup.active && <button type="button" className="btn btn-primary btn-sm" onClick={backup.reopen}>Restore tab backup</button>}
+              {backup.saved && <button type="button" className="btn btn-ghost btn-sm" onClick={backup.remove}>Delete tab backup</button>}
+            </div>
+          </section>}
 
         {/* Step 1: Request editor + categorised example library */}
         {step === 'request' && (
@@ -674,7 +695,7 @@ export function WorkspaceView({
                 className="btn btn-secondary btn-sm"
                 onClick={() =>
                   findingsPanelRef.current?.scrollIntoView({
-                    behavior: 'smooth',
+                    behavior: 'instant',
                     block: 'start',
                   })
                 }
@@ -686,7 +707,7 @@ export function WorkspaceView({
                 className="btn btn-secondary btn-sm"
                 onClick={() =>
                   sourcePanelRef.current?.scrollIntoView({
-                    behavior: 'smooth',
+                    behavior: 'instant',
                     block: 'start',
                   })
                 }
@@ -1706,6 +1727,8 @@ export function WorkspaceView({
             <PrivacyPanel
               state={state}
               recoveryAdapter={adapters.recovery}
+              reviewApi={adapters.reviewApi}
+              onAdd={onAddFinding}
               onMaskedTextChange={onMaskedTextChange}
               onConsentChange={onConsentChange}
               onDismissSuggestion={onDismissSuggestion}

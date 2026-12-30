@@ -2289,11 +2289,12 @@ html:lang(mr) .ed-hero__eyebrow-note {
   padding-block-end: var(--sp-2);
 }
 
-/* Smooth step transition */
-@media (prefers-reduced-motion: no-preference) {
-  .ws-step-enter {
-    animation: fadeInUp 200ms var(--ease-enter);
-  }
+/* Keep controls stationary while people move quickly between steps. */
+.ws-step-enter, .ws-step-enter > * { min-inline-size: 0; }
+.ws-step-enter select { max-inline-size: 100%; }
+.suggestion-card { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .suggestion-card { flex-wrap: wrap; }
 }
 
 .ws-surface {

@@ -1,3 +1,4 @@
+import { useTabBackup } from './hooks/useTabBackup';
 import { useEffect, useReducer, useRef } from 'react';
 import { SAMPLE_REQUEST_TEXT, SAMPLE_SOURCE } from '../contracts';
 import type { ExampleRequestItem } from './data/exampleLibrary';
@@ -77,6 +78,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
     undefined,
     createInitialState
   );
+  const backup = useTabBackup(state, adapters.recovery, project => dispatch({type:'APPLY_VALIDATED_IMPORT',project}));
   const { entrancePhase, entranceRunId, replayEntrance } =
     useEntranceAnimation(state.activeView === 'landing');
 
@@ -216,6 +218,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
   };
 
   const handleReviewSubmit = () => {
+    if (state.project.activeRequest?.originalText === state.draftText && state.project.clauses.length) return;
     const isUnchangedSample =
       state.analysisMode === 'sample_fixture' &&
       state.project.activeRequest?.sourceId === SAMPLE_SOURCE.sourceId &&
@@ -305,6 +308,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
         />
       ) : (
         <WorkspaceView
+          backup={backup}
           state={state}
           adapters={adapters}
           onDraftTextChange={(text) =>
@@ -353,11 +357,12 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
           onAddManualChange={(item) =>
             dispatch({ type: 'ADD_MANUAL_REPLY_CHANGE', item })
           }
-          onResolveChange={(changeId, resolution) =>
+          onResolveChange={(changeId, resolution, choice) =>
             dispatch({
               type: 'SET_REPLY_CHANGE_RESOLUTION',
               changeId,
               resolution,
+              choice,
             })
           }
           onMaskedTextChange={(text) =>

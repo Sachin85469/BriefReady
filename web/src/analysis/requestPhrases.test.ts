@@ -138,7 +138,9 @@ describe('Asset instructions independent of quantity and order', () => {
 
   it('never invents a count for an unquantified image task', () => {
     const r = review('Please source the photos.');
-    expect(r.findings[0]).toMatchObject({field:'imageSupply', unit:null, evidenceStatus:'Unclear'});
-    expect(r.openDecisions[0]?.field).toBe('images');
+    expect(r.findings[0]).toMatchObject({field:'imageCount', unit:null, evidenceStatus:'Unclear'});
+    expect(r.openDecisions.map(d => d.field)).toEqual(expect.arrayContaining(['imageCount', 'licences']));
+    expect(r.findings).toContainEqual(expect.objectContaining({kind:'deliverable', owner:'freelancer', unit:null}));
+    expect(r.openDecisions.some(d => d.field === 'images')).toBe(false);
   });
 });

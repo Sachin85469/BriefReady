@@ -1,3 +1,4 @@
+import { applyReplyChoice } from './replyResolution';
 import {
   MAX_REQUEST_LENGTH,
   SAMPLE_CLAUSES,
@@ -177,6 +178,7 @@ export type AppAction =
       readonly type: 'SET_REPLY_CHANGE_RESOLUTION';
       readonly changeId: string;
       readonly resolution: 'open' | 'resolved' | 'deferred';
+      readonly choice?: 'original' | 'reply';
     }
   | { readonly type: 'SET_MASKED_PREVIEW_TEXT'; readonly text: string }
   | { readonly type: 'SET_API_CONSENT'; readonly granted: boolean }
@@ -533,11 +535,14 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           draftRevision: state.project.draftRevision + 1,
           activeRequest: nextSource,
           clauses: [],
+          reply: null,
           findings: [],
           openDecisions: [],
           decisions: {},
           questions: [],
         },
+        replyChanges: [],
+        maskedPreviewText: '',
         lastCopyStatus: 'idle',
         analysisMode: 'unanalysed_live_input',
         questionState: null,
@@ -1047,6 +1052,9 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'SUBMIT_REPLY': {
       const prevReply = state.project.reply;
+      if (prevReply?.originalText === state.replyText && state.replyChanges.length) {
+        return { ...state, announcement: 'This reply is already compared. Your decisions are unchanged.' };
+      }
       const replySource: Source = {
         sourceId: `${state.project.projectId}-reply`,
         kind: 'reply',
@@ -1180,6 +1188,18 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         });
       }
 
+      // An open pair is not eligible for acceptance until the user picks a side.
+      for (const d of nextOpenDecisions) {
+        if (!d.hasConflict || d.affectedFindingIds.length !== 2) continue;
+        const conflict = action.changes?.find(c => c.kind === 'conflict' && c.evidence &&
+          c.linkedFindingId && d.affectedFindingIds.includes(c.linkedFindingId) && c.field === d.field);
+        if (!conflict?.evidence) continue;
+        for (const id of d.affectedFindingIds) {
+          const prev = nextDecisions[id];
+          if (prev) nextDecisions[id] = {...prev, acceptState: 'Pending', agreementState: 'Unverified',
+            conflictEvidence: [...prev.conflictEvidence, conflict.evidence]};
+        }
+      }
       const nextOpenDecisionIds = new Set(
         nextOpenDecisions.map((d) => d.decisionId)
       );
@@ -1205,7 +1225,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           supersededReplyFindingIds.has(state.selectedFindingId)
             ? null
             : state.selectedFindingId,
-        replyChanges: action.changes ?? [],
+        replyChanges: (action.changes ?? []).map(row => row.linkedFindingId && !liveFindingById.has(row.linkedFindingId)
+          ? {...row, linkedFindingId:null} : row),
         lastCopyStatus: 'idle',
         announcement:
           'Client reply saved for comparison. Existing accepted work was preserved.',
@@ -1219,16 +1240,26 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         announcement: `Added ${action.item.subject} to reply comparison.`,
       };
 
-    case 'SET_REPLY_CHANGE_RESOLUTION':
+    case 'SET_REPLY_CHANGE_RESOLUTION': {
+      const row = state.replyChanges.find(c => c.changeId === action.changeId);
+      if (!row || row.resolution === 'resolved') return state;
+      const applied = action.choice ? applyReplyChoice(state.project, row, action.choice) : null;
+      if (action.choice && (!applied || state.replyText !== state.project.reply?.originalText))
+        return { ...state, announcement: 'The source changed. Compare the latest reply and review its evidence first.' };
+      if (!applied && action.resolution === 'resolved' && row.kind === 'conflict' && row.evidence)
+        return { ...state, announcement: 'Review the conflicting source details first.' };
       return {
         ...state,
-        replyChanges: state.replyChanges.map((item) =>
-          item.changeId === action.changeId
-            ? { ...item, resolution: action.resolution }
-            : item
-        ),
-        announcement: `Marked change as ${action.resolution}.`,
+        ...(applied ? { ...invalidatePendingAi(), project: applied.project, lastCopyStatus: 'idle' as const,
+          selectedFindingId: applied.replacement.findingId } : {}),
+        replyChanges: state.replyChanges.map(item => item === row
+          ? { ...row, resolution: action.resolution, ...(applied ? { choice: action.choice,
+              linkedFindingId: applied.replacement.findingId } : {}) }
+          : applied?.removed && item.linkedFindingId === applied.removed ? {...item, linkedFindingId: null} : item),
+        announcement: applied ? 'Updated the draft and questions. Review any proposed work before accepting it.'
+          : action.resolution === 'resolved' ? 'Marked for your records. The draft has not changed.' : 'Change deferred.',
       };
+    }
 
     case 'SET_MASKED_PREVIEW_TEXT':
       return {
@@ -1355,7 +1386,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'APPLY_VALIDATED_IMPORT': {
       // Never restore consent, pending requests, private notes, mask maps, or secrets.
-      const imported = action.project;
+      const {replyChanges: restored = [], ...imported} = action.project;
       const nextFindingCounter = nextCounterAfterIds(
         state.nextFindingCounter,
         imported.findings.map((f) => f.findingId),
@@ -1396,9 +1427,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         project: nextProject,
         draftText: imported.activeRequest?.originalText ?? '',
         replyText: imported.reply?.originalText ?? '',
+        nextRequestCounter: state.nextRequestCounter + 1,
         privateNotes: '',
         maskedPreviewText: '',
-        replyChanges: [],
+        replyChanges: restored,
         questionState: nextQuestionState,
         questionDecisions: nextQuestionDecisions,
         lastCopyStatus: 'idle',
@@ -1424,7 +1456,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           reviewedRevision: finding.findingRevision,
           acceptState: 'Pending',
           agreementState: 'Unverified',
-          conflictEvidence: [],
+          conflictEvidence: action.openDecisions.filter(d => d.hasConflict &&
+              d.affectedFindingIds.includes(finding.findingId))
+            .flatMap(d => action.findings.filter(f => f !== finding && d.affectedFindingIds.includes(f.findingId))
+              .flatMap(f => f.evidence)),
           dependencyIds: [],
         };
       }

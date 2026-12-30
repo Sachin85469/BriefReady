@@ -34,6 +34,7 @@ import {
 import type { QuestionField } from '../questions/questionBank';
 import {
   NEGATION_TRIGGER_PATTERN,
+  extractCondition,
   buildExclusionItems,
   canonicalizeAccessTerm,
 } from './extractors';
@@ -99,7 +100,7 @@ const MULTI_CLAUSE_GREETING_PATTERN =
   /^\s*(?:hi|hello|hey|dear|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|regards|best(?:\s+regards)?|cheers|sincerely|ok(?:ay)?|got\s+it|noted|sure|sounds\s+good)(?:[\s,!.]*(?:team|all|everyone|there|again|so\s+much|a\s+lot))?[\s,!.]*$/i;
 
 const NEGATION_PATTERN =
-  /\b(?:still\s+)?no\b|\bwithout\b|\bexclude\b|\bskip\b|\bomit\b|\bdon['\u2019]?t\s+(?:include|add|build|need|want)\b|\bdo\s+not\s+(?:include|add|build|need|want)\b|\bnot\s+(?:at|for)\s+launch\b/i;
+  /\b(?:still\s+)?no\b|\bwithout\b|\b(?:avoid|exclude|remove|drop(?!\s+(?:by|off|in|me|us|a line)\b))\b|\bskip\b|\bomit\b|\bdon['\u2019]?t\s+(?:include|add|build|need|want)\b|\bdo\s+not\s+(?:include|add|build|need|want)\b|\bnot\s+(?:at|for)\s+launch\b/i;
 
 const NON_SCOPE_NEGATION_FILTER_PATTERN =
   /\b(?:no\s+(?:problem|worries|rush|doubt|issues?|hurry)|not\s+only)\b/gi;
@@ -135,14 +136,13 @@ const REPLY_EXPLICIT_DATE_IGNORE_PATTERN = new RegExp(
 const LAUNCH_RELEASE_PATTERN =
   /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+v1|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
 
-const CONDITION_PATTERN =
-  /\b(only\s+if\s+[^,.;!?]+|unless\s+[^,.;!?]+|subject\s+to\s+[^,.;!?]+|pending\s+approval(?:\s+from\s+[^,.;!?]+)?|depending\s+on\s+[^,.;!?]+|provided\s+(?:that\s+)?[^,.;!?]+|if\s+(?:(?:finance|management|legal|the\s+client|the\s+team|the\s+board|leadership|we|they)\s+)?(?:approves?|approved|confirms?|confirmed|agrees?|delayed|needed|required|budget\s+is\s+approved|possible))\b/i;
+
 
 const ORDER_SCOPE_PATTERN =
   /\b(?:see|view|check|review|track|show|browse|access)\s+(?:their\s+|past\s+|previous\s+|old\s+|customer\s+)?(?:orders?|order\s+history|past\s+purchases?|purchase\s+history)\b|\border\s+history\b|\bpast\s+purchases?\b/i;
 
 const CLIENT_SUPPLY_PATTERN = new RegExp(
-  `\\b(?:we|i|client|clients|they|our\\s+team|(?:the|our)\\s+photographer)(?:['\u2019]ll|['\u2019]re\\s+going\\s+to|\\s+(?:will|shall|can|should|are\\s+going\\s+to|need(?:s)?\\s+to|want(?:s)?\\s+to|plan(?:s)?\\s+to|intend(?:s)?\\s+to))?\\s+(?:also\\s+)?(?:send|supply|supplies|provide|provides|share|shares|deliver|delivers|furnish|furnishes|give|gives)(?:\\s+over)?\\s+(?:the\\s+|all\\s+|our\\s+|some\\s+|final\\s+|updated\\s+)?(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(?:new\\s+|custom\\s+|hero\\s+|additional\\s+)?(product\\s+shots?|product\\s+photos?|product\\s+images?|stock\\s+photos?|stock\\s+images?|banner\\s+images?|banners?|hero\\s+images?|photos?|images?|pictures?|recipes?|copy|text|content|assets?)\\b`,
+  `\\b(?:we|i|client|clients|they|our\\s+team|(?:the|our)\\s+photographer)(?:['\u2019]ll|['\u2019]re\\s+going\\s+to|\\s+(?:will|shall|can|should|are\\s+going\\s+to|need(?:s)?\\s+to|want(?:s)?\\s+to|plan(?:s)?\\s+to|intend(?:s)?\\s+to))?\\s+(?:also\\s+)?(?:send|supply|supplies|provide|provides|share|shares|deliver|delivers|furnish|furnishes|give|gives)(?:\\s+over)?\\s+(?:(?:all(?:\\s+of)?|the|our|my|some|their|final|updated|own|new)\\s+){0,4}(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(?:new\\s+|custom\\s+|hero\\s+|additional\\s+)?(product\\s+shots?|product\\s+photos?|product\\s+images?|stock\\s+photos?|stock\\s+images?|banner\\s+images?|banners?|hero\\s+images?|photos?|images?|pictures?|recipes?|copy|text|content|assets?)\\b`,
   'gi',
 );
 
@@ -357,13 +357,7 @@ function detectRelease(text: string): ReleaseScope {
   return 'unknown';
 }
 
-function extractCondition(text: string): string | null {
-  const match = CONDITION_PATTERN.exec(text);
-  if (match !== null && match[1] !== undefined) {
-    return match[1].trim().replace(/[.,;!?]+$/, '');
-  }
-  return null;
-}
+
 
 function extractTentativeCondition(text: string): string {
   const tentMatch = TENTATIVE_PATTERN.exec(text);
@@ -1184,6 +1178,41 @@ export function compareReply(params: {
     const isTentative = TENTATIVE_PATTERN.test(text);
     const isExplicitLaunch = LAUNCH_RELEASE_PATTERN.test(text);
 
+    // Changes to a previously included item must reopen it in either direction.
+    const reverse = (previous: Finding, field: QuestionField, subject: string, exclusion: boolean) => {
+      const conditional = clauseCondition ?? (isTentative || text.includes('?') ? text : null);
+      const f = emitNewFinding({field, subject, kind: conditional ? 'constraint' : exclusion ? 'exclusion' : 'deliverable',
+        value: text, owner: exclusion || conditional ? 'unknown' : 'freelancer',release:clauseRelease,
+        condition:conditional,evidenceStatus:'Unclear',evidence:[clauseEv]});
+      rootInvalidatedIds.push(previous.findingId);
+      emitChange({field, subject,kind:'conflict',sentValue:lookupSentValue(sentSnapshot,previous),
+        currentDraftValue:previous.value,replyQuote:clauseEv.quote,evidence:clauseEv,linkedFindingId:previous.findingId});
+      emitOpenDecision({field, subject, release:clauseRelease,hasConflict:true,possibleFeeChange:true,
+        affectedFindingIds:[previous.findingId,f.findingId],
+        affectedFindingRevisions:{[previous.findingId]:previous.findingRevision,[f.findingId]:f.findingRevision},
+        sourceOrder});
+    };
+    const negatives = buildExclusionItems(text);
+    const paymentExcluded = negatives.some(n => n.topic === 'payments');
+    if ((paymentExcluded || /\b(?:include|enable|add|need|want|support|integrate)\b[^.!?;]*\b(?:payments?|checkout|stripe|paypal|razorpay)\b/i.test(text))
+        && clauseRelease !== 'later') {
+      const previous = currentProject.findings.find(f => f.subject === 'Payments' &&
+        f.kind === (paymentExcluded ? 'deliverable' : 'exclusion') && f.release !== 'later');
+      if (previous) reverse(previous, 'featureScope','Payments',paymentExcluded);
+      else if (!currentProject.findings.some(f=>f.subject==='Payments' && f.evidenceStatus==='Confirmed')) {
+        const uncertain = clauseCondition || isTentative || text.includes('?');
+        const f = emitNewFinding({field:'featureScope',subject:'Payments',value:text,release:clauseRelease,
+          kind: uncertain ? 'constraint' : paymentExcluded ? 'exclusion' : 'deliverable',
+          owner:uncertain || paymentExcluded ? 'unknown' : 'freelancer', condition:clauseCondition,
+          evidenceStatus:uncertain ? 'Unclear' : 'Confirmed', evidence:[clauseEv]});
+        emitChange({field:'featureScope',subject:'Payments',kind:uncertain ? 'unresolved' : paymentExcluded ? 'removed' : 'added',
+          sentValue:null,currentDraftValue:null,replyQuote:clauseEv.quote,evidence:clauseEv,linkedFindingId:f.findingId});
+        if (uncertain) emitOpenDecision({field:'featureScope',subject:'Payments',release:clauseRelease,
+          hasConflict:false,possibleFeeChange:true,affectedFindingIds:[f.findingId],
+          affectedFindingRevisions:{[f.findingId]:f.findingRevision},sourceOrder});
+      }
+    }
+
     // -----------------------------------------------------------------------
     // 1. Access terms: Rows 1, 2, 3, and 4 of Contract §5 (scan ALL sub-clauses)
     // -----------------------------------------------------------------------
@@ -1247,6 +1276,13 @@ export function compareReply(params: {
         const accessCondition = extractCondition(accessScopeText) ?? clauseCondition;
 
         if (accessNegative) {
+          const previous = currentProject.findings.find(f => f.field === 'accessTiming' &&
+            f.kind === 'deliverable' && f.release !== 'later');
+          if (previous && !accessLater && !emittedNegativeAccessExclusion) {
+            reverse(previous, 'accessTiming', 'Login / sign-in', true);
+            emittedNegativeAccessExclusion = true;
+            continue;
+          }
           // Row 2 (AT06): negative reinforcement matching existing exclusion ->
           // preserve exclusion, NO conflict, NO duplicate exclusion, 0 invalidations.
           if (!emittedNegativeAccessExclusion) {
@@ -1254,11 +1290,12 @@ export function compareReply(params: {
             emitNewFinding({
               field: 'accessTiming',
               subject: 'Login / user accounts',
-              kind: 'exclusion',
+              kind: accessCondition ? 'constraint' : 'exclusion',
+              condition: accessCondition,
               value: 'Excluded: login/accounts',
               owner: 'unknown',
               release: accessRelease !== 'unknown' ? accessRelease : clauseRelease,
-              evidenceStatus: 'Confirmed',
+              evidenceStatus: accessCondition ? 'Unclear' : 'Confirmed',
               evidence: [accessEv],
             });
           }
@@ -1341,12 +1378,12 @@ export function compareReply(params: {
           const newSignInFinding = emitNewFinding({
             field: 'accessTiming',
             subject: 'Login / sign-in',
-            kind: 'deliverable',
+            kind: accessCondition || accessTentative || text.includes('?') ? 'constraint' : 'deliverable',
             value: useClauseEvidence ? text : accessEv.quote,
             owner: 'freelancer',
             release: accessRelease !== 'unknown' ? accessRelease : clauseRelease,
             condition: accessCondition,
-            evidenceStatus: 'Confirmed',
+            evidenceStatus: accessCondition || accessTentative || text.includes('?') ? 'Unclear' : 'Confirmed',
             evidence: [accessEv],
           });
 
@@ -1984,7 +2021,7 @@ export function compareReply(params: {
     // -----------------------------------------------------------------------
     let handledReplyExclusion = false;
     if (NEGATION_TRIGGER_PATTERN.test(text)) {
-      const exclusionItems = buildExclusionItems(text).filter(
+      const exclusionItems = negatives.filter(
         (item) => item.topic !== 'access' && item.topic !== 'payments',
       );
       if (exclusionItems.length > 0) {
@@ -2002,6 +2039,7 @@ export function compareReply(params: {
                 f.release === clauseRelease),
           );
           if (matchingExisting !== undefined) {
+            rootInvalidatedIds.push(matchingExisting.findingId);
             const exclFinding = emitNewFinding({
               field: 'featureScope',
               subject: item.subject,
@@ -2144,6 +2182,10 @@ export function compareReply(params: {
         const featEv =
           makeSubEvidence(reply, clause, phrase.start, phrase.end) ?? clauseEv;
         const subject = capitalizeFirst(name);
+        const exclusion = currentProject.findings.find(f =>
+          f.kind === 'exclusion' && f.evidenceStatus === 'Confirmed' &&
+          (f.release === 'unknown' || clauseRelease === 'unknown' || f.release === clauseRelease) &&
+          f.value.replace(/^excluded:\s*/i, '').replace(/^(?:a|an|the)\s+/i, '').trim().toLowerCase() === lower);
 
         const newFeatureFinding = emitNewFinding({
           field: 'featureScope',
@@ -2156,9 +2198,19 @@ export function compareReply(params: {
           owner: uncertain ? 'unknown' : 'freelancer',
           release: clauseRelease,
           condition: cond,
-          evidenceStatus: uncertain ? 'Unclear' : 'Confirmed',
+          evidenceStatus: uncertain || exclusion ? 'Unclear' : 'Confirmed',
           evidence: [featEv],
         });
+        if (exclusion) {
+          emitChange({field: 'featureScope', subject, kind: 'conflict',
+            sentValue: lookupSentValue(sentSnapshot, exclusion), currentDraftValue: exclusion.value,
+            replyQuote: featEv.quote, evidence: featEv, linkedFindingId: exclusion.findingId, resolution: 'open'});
+          emitOpenDecision({field: 'featureScope', subject, release: clauseRelease, hasConflict: true,
+            possibleFeeChange: true, affectedFindingIds: [exclusion.findingId, newFeatureFinding.findingId],
+            affectedFindingRevisions: { [exclusion.findingId]: exclusion.findingRevision,
+              [newFeatureFinding.findingId]: newFeatureFinding.findingRevision }, sourceOrder});
+          continue;
+        }
 
         emitChange({
           field: 'featureScope',

@@ -1,0 +1,217 @@
+// Only target local Vite. Optional review tests intercept HTTP with a labelled fixture.
+// Run with npm run test:browser while the local API and development server are running.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const home = 'http://127.0.0.1:5173';
+const api = 'http://127.0.0.1:8000';
+const browser = await chromium.launch({channel: process.env.BRIEFREADY_BROWSER || 'chrome', headless:true});
+const marker = 'PRIVATE-SYNTHETIC-MARKER';
+const sample = 'We need a modern site quickly. Maybe add payments later. We have some photos. Can you handle images? No login for launch.';
+const request = 'We need a website with a booking form. No login at launch. We will provide all the photos. Add payments only if finance agrees.';
+const reply = 'Please add login at launch so customers can sign in to view their orders.';
+const errors = [];
+
+async function workspace(text, mobile = false) {
+  const context = await browser.newContext({acceptDownloads:true, viewport:mobile ?
+    {width:390,height:844} : {width:1366,height:900}, isMobile: mobile, hasTouch: mobile});
+  await context.grantPermissions(['clipboard-read','clipboard-write'],{origin:home});
+  const p = await context.newPage();
+  p.setDefaultTimeout(7000);
+  p.on('pageerror', err => errors.push(err.message));
+  const step = name => p.locator('ol.stepper button').filter({hasText:name}).click();
+  const click = name => p.getByRole('button',{name,exact:true}).first().click();
+  const preview = async name => {
+    await p.getByRole('tab',{name,exact:true}).click();
+    return p.locator('#output-preview-textarea').inputValue();
+  };
+  const saveReply = async value => {
+    await step('Reply');
+    await p.locator('#client-reply-input').fill(value);
+    await click('Save reply for review');
+  };
+  const fit = async () => assert.ok(await p.evaluate(()=>
+    document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), 'Viewport overflow');
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (![home,api].includes(url.origin)) return route.abort();
+    if (route.request().method() === 'POST') {
+      errors.push('Unexpected POST');
+      return route.abort();
+    }
+    return route.continue();
+  });
+  await p.goto(home);
+  await click('Create a brief');
+  await p.locator('textarea').first().fill(text);
+  await click('Review request');
+  await p.getByText('Review the requirements',{exact:true}).first().waitFor();
+  return {p,context,step,click,preview,saveReply,fit};
+}
+
+async function journey(mobile) {
+  const {p,context,step,click,preview,saveReply,fit} = await workspace(request,mobile);
+  await fit();
+  for (const target of ['Booking form','Website build','Booking form']) {
+    await click('Show ' + target);
+    await p.locator('li.decision-card').filter({has:p.getByRole('heading',{name:target,exact:true})})
+      .getByRole('button',{name:'View in message'}).click();
+    await p.locator('mark.exact-highlight').first().waitFor();
+  }
+  await click('Accept Booking form');
+  await step('Reply');
+  await p.locator('#private-notes-input').fill(marker);
+  await step('Outputs');
+  const tabs = ['Client brief','Deliverables checklist','Clarification questions'];
+  for (const tab of tabs) {
+    const text = await preview(tab);
+    await click('Copy text');
+    await p.waitForFunction(expected => navigator.clipboard.readText().then(v => v.replace(/\r\n/g,'\n') === expected),text);
+    assert.ok(!text.includes(marker));
+    if (tab === tabs[1]) {
+      assert.match(text,/Booking form/i);
+      assert.doesNotMatch(text,/payment|login/i);
+    }
+  }
+  await preview(tabs[0]);
+  await click('Mark brief as sent');
+  await click('Mark as sent');
+  await saveReply(reply);
+  await fit();
+  await p.locator('tbody').getByText('Conflict',{exact:true}).first().waitFor();
+  await step('Outputs');
+  const before = [];
+  for (const tab of tabs) before.push(await preview(tab));
+  assert.match(before[2], /sign-in/);
+  await step('Privacy');
+  const health = p.waitForResponse(r=>r.url() === api + '/healthz');
+  await click('Check availability');
+  const status = await health;
+  assert.equal(status.status(),200);
+  assert.equal((await status.json()).store, false);
+  await p.getByText(/Review is off or unreachable|Choose one passage/).waitFor();
+  const [download] = await Promise.all([p.waitForEvent('download'),click('Save project file')]);
+  const buffer = await readFile(await download.path());
+  assert.ok(!buffer.includes(marker));
+  assert.ok(JSON.parse(buffer.toString()).project.replyChanges.length >= 2);
+  p.once('dialog',d=>d.accept());
+  await p.reload();
+  await click('Create a brief');
+  await step('Privacy');
+  await p.locator('input[type="file"]').setInputFiles({name:'case.json',mimeType:'application/json',buffer});
+  await p.getByText(/Project file opened/).first().waitFor();
+  await step('Outputs');
+  for (const [i,tab] of tabs.entries()) assert.equal(await preview(tab),before[i]);
+  await step('Reply');
+  assert.equal(await p.locator('#private-notes-input').inputValue(),'');
+  assert.equal(await p.locator('#client-reply-input').inputValue(),reply);
+  await click(mobile ? 'Use reply in draft' : 'Keep original');
+  await step('Outputs');
+  const after = await preview(tabs[0]);
+  assert.doesNotMatch(after,/conflict to resolve/i);
+  assert.match(after,/order history/i);
+  assert.doesNotMatch(await preview(tabs[2]),/sign-in/);
+  assert.match(await preview(tabs[1]),/Booking form/i);
+  assert.doesNotMatch(await preview(tabs[1]),/login/i);
+  if (mobile) {
+    assert.doesNotMatch(after,/Excluded: login|login\/accounts/i);
+    await step('Review');
+    await click('Accept Login / sign-in');
+    await step('Outputs');
+    assert.match(await preview(tabs[1]),/login/i);
+  } else assert.match(after,/login\/accounts/i);
+  await step('Privacy');
+  await click('Enable tab recovery');
+  await p.getByText('Tab recovery on').waitFor();
+  await step('Reply');
+  await p.locator('#private-notes-input').fill(marker);
+  assert.ok(!await p.evaluate(s=>JSON.stringify(sessionStorage).includes(s), marker));
+  p.once('dialog',d=>d.accept());
+  await p.reload();
+  await click('Create a brief');
+  await step('Privacy');
+  await click('Restore tab backup');
+  await step('Reply');
+  await p.getByText(mobile ? 'Reply used' : 'Original kept').waitFor();
+  await step('Privacy');
+  await click('Delete tab backup');
+  assert.ok(!await p.evaluate(()=>sessionStorage.getItem('briefready:tab-backup:v1')));
+  await context.close();
+  console.log('PASS', mobile ? 'mobile emulation' : 'desktop', 'navigation, clipboard, sent baseline, conflict choice, JSON and tab recovery');
+}
+
+async function edits() {
+  const {context,p,click,step,saveReply,preview} = await workspace(sample);
+  await click('Accept Website build');
+  await saveReply('We’ll send the product shots. Please find two banner images. Customers should sign in to see their orders.');
+  await step('Review');
+  await click('Accept Banner images');
+  const row = p.locator('li.decision-card').filter({has:p.getByRole('heading',{name:'Banner images',exact:true})});
+  await row.getByRole('button',{name:'Edit',exact:true}).click();
+  await row.locator('input[id^="edit-val-"]').fill('10 banner images');
+  await row.locator('button.btn-primary').first().click();
+  await step('Outputs');
+  const text = await preview('Deliverables checklist');
+  assert.match(text,/Website build/i);
+  assert.doesNotMatch(text,/banner/i);
+  await preview('Client brief');
+  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw Error('denied');}}}));
+  await click('Copy text');
+  await click('I copied this brief manually');
+  await p.getByText(/Manual ·/).first().waitFor();
+  await context.close();
+  console.log('PASS unsupported edit reopens work, unrelated task retained, manual clipboard fallback');
+}
+
+async function mockReview() {
+  const {context,p,step,click,preview,fit} = await workspace('We need a quote calculator for fleet pricing. Contact a@example.test for the original rates.',true);
+  let calls = 0;
+  await p.route(api + '/healthz',r=>r.fulfill({json:{status:'ok',ai_enabled:true,store:false}}));
+  await p.route(api + '/review', async route => {
+    const body = route.request().postDataJSON();
+    calls++;
+    assert.deepEqual(body.clauses,[{clause_id:'c1',text:'We need a quote calculator for fleet pricing.'}]);
+    assert.ok(!JSON.stringify(body).includes(marker));
+    const data = {request_id:body.request_id,draft_revision:body.draft_revision,mask_revision:body.mask_revision,
+      source_revision:body.source_revision,simulated:false,status:'ok',requires_human_review:true,store:false,
+      rejected_count:0, suggestions:[{tool_name:'check_scope',field:'featureScope',clause_id:'c1',quote:'fleet pricing',
+        start:31,end:44,note:'Which vehicle categories affect the price?',requires_human_review:true}]};
+    if (calls === 1) data.draft_revision++;
+    await route.fulfill({json:data});
+  });
+  await step('Reply');
+  await p.locator('#private-notes-input').fill(marker);
+  await step('Privacy');
+  await click('Check availability');
+  const select = p.locator('select').filter({has:p.getByText('Choose a request or reply passage')}).first();
+  await select.selectOption({index:2});
+  assert.ok(!(await p.locator('#masked-preview-input').inputValue()).includes('example.test'));
+  await select.selectOption({index:1});
+  await fit();
+  const permission = p.getByRole('checkbox',{name:/allow one Gemini/});
+  assert.equal(await permission.isDisabled(),true);
+  await p.getByRole('checkbox',{name:/age and region/}).check();
+  assert.equal(calls,0);
+  await permission.check();
+  await click('Review masked passage');
+  await p.getByText(/could not be verified/).waitFor();
+  assert.equal(await permission.isChecked(),false);
+  await permission.check();
+  await click('Review masked passage');
+  await click('Add as unclear');
+  await step('Outputs');
+  assert.match(await preview('Client brief'), /Which vehicle categories affect the price/);
+  assert.doesNotMatch(await preview('Deliverables checklist'), /Which vehicle categories/);
+  assert.equal(calls,2);
+  await context.close();
+  console.log('PASS simulated Gemini only: masking, opt-in, stale response rejection and human review');
+}
+
+try {
+  await journey(false);
+  await journey(true);
+  await edits();
+  await mockReview();
+  assert.deepEqual(errors,[]);
+} finally {await browser.close();}

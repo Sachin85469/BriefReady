@@ -121,7 +121,11 @@ function rankGroup(questionId: string, group: Readonly<DecisionGroup>): RankedQu
     questionId, field, subject, release, sourceOrder,
     affectedDecisions: linkedDecisions(members),
     ...priorityFor(entry.group, members),
-    wording: entry.wording,
+    wording: field === "launchDate" && subject === "Delivery deadline" ? "When should the finished work be delivered?"
+      : field === "approver" && subject === "Project approval" ? "Who will approve the final work?"
+      : field === "featureScope" && subject === "Running time" ? "How long should the final cut be?"
+      : field === "featureScope" && subject === "Service area" ? "Which locations should be covered, and are there any limits?"
+      : entry.wording,
     quoteImpact,
   }
 }

@@ -66,7 +66,7 @@ const CONTROL_OR_BIDI_PATTERN =
 const UNMASKED_EMAIL_PATTERN =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9-]|\.[A-Za-z0-9])/;
 const UNMASKED_SECRET_PATTERN =
-  /(?:\bAIza[0-9A-Za-z_-]{16,}|\bsk-(?:proj-)?[0-9A-Za-z_-]{16,}|\b[Bb][Ee][Aa][Rr][Ee][Rr]\s+[0-9A-Za-z._~+/=-]{16,}|\b(?:ghp|gho|github_pat)_[0-9A-Za-z_]{16,}|\bAKIA[0-9A-Z]{16}(?![0-9A-Z])|\bxox[baprs]-[0-9A-Za-z-]{10,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)/;
+  /(?:AQ\.[0-9A-Za-z_-]{16,}|\bAIza[0-9A-Za-z_-]{16,}|\bsk-(?:proj-)?[0-9A-Za-z_-]{16,}|\b[Bb][Ee][Aa][Rr][Ee][Rr]\s+[0-9A-Za-z._~+/=-]{16,}|\b(?:ghp|gho|github_pat)_[0-9A-Za-z_]{16,}|\bAKIA[0-9A-Z]{16}(?![0-9A-Z])|\bxox[baprs]-[0-9A-Za-z-]{10,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)/;
 
 /**
  * Matches bracketed/angled/braced placeholder tokens commonly produced by
@@ -210,7 +210,7 @@ function stripInvisibleFormatChars(text: string): string {
     .replace(INVISIBLE_FORMAT_CHARS_PATTERN, '');
 }
 
-function hasUnmaskedSensitiveData(cleanedText: string): boolean {
+export function hasUnmaskedSensitiveData(cleanedText: string): boolean {
   return (
     UNMASKED_EMAIL_PATTERN.test(cleanedText) ||
     UNMASKED_SECRET_PATTERN.test(cleanedText)

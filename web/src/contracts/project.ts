@@ -68,6 +68,7 @@ export interface ReplyChangeItem {
   readonly evidence: Evidence | null;
   readonly linkedFindingId: string | null;
   readonly resolution: 'open' | 'resolved' | 'deferred';
+  readonly choice?: 'original' | 'reply';
 }
 
 export interface OutputBundle {
@@ -189,6 +190,8 @@ export interface Project {
   readonly questions: readonly Question[];
   readonly lastCopy: Snapshot | null;
   readonly sentCopy: Snapshot | null;
+  /** Optional in v1 recovery files written before comparisons were saved. */
+  readonly replyChanges?: readonly ReplyChangeItem[];
 }
 
 /**
