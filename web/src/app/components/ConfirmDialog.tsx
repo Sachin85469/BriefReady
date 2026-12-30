@@ -77,6 +77,11 @@ export function ConfirmDialog({
         <h1 id="confirm-dialog-title" className="confirm-dialog__title">
           {title}
         </h1>
+        {isMarkSent && action.kind === 'mark_sent' && (
+          <p className="confirm-dialog__snapshot">
+            Draft rev {action.draftRevision}
+          </p>
+        )}
         <p id="confirm-dialog-copy" className="confirm-dialog__copy">
           {copy}
         </p>

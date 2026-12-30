@@ -28,6 +28,7 @@ const PRIVACY_LOCAL_COPY: Record<
     readonly unsentCopyNotice: string;
     readonly copyDiffersFromSentNotice: string;
     readonly importSuccessNotice: string;
+    readonly maskPreviewPlaceholder: string;
   }
 > = {
   en: {
@@ -43,6 +44,7 @@ const PRIVACY_LOCAL_COPY: Record<
       'Your latest copied brief differs from the version marked as sent. Check which version you actually sent before comparing a client reply.',
     importSuccessNotice:
       'Project file opened. External review permission is turned off, private notes were cleared, and please review the brief before sending.',
+    maskPreviewPlaceholder: 'Example: Ask [contact] for photos.',
   },
   hi: {
     oversizedFile: `फ़ाइल ${MAX_FILE_BYTES_LABEL} बाइट्स (1 MB) की सीमा से बड़ी है।`,
@@ -57,6 +59,7 @@ const PRIVACY_LOCAL_COPY: Record<
       'आपका आखिरी बार कॉपी किया ब्रीफ़ भेजे हुए चिह्नित संस्करण से अलग है। क्लाइंट के जवाब की तुलना करने से पहले जाँच लें कि आपने कौन-सा संस्करण भेजा था।',
     importSuccessNotice:
       'प्रोजेक्ट फ़ाइल खुल गई। बाहरी समीक्षा की अनुमति बंद है, निजी नोट्स हटा दिए गए हैं, और कृपया भेजने से पहले ब्रीफ़ की समीक्षा करें।',
+    maskPreviewPlaceholder: 'उदाहरण: फ़ोटो के लिए [संपर्क] से पूछें।',
   },
   mr: {
     oversizedFile: `फाइल ${MAX_FILE_BYTES_LABEL} बाइट्स (1 MB) च्या मर्यादेपेक्षा मोठी आहे.`,
@@ -71,6 +74,7 @@ const PRIVACY_LOCAL_COPY: Record<
       'तुम्ही शेवटी कॉपी केलेला ब्रीफ पाठवला म्हणून चिन्हांकित केलेल्या आवृत्तीपेक्षा वेगळा आहे. क्लायंटच्या उत्तराची तुलना करण्यापूर्वी कोणती आवृत्ती पाठवली ते तपासा.',
     importSuccessNotice:
       'प्रोजेक्ट फाइल उघडली. बाह्य तपासणीची परवानगी बंद आहे, खाजगी नोंदी काढून टाकल्या आहेत आणि कृपया पाठवण्यापूर्वी ब्रीफची तपासणी करा.',
+    maskPreviewPlaceholder: 'उदाहरण: फोटोंसाठी [संपर्क] ला विचारा.',
   },
 };
 
@@ -290,7 +294,7 @@ export function PrivacyPanel({
             style={{ minBlockSize: '8rem' }}
             value={state.maskedPreviewText}
             onChange={(e) => onMaskedTextChange(e.target.value)}
-            placeholder="Example: Ask [contact] for photos."
+            placeholder={localCopy.maskPreviewPlaceholder}
           />
         </div>
 

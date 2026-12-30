@@ -374,10 +374,13 @@ export function indexSource(source: Source): SourceIndex {
   const idPrefix = source.kind === 'reply' ? 'a' : 'r';
 
   const SHARED_GROUP_TOPIC_PATTERNS: readonly RegExp[] = [
-    /\b(?:photos?|images?|pictures?|photography|shots?|banners?)\b/i,
-    /\b(?:copy|text|content)\b/i,
+    /\b(?:photos?|images?|pictures?|photography|shots?)\b/i,
+    /\bcopy\b/i,
     /\bhosting\b/i,
   ];
+
+  const FOLLOW_UP_OWNERSHIP_QUESTION_PATTERN =
+    /\b(?:(?:can|could|will|would|should)\s+you\s+(?:handle|provide|supply|source|find|shoot|write|manage|arrange|take\s+care\s+of|sort\s+out|cover)|what\s+about)\b/i;
 
   let groupNum = 0;
   const clauses: Clause[] = rawSpans.map((span, index) => {
@@ -391,6 +394,7 @@ export function indexSource(source: Source): SourceIndex {
         !/[\r\n]/.test(between) &&
         !prevText.trimEnd().endsWith('?') &&
         clauseText.trimEnd().endsWith('?') &&
+        FOLLOW_UP_OWNERSHIP_QUESTION_PATTERN.test(clauseText) &&
         SHARED_GROUP_TOPIC_PATTERNS.some(
           (pattern) => pattern.test(prevText) && pattern.test(clauseText),
         )

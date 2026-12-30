@@ -527,3 +527,149 @@ test("Frozen dirty input objects are neither mutated nor rejected and keep decis
     },
   ])
 })
+
+test("Standard launchScope and launchDate decisions merge into one joint launch question with both decision refs", () => {
+  const scopeFinding = { findingId: "f-scope", findingRevision: 1 }
+  const dateFinding = { findingId: "f-date", findingRevision: 2 }
+  const scope = decision("launchScope", {
+    decisionId: "d-scope",
+    subject: "Launch scope",
+    release: "launch",
+    possibleFeeChange: true,
+    affectedFindings: [scopeFinding],
+  })
+  const date = decision("launchDate", {
+    decisionId: "d-date",
+    subject: "Launch date",
+    release: "launch",
+    affectedFindings: [dateFinding],
+  })
+
+  const questions = rankQuestions([scope, date])
+  expect(questions).toHaveLength(1)
+  expect(questions[0]).toMatchObject({
+    questionId: JSON.stringify(["launch", "Launch scope and date", "launch"]),
+    field: "launch",
+    subject: "Launch scope and date",
+    release: "launch",
+    priorityGroup: "launch",
+    wording: questionBank.launch.wording,
+    quoteImpact: ["price", "timing"],
+    affectedDecisions: [
+      { decisionId: "d-date", decisionRevision: 1, affectedFindings: [dateFinding] },
+      { decisionId: "d-scope", decisionRevision: 1, affectedFindings: [scopeFinding] },
+    ],
+  })
+  expect(rankQuestions([date, scope])).toStrictEqual(questions)
+})
+
+test("Excluded conflict, threatenedCommitment, and replyFee launch decisions matching the merged ID stay strictly separate", () => {
+  const scope = decision("launchScope", { decisionId: "d-scope", subject: "Launch scope", release: "launch" })
+  const date = decision("launchDate", { decisionId: "d-date", subject: "Launch date", release: "launch" })
+
+  const excludedVariants: Array<{ label: string; override: Partial<QuestionDecision>; expectedPriority: string }> = [
+    { label: "conflict", override: { conflict: true }, expectedPriority: "conflict" },
+    { label: "threatenedCommitment", override: { threatenedCommitment: true }, expectedPriority: "conflict" },
+    { label: "replyFee", override: { newInReply: true, possibleFeeChange: true }, expectedPriority: "replyFee" },
+  ]
+
+  for (const { label, override, expectedPriority } of excludedVariants) {
+    const colliding = decision("launch", {
+      decisionId: `d-${label}`,
+      subject: "Launch scope and date",
+      release: "launch",
+      ...override,
+    })
+
+    const forward = rankQuestions([scope, date, colliding])
+    const reversed = rankQuestions([colliding, date, scope])
+    expect(forward, label).toStrictEqual(reversed)
+    expect(forward, label).toHaveLength(3)
+
+    const excludedGroup = forward.find(q => q.field === "launch")!
+    expect(excludedGroup.priorityGroup, label).toBe(expectedPriority)
+    expect(excludedGroup.affectedDecisions.map(d => d.decisionId), label).toStrictEqual([`d-${label}`])
+
+    expect(forward.find(q => q.field === "launchScope")?.affectedDecisions.map(d => d.decisionId), label).toStrictEqual(["d-scope"])
+    expect(forward.find(q => q.field === "launchDate")?.affectedDecisions.map(d => d.decisionId), label).toStrictEqual(["d-date"])
+  }
+})
+
+test("Two distinct explicit launch subjects remain separate", () => {
+  const blog = decision("launch", { decisionId: "d-blog", subject: "blog", release: "unknown" })
+  const shop = decision("launch", { decisionId: "d-shop", subject: "shop", release: "unknown" })
+
+  const questions = rankQuestions([blog, shop])
+  expect(questions).toHaveLength(2)
+  expect(questions.map(q => q.subject)).toStrictEqual(["blog", "shop"])
+  expect(questions.map(q => q.questionId)).toStrictEqual([
+    JSON.stringify(["launch", "blog", "unknown"]),
+    JSON.stringify(["launch", "shop", "unknown"]),
+  ])
+})
+
+test("launchDate with release later stays separate and never merges", () => {
+  const scope = decision("launchScope", { decisionId: "d-scope", subject: "Launch scope", release: "launch" })
+  const dateLater = decision("launchDate", { decisionId: "d-date-later", subject: "Launch date", release: "later" })
+
+  const questions = rankQuestions([scope, dateLater])
+  expect(questions).toHaveLength(2)
+  expect(questions.map(q => [q.field, q.release])).toStrictEqual([
+    ["launchScope", "launch"],
+    ["launchDate", "later"],
+  ])
+})
+
+test("Distinct custom subjects and mismatched releases do not merge, while matching custom subjects merge", () => {
+  const mismatchedRelease = rankQuestions([
+    decision("launchScope", { decisionId: "d-scope-launch", subject: "Launch scope", release: "launch" }),
+    decision("launchDate", { decisionId: "d-date-unknown", subject: "Launch date", release: "unknown" }),
+  ])
+  expect(mismatchedRelease).toHaveLength(2)
+  expect(mismatchedRelease.map(q => [q.field, q.release])).toStrictEqual([
+    ["launchScope", "launch"],
+    ["launchDate", "unknown"],
+  ])
+
+  const mismatchedSubjects = rankQuestions([
+    decision("launchScope", { decisionId: "d-blog-scope", subject: "blog", release: "launch" }),
+    decision("launchDate", { decisionId: "d-shop-date", subject: "shop", release: "launch" }),
+  ])
+  expect(mismatchedSubjects).toHaveLength(2)
+  expect(mismatchedSubjects.map(q => [q.field, q.subject])).toStrictEqual([
+    ["launchScope", "blog"],
+    ["launchDate", "shop"],
+  ])
+
+  const matchedCustom = rankQuestions([
+    decision("launchScope", { decisionId: "d-blog-scope", subject: "blog", release: "launch" }),
+    decision("launchDate", { decisionId: "d-blog-date", subject: "blog", release: "launch" }),
+  ])
+  expect(matchedCustom).toHaveLength(1)
+  expect(matchedCustom[0]).toMatchObject({
+    field: "launch",
+    subject: "blog",
+    release: "launch",
+    wording: questionBank.launch.wording,
+  })
+  expect(matchedCustom[0]!.affectedDecisions.map(d => d.decisionId)).toStrictEqual(["d-blog-date", "d-blog-scope"])
+})
+
+test("Exact-tuple conflict on launchScope stays grouped with its duplicate without absorbing launchDate", () => {
+  const scopeOrdinary = decision("launchScope", { decisionId: "d-scope-ord", subject: "Launch scope", release: "launch" })
+  const scopeConflict = decision("launchScope", { decisionId: "d-scope-conflict", subject: "Launch scope", release: "launch", conflict: true })
+  const date = decision("launchDate", { decisionId: "d-date", subject: "Launch date", release: "launch" })
+
+  const questions = rankQuestions([scopeOrdinary, date, scopeConflict])
+  expect(questions).toHaveLength(2)
+  expect(questions[0]).toMatchObject({
+    field: "launchScope",
+    priorityGroup: "conflict",
+  })
+  expect(questions[0]!.affectedDecisions.map(d => d.decisionId)).toStrictEqual(["d-scope-conflict", "d-scope-ord"])
+  expect(questions[1]).toMatchObject({
+    field: "launchDate",
+    priorityGroup: "launch",
+  })
+  expect(questions[1]!.affectedDecisions.map(d => d.decisionId)).toStrictEqual(["d-date"])
+})

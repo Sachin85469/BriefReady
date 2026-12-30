@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Menu, X } from 'lucide-react';
 import type { AppView } from '../state/reducer';
 import { useLanguage } from '../i18n';
+import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 import { BrandMark } from './BrandMark';
 import { LanguageSelect } from './LanguageSelect';
 
@@ -16,7 +17,8 @@ export function SiteHeader({
   onNavigateView,
   onJumpToSection,
 }: SiteHeaderProps) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const privacyLabel = WORKSPACE_EXTRA[language].stepPrivacy;
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -94,6 +96,20 @@ export function SiteHeader({
             >
               {t.nav.examples}
             </button>
+            <button
+              type="button"
+              className="nav-link"
+              onClick={() => handleSection('privacy')}
+            >
+              {privacyLabel}
+            </button>
+            <button
+              type="button"
+              className="nav-link"
+              onClick={() => handleSection('faq')}
+            >
+              FAQ
+            </button>
           </nav>
 
           <LanguageSelect />
@@ -158,6 +174,20 @@ export function SiteHeader({
             onClick={() => handleSection('examples')}
           >
             {t.nav.examples}
+          </button>
+          <button
+            type="button"
+            className="mobile-drawer__link"
+            onClick={() => handleSection('privacy')}
+          >
+            {privacyLabel}
+          </button>
+          <button
+            type="button"
+            className="mobile-drawer__link"
+            onClick={() => handleSection('faq')}
+          >
+            FAQ
           </button>
           <div className="mobile-drawer__cta">
             <button

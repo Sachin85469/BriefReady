@@ -39,7 +39,23 @@ const PAYMENT_TERM_PATTERN =
   /\b(?:payments?|payment\s+gateway|checkout|online\s+payments?|stripe|razorpay|paypal)\b/i;
 
 const WEBSITE_NOUN_PATTERN =
-  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|e-?commerce\s+(?:site|store|shop)|(?:online|web|digital|retail)\s+(?:stores?|shops?)|stores?|shops?)\b/i;
+  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|e-?commerce\s+(?:site|store|shop)|(?:online|web|digital)\s+(?:stores?|shops?)|stores?|shops?)\b/i;
+
+const WEBSITE_NOUN_GLOBAL_PATTERN = new RegExp(WEBSITE_NOUN_PATTERN.source, 'gi');
+
+const STRONG_WEBSITE_NOUN_PATTERN =
+  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|e-?commerce\s+(?:site|store|shop)|(?:online|web|digital)\s+(?:stores?|shops?))\b/i;
+
+const BARE_STORE_OR_SHOP_PATTERN = /^(?:stores?|shops?)$/i;
+
+const BARE_STORE_MODIFIER_PREFIX_PATTERN =
+  /\b(?:app|play|data|key|file|object|session|department|corner|grocery|coffee|book|retail|local|pet|gift|hardware|furniture|clothing|shoe|candy|toy|flower|auto|thrift|convenience|liquor|music|record|bike|bicycle|paint|plant|fabric|craft|brick[\s-]and[\s-]mortar|physical|run\s+(?:a|an|the|our|my)|own\s+(?:a|an|the|our|my)|operate\s+(?:a|an|the|our|my)|have\s+(?:a|an|the|our|my)|already\s+have\s+(?:a|an|the|our|my)|visit\s+(?:a|an|the|our|my)|at\s+(?:the|our|my|a)|in\s+(?:the|our|my|a)|from\s+(?:the|our|my|a))\s+$/i;
+
+const BARE_STORE_VERB_PREFIX_PATTERN =
+  /\b(?:please|to|do\s+not|don['’]?t|won['’]?t|will\s+not|can|could|should|would|must|may|might|never|not|also|safely|securely|temporarily|permanently|locally|we|i|they|you|it|will|shall)\s+$/i;
+
+const BARE_STORE_NON_SITE_SUFFIX_PATTERN =
+  /^\s+(?:data|files?|records?|photos?|images?|items?|info|information|users?|passwords?|orders?|products?|invoices?|receipts?|documents?|pdfs?|backups?|logs?|emails?|messages?|tokens?|keys?|cookies?|sessions?|everything|them|it|our|their|the|your|all|customer|user|locator|finder|hours?|address(?:es)?|locations?|link|links|badge|badges|listings?|ratings?|reviews?|name|manager|owner|staff|policy|policies)\b/i;
 
 const PURE_GREETING_PATTERN =
   /^\s*(?:hi|hello|hey|dear|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|regards|best(?:\s+regards)?|cheers|sincerely|sounds\s+good|ok(?:ay)?|got\s+it|noted|sure|please\s+let\s+me\s+know)(?:[\s,!.]*(?:team|all|everyone|there|again|so\s+much|a\s+lot|in\s+advance))?[\s,!.]*$/i;
@@ -84,8 +100,17 @@ const VAGUE_URGENCY_PATTERN =
 const CURRENCY_AMOUNT_PATTERN =
   /(?:₹|\$|£|€|\bRs\.?|\bINR|\bUSD|\bGBP|\bEUR)\s*\d(?:[\d]|,(?=\d))*(?:\.\d+)?(?:\s*[kKmM]\b)?|\b\d(?:[\d]|,(?=\d))*(?:\.\d+)?\s*(?:INR|USD|GBP|EUR|rupees?|dollars?|pounds?|euros?)\b/gi;
 
-const BARE_BUDGET_AMOUNT_PATTERN =
-  /\b(?:(?:project|total|max(?:imum)?|our|client)\s+)?(?:budget|spend|spending\s+cap|budget\s+cap)(?:\s+(?:is|of|around|about|up\s+to|under|max(?:imum)?|approx(?:imately)?))?\s*[:=-]?\s*(\d(?:[\d]|,(?=\d))*(?:\.\d+)?(?:\s*[kKmM]\b)?)\b|\b(\d(?:[\d]|,(?=\d))*(?:\.\d+)?(?:\s*[kKmM]\b)?)\s+(?:total\s+|max(?:imum)?\s+|project\s+)?budget\b/gi;
+const BARE_BUDGET_NUM_TOKEN = String.raw`\d(?:[\d]|,(?=\d))*(?:\.\d+)?(?:\s*[kKmM]\b)?`;
+const BARE_BUDGET_RANGE_TOKEN = `${BARE_BUDGET_NUM_TOKEN}(?:\\s*[-\\u2013\\u2014]\\s*${BARE_BUDGET_NUM_TOKEN})?`;
+const BARE_BUDGET_AMOUNT_PATTERN = new RegExp(
+  `\\b(?:(?:project|total|max(?:imum)?|our|client)\\s+)?(?:budget|spend|spending\\s+cap|budget\\s+cap)(?:\\s+(?:is|of|around|about|up\\s+to|under|max(?:imum)?|approx(?:imately)?))?\\s*[:=-]?\\s*(${BARE_BUDGET_RANGE_TOKEN})\\b|\\b(${BARE_BUDGET_RANGE_TOKEN})\\s+(?:total\\s+|max(?:imum)?\\s+|project\\s+)?budget\\b`,
+  'gi',
+);
+const BARE_BUDGET_YEAR_PATTERN = /^20(?:2[4-9]|3[0-5])$/;
+const BARE_BUDGET_AFTER_NUM_REJECT_PATTERN =
+  /^\s*(?:hours?|days?|weeks?|months?|minutes?|friendly|options?|items?|templates?|pages?|revisions?|banners?|images?)\b/i;
+const BARE_BUDGET_AFTER_MATCH_REJECT_PATTERN =
+  /^[\s-]+(?:friendly|options?|items?|templates?|pages?|revisions?|banners?|images?)\b/i;
 
 const BUDGET_KEYWORD_PATTERN =
   /\b(?:budget|spend|spending|cap|allocated?|allocation|afford|ceiling|available\s+budget|total\s+budget)\b/i;
@@ -176,20 +201,68 @@ const ORDER_SCOPE_PATTERN =
   /\b(?:see|view|check|review|track|show|browse)\s+(?:their\s+|past\s+|previous\s+|old\s+|customer\s+)?(?:orders?|order\s+history|past\s+purchases?|purchase\s+history)\b/i;
 
 const PURPOSE_TRIGGER_PATTERN =
-  /\b(?:for\s+(?!(?:launch|the\s+launch|now|example|free|the\s+budget|revisions?|hosting|licen[cs]es?|phase\s*\d+|v\d+)\b)(?:(?:local|small|new|existing|our|busy|young|online|mobile|home|retail|wholesale|b2b|b2c|business|corporate|freelance|clinic|bakery|salon|studio|restaurant|shop|store|cafe|student|parent|patient|member|traveler|guest|customer|client|user|reader|visitor|learner|team|buyer)s?\b|(?:[a-z0-9-]+\s+){1,3}(?:customers?|clients?|users?|visitors?|students?|patients?|members?|guests?|buyers?|readers?|parents?|learners?|teams?|businesses|people)\b)|(?:target\s+)?(?:users?|audience|customers?|visitors?|clients?|readers?|patients?|members?)\s+(?:are|will|can|should|need)\b|so\s+(?:customers?|visitors?|users?|clients?|people|they|members?|patients?|guests?|buyers?)\s+can\b|(?:the\s+)?purpose(?:\s+is)?\b|(?:the\s+)?goal(?:\s+is)?\b|(?:the\s+)?objective(?:\s+is)?\b|(?:to\s+)?help\s+[a-z][a-z\s]{0,30}\s+to\b)/i;
+  /\b(?:for\s+(?!(?:(?:the|our|my|their)\s+)?(?:server|hosting|payments?|checkout|launch|quote|invoice|budget|domain|email|now|example|free|revisions?|licen[cs]es?|phase\s*\d+|v\d+)\b)(?:(?:the|a|an|our|my|their|local|small|new|existing|busy|young|online|mobile|home|retail|wholesale|b2b|b2c|business|corporate|freelance|independent|growing|modern)\s+){0,3}(?:clinic|bakery|bakeries|baker|salon|studio|restaurant|shop|store|cafe|student|parent|patient|member|traveler|traveller|guest|customer|client|user|reader|visitor|learner|team|buyer|business|businesses|people|family|families|shopper|diner|merchant|vendor|startup|agency|agencies|founder|owner|subscriber|freelancer|doctor|dentist|lawyer|teacher|coach|consultant)s?\b|(?:target\s+)?(?:users?|audience|customers?|visitors?|clients?|readers?|patients?|members?)\s+(?:are|will|can|should|need)\b|so\s+(?:customers?|visitors?|users?|clients?|people|they|members?|patients?|guests?|buyers?)\s+can\b|(?:the\s+)?purpose(?:\s+is)?\b|(?:the\s+)?goal(?:\s+is)?\b|(?:the\s+)?objective(?:\s+is)?\b|(?:to\s+)?help\s+[a-z][a-z\s]{0,30}\s+to\b)/i;
+
+const PURPOSE_NEGATED_BEFORE_PATTERN =
+  /\b(?:do\s+not|don['’]?t|unknown|tbd|not\s+(?:sure|decided|clear|known))\b/i;
+
+const PURPOSE_NEGATED_AFTER_PATTERN =
+  /^\s*(?:is\s+|are\s+)?(?:still\s+)?(?:unknown|tbd|to\s+be\s+(?:decided|determined|confirmed)|not\s+(?:yet\s+)?(?:sure|decided|clear|known|defined|finali[sz]ed))\b/i;
 
 const PURPOSE_STOP_PATTERN =
-  /\s*(?:,\s*(?:launching\b|launch\b|by\s+(?:\d|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|budget\b|our\s+budget\b|no\s+|without\b|we\s+will\b|client\s+will\b|hosting\b|final\s+copy\b|reference\b)|[.;!?])/i;
+  /\s*(?:,\s*(?:with\b|launching\b|launch\b|by\s+(?:\d|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|budget\b|our\s+budget\b|no\s+|without\b|we\s+will\b|client\s+will\b|hosting\b|final\s+copy\b|reference\b)|[.;!?])/gi;
+
+function isIgnorablePurposeDot(tail: string, dotIndex: number): boolean {
+  if (tail[dotIndex] !== '.') {
+    return false;
+  }
+  const prev = tail[dotIndex - 1];
+  const next = tail[dotIndex + 1];
+  if (prev !== undefined && next !== undefined && /\d/.test(prev) && /\d/.test(next)) {
+    return true;
+  }
+  const beforeDot = tail.slice(Math.max(0, dotIndex - 8), dotIndex + 1);
+  const afterDot = tail.slice(dotIndex + 1, dotIndex + 4);
+  if (/(?:^|[\s(])(?:e\.g|i\.e|vs|mr|mrs|ms|dr|prof|approx|incl|excl|etc)\.$/i.test(beforeDot)) {
+    return true;
+  }
+  if (/(?:^|[\s(])e\.$/i.test(beforeDot) && /^g\./i.test(afterDot)) {
+    return true;
+  }
+  if (/(?:^|[\s(])i\.$/i.test(beforeDot) && /^e\./i.test(afterDot)) {
+    return true;
+  }
+  return false;
+}
 
 function extractPurposeRange(text: string): { start: number; end: number; value: string } | null {
+  if (/\?\s*$/.test(text)) {
+    return null;
+  }
   const match = PURPOSE_TRIGGER_PATTERN.exec(text);
   if (match === null) {
     return null;
   }
   const start = match.index;
   const tail = text.slice(start + match[0].length);
-  const stopMatch = PURPOSE_STOP_PATTERN.exec(tail);
-  const rawEnd = stopMatch !== null ? start + match[0].length + stopMatch.index : text.length;
+  if (/\b(?:purpose|goal|objective)\b/i.test(match[0])) {
+    const before = getLocalSubclauseBefore(text, start);
+    if (PURPOSE_NEGATED_BEFORE_PATTERN.test(before) || PURPOSE_NEGATED_AFTER_PATTERN.test(tail)) {
+      return null;
+    }
+  }
+  PURPOSE_STOP_PATTERN.lastIndex = 0;
+  let stopIndex: number | null = null;
+  let stopMatch: RegExpExecArray | null;
+  while ((stopMatch = PURPOSE_STOP_PATTERN.exec(tail)) !== null) {
+    const matchEnd = stopMatch.index + stopMatch[0].length;
+    if (stopMatch[0].endsWith('.') && isIgnorablePurposeDot(tail, matchEnd - 1)) {
+      continue;
+    }
+    stopIndex = stopMatch.index;
+    break;
+  }
+  const rawEnd = stopIndex !== null ? start + match[0].length + stopIndex : text.length;
   let end = rawEnd;
   while (end > start && /[\s,.;:!?]/.test(text[end - 1]!)) {
     end -= 1;
@@ -210,7 +283,7 @@ const APPROVER_PATTERN =
   /\b(?:(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+)?(?:will|shall)\s+(?:approve|sign[\s-]?off)|approved?\s+by|approver(?:\s+is)?|signs?\s+off|sign[\s-]?off|final\s+approval\s+(?:by|from)|acceptance\s+criteria|definition\s+of\s+done|accepts?\s+(?:when|once)|accepted\s+(?:when|once))\b/;
 
 export const NEGATION_TRIGGER_PATTERN =
-  /\b(?:don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|implement|do|want|need|require|support|offer|enable|allow|provide|have)\b|\bno\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))\b|\bnot\s+(?:including|adding|building)\b|\b(?:is|are|isn['’]?t|aren['’]?t)\s+(?:not\s+)?(?:needed|required|included|in\s+scope)\b|\b(?:exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
+  /\b(?:don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|implement|do|want|need|require|support|offer|enable|allow|provide|have)\b|\bno\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))\b|\bnot\s+(?:including|adding|building)\b|\b(?:(?:is|are)\s+not|isn['’]?t|aren['’]?t)\s+(?:needed|required|included|in\s+scope)\b|\b(?:exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
 
 const PASSIVE_NEGATION_PATTERN =
   /\b([\p{L}\d][\p{L}\d\s-]{1,40}?)\s+(?:(?:is|are)\s+not|(?:isn['’]?t|aren['’]?t))\s+(?:needed|required|included|in\s+scope)\b/giu;
@@ -523,10 +596,21 @@ export function buildExclusionItems(text: string): Array<{
   PASSIVE_NEGATION_PATTERN.lastIndex = 0;
   let pm: RegExpExecArray | null;
   while ((pm = PASSIVE_NEGATION_PATTERN.exec(negativeText)) !== null) {
-    const cleaned = (pm[1] ?? '').trim().toLowerCase().replace(/^(?:a|an|the|any)\s+/, '');
+    let cleaned = (pm[1] ?? '').trim().toLowerCase();
+    let prev: string;
+    do {
+      prev = cleaned;
+      cleaned = cleaned
+        .replace(
+          /^(?:for\s+phase\s*\d+|at\s+launch|for\s+launch|please\s+note|note\s+that|also|and|but|however|so|actually|a|an|the|any)\b[\s,:-]*/i,
+          '',
+        )
+        .trim();
+    } while (cleaned !== prev);
     if (
       cleaned.length === 0 ||
-      /^(?:it|this|that|they|we|i|you|there)\b/.test(cleaned) ||
+      /^(?:it|this|that|they|we|i|you|there|our|my|your|their|his|her)\b/.test(cleaned) ||
+      /\b(?:meeting|call|approval|deposit|team|invoice)s?\b/i.test(cleaned) ||
       EXCLUDED_NON_SCOPE_WORDS.has(cleaned) ||
       canonicalizeAccessTerm(cleaned) ||
       PAYMENT_TERM_PATTERN.test(cleaned) ||
@@ -546,14 +630,52 @@ export function buildExclusionItems(text: string): Array<{
   return items;
 }
 
+function isDescriptiveOrNonWebsiteMatch(text: string, match: RegExpExecArray): boolean {
+  const beforeSite = getLocalSubclauseBefore(text, match.index);
+  const afterSite = text.slice(match.index + match[0].length);
+  if (BARE_STORE_OR_SHOP_PATTERN.test(match[0])) {
+    if (
+      BARE_STORE_MODIFIER_PREFIX_PATTERN.test(beforeSite) ||
+      BARE_STORE_VERB_PREFIX_PATTERN.test(beforeSite) ||
+      BARE_STORE_NON_SITE_SUFFIX_PATTERN.test(afterSite)
+    ) {
+      return true;
+    }
+  }
+  const hasBuildVerb =
+    /\b(?:build|create|redesign|rebuild|replace|update|migrate|make|develop|need|want|launch|design)\b/i.test(
+      beforeSite,
+    );
+  if (hasBuildVerb) {
+    return false;
+  }
+  return (
+    /\b(?:existing|current|old|legacy|live)\s+$/i.test(beforeSite) ||
+    /\b(?:budget|hosting|deadline|cost|price)\s+(?:for|of)\s+(?:the |our )?$/i.test(beforeSite) ||
+    /^\s+(?:currently\s+)?(?:has|have|features?|includes?|contains?)\b/i.test(afterSite)
+  );
+}
+
+function isWebsiteNounPhrase(name: string): boolean {
+  return (
+    STRONG_WEBSITE_NOUN_PATTERN.test(name) ||
+    BARE_STORE_OR_SHOP_PATTERN.test(name.trim())
+  );
+}
+
 function isPurelyNegativeWebsiteClause(text: string): boolean {
   const pageMatch = PAGE_COUNT_PATTERN.exec(text);
   if (pageMatch !== null && isLocallyNegated(text, pageMatch.index)) {
     return true;
   }
-  const siteMatch = WEBSITE_NOUN_PATTERN.exec(text);
-  if (siteMatch !== null && isLocallyNegated(text, siteMatch.index)) {
-    return true;
+  WEBSITE_NOUN_GLOBAL_PATTERN.lastIndex = 0;
+  for (const siteMatch of text.matchAll(WEBSITE_NOUN_GLOBAL_PATTERN)) {
+    if (isDescriptiveOrNonWebsiteMatch(text, siteMatch)) {
+      continue;
+    }
+    if (isLocallyNegated(text, siteMatch.index)) {
+      return true;
+    }
   }
   return /\b(?:no|without|(?:don['’]?t|do\s+not)\s+(?:build|need|want|create|include)|never\s+(?:build|need)|exclude|skip|omit)\s+(?:(?:a|an|the|any)\s+)?(?:[a-z0-9-]+\s+){0,2}(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|pages?)\b/i.test(
     text,
@@ -1000,51 +1122,18 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       }
     }
 
-    const websiteMatch = WEBSITE_NOUN_PATTERN.exec(text);
+    let websiteMatch: RegExpExecArray | null = null;
+    WEBSITE_NOUN_GLOBAL_PATTERN.lastIndex = 0;
+    for (const candidate of text.matchAll(WEBSITE_NOUN_GLOBAL_PATTERN)) {
+      if (!isDescriptiveOrNonWebsiteMatch(text, candidate)) {
+        websiteMatch = candidate;
+        break;
+      }
+    }
     const websiteIsNegated =
       websiteMatch !== null &&
       (isLocallyNegated(text, websiteMatch.index) || isPurelyNegativeWebsiteClause(text));
-    const websiteIsDescriptiveExisting =
-      websiteMatch !== null &&
-      (() => {
-        const beforeSite = getLocalSubclauseBefore(text, websiteMatch.index);
-        const afterSite = text.slice(websiteMatch.index + websiteMatch[0].length);
-        const matchedLower = websiteMatch[0].toLowerCase();
-        const isBareStoreOrShop = /^(?:stores?|shops?)$/.test(matchedLower);
-        if (isBareStoreOrShop) {
-          if (/\b(?:app|play|data|key|file|object|session|department|corner|grocery|coffee|book|retail|local)\s+$/i.test(beforeSite)) {
-            return true;
-          }
-          const hasBuildDeterminer =
-            /\b(?:a|an|the|our|my|this|new|online|web|e-?commerce|build|create|make|need|want|launch|design|develop)\s+$/i.test(
-              beforeSite,
-            );
-          if (!hasBuildDeterminer && /\bto\s+$/i.test(beforeSite)) {
-            return true;
-          }
-          if (
-            !hasBuildDeterminer &&
-            /^\s+(?:data|files?|records?|photos?|images?|items?|info|information|users?|passwords?|orders?|products?|everything|them|it|our|their|the|your|all|customer|user)\b/i.test(
-              afterSite,
-            )
-          ) {
-            return true;
-          }
-        }
-        const hasBuildVerb =
-          /\b(?:build|create|redesign|rebuild|replace|update|migrate|make|develop|need|want|launch|design)\b/i.test(
-            beforeSite,
-          );
-        if (hasBuildVerb) {
-          return false;
-        }
-        return (
-          /\b(?:existing|current|old|legacy|live)\s+$/i.test(beforeSite) ||
-          /\b(?:budget|hosting|deadline|cost|price)\s+(?:for|of)\s+(?:the |our )?$/i.test(beforeSite) ||
-          /^\s+(?:currently\s+)?(?:has|have|features?|includes?|contains?)\b/i.test(afterSite)
-        );
-      })();
-    if (websiteMatch !== null && !websiteIsDescriptiveExisting) {
+    if (websiteMatch !== null) {
       if (websiteIsNegated) {
         if (!pageIsNegated) {
           const isCond = clauseCondition !== null || clauseTentative !== null;
@@ -1338,8 +1427,15 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       if (currencySpans.some((span) => spansOverlap(amountStart, amountEnd, span.start, span.end))) {
         continue;
       }
-      const prefixBeforeNum = text.slice(Math.max(0, amountStart - 5), amountStart);
-      if (/^20(?:2[4-9]|3[0-5])$/.test(amountStr) && /\b(?:in|for)\s+$/i.test(prefixBeforeNum)) {
+      if (BARE_BUDGET_YEAR_PATTERN.test(amountStr)) {
+        continue;
+      }
+      const afterNum = text.slice(amountEnd);
+      const afterFullMatch = text.slice(bareMatch.index + bareMatch[0].length);
+      if (
+        BARE_BUDGET_AFTER_NUM_REJECT_PATTERN.test(afterNum) ||
+        BARE_BUDGET_AFTER_MATCH_REJECT_PATTERN.test(afterFullMatch)
+      ) {
         continue;
       }
       const ctx = inspectAmountContext(text, amountStart, amountEnd, clauseCondition);
@@ -1867,7 +1963,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // Keep a separate, reviewable finding for each explicit request object.
     for (const phrase of requestPhrases(text, listed)) {
       const name = phrase.text;
-      if (WEBSITE_NOUN_PATTERN.test(name) || PAGE_COUNT_PATTERN.test(name) ||
+      if (isWebsiteNounPhrase(name) || PAGE_COUNT_PATTERN.test(name) ||
           REVISION_COUNT_PATTERN.test(name) || PAYMENT_TERM_PATTERN.test(name) ||
           canonicalizeAccessTerm(name) || ORDER_SCOPE_PATTERN.test(name) ||
           COPY_PATTERN.test(name) || HOSTING_PATTERN.test(name) ||

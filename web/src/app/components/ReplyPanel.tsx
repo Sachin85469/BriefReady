@@ -271,8 +271,15 @@ export function ReplyPanel({
                 </tr>
               </thead>
               <tbody>
-                {state.replyChanges.map((item) => (
-                  <tr key={item.changeId}>
+                {state.replyChanges.map((item) => {
+                  const rowDiffClass =
+                    item.kind === 'conflict'
+                      ? 'diff-row--conflict'
+                      : item.kind === 'changed' || item.kind === 'added'
+                        ? 'diff-row--changed'
+                        : undefined;
+                  return (
+                  <tr key={item.changeId} className={rowDiffClass}>
                     <td data-label={tx.manualChangeSubject}>
                       <strong>{item.subject}</strong>
                       <div style={{ marginBlockStart: '0.25rem' }}>
@@ -338,7 +345,8 @@ export function ReplyPanel({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

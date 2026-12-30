@@ -6,26 +6,27 @@
 
 html {
   background-color: var(--color-bg);
-  color: var(--color-ink);
+  color: var(--color-ink-body);
   font-family: var(--font-body);
   font-size: 100%;
-  line-height: 1.6;
+  line-height: 1.625;
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--header-h) + var(--sp-6));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Give Devanagari matras and conjuncts comfortable breathing room */
+/* Give Devanagari matras and conjuncts comfortable vertical breathing room */
 html:lang(hi),
 html:lang(mr) {
-  line-height: 1.72;
+  line-height: 1.75;
 }
 
 html:lang(hi) :is(h1, h2, h3, h4),
 html:lang(mr) :is(h1, h2, h3, h4) {
+  font-family: 'Noto Sans Devanagari', 'IBM Plex Sans', sans-serif;
   letter-spacing: 0;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -38,7 +39,7 @@ body {
   margin: 0;
   min-block-size: 100dvh;
   background-color: var(--color-bg);
-  color: var(--color-ink);
+  color: var(--color-ink-body);
   text-align: start;
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
@@ -63,10 +64,16 @@ dd {
 }
 
 h1,
-h2,
+h2 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
 h3,
 h4 {
-  font-family: var(--font-heading);
+  font-family: var(--font-body);
+  font-weight: 600;
   color: var(--color-ink);
 }
 
@@ -120,7 +127,6 @@ h1[tabindex='-1']:focus-visible {
   color: var(--color-white);
   font-weight: 600;
   text-decoration: none;
-  box-shadow: var(--shadow-md);
 }
 
 .container {
@@ -130,18 +136,54 @@ h1[tabindex='-1']:focus-visible {
   padding-inline: var(--gutter);
 }
 
-/* Buttons */
+.mono-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.45rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg-secondary);
+  color: var(--color-ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mono-tag--active {
+  background-color: var(--color-blue-soft);
+  border-color: var(--color-blue-border);
+  color: var(--color-blue);
+}
+
+.mono-tag--excluded {
+  background-color: var(--color-excluded-bg);
+  border-color: var(--color-border-strong);
+  color: var(--color-excluded-ink);
+}
+
+.mono-meta {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Buttons — Stitch crisp 4px radius, 44px touch height, flat hairlines */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--sp-2);
   min-block-size: 2.75rem;
-  padding: 0.6rem 1.2rem;
+  padding: 0.5rem 1rem;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
   text-decoration: none;
   cursor: pointer;
@@ -160,7 +202,10 @@ h1[tabindex='-1']:focus-visible {
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  background-color: var(--color-pending-bg);
+  border-color: var(--color-border);
+  color: var(--color-pending-text);
+  opacity: 0.72;
   cursor: not-allowed;
 }
 
@@ -168,7 +213,6 @@ h1[tabindex='-1']:focus-visible {
   background-color: var(--color-blue);
   border-color: var(--color-blue);
   color: var(--color-white);
-  box-shadow: var(--shadow-xs);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -180,12 +224,11 @@ h1[tabindex='-1']:focus-visible {
   background-color: var(--color-white);
   border-color: var(--color-border-strong);
   color: var(--color-ink);
-  box-shadow: var(--shadow-xs);
 }
 
 .btn-secondary:hover:not(:disabled) {
   background-color: var(--color-bg-secondary);
-  border-color: var(--color-ink);
+  border-color: var(--color-ink-secondary);
 }
 
 .btn-ghost {
@@ -195,7 +238,7 @@ h1[tabindex='-1']:focus-visible {
 }
 
 .btn-ghost:hover:not(:disabled) {
-  background-color: var(--color-bg-muted);
+  background-color: var(--color-bg-secondary);
   color: var(--color-ink);
 }
 
@@ -210,25 +253,25 @@ h1[tabindex='-1']:focus-visible {
 }
 
 .btn-danger-solid {
-  background-color: var(--color-coral-ink);
-  border-color: var(--color-coral-ink);
+  background-color: var(--color-coral);
+  border-color: var(--color-coral);
   color: var(--color-white);
 }
 
 .btn-danger-solid:hover:not(:disabled) {
-  background-color: #771b25;
-  border-color: #771b25;
+  background-color: #842318;
+  border-color: #842318;
 }
 
 .btn-sm {
-  min-block-size: 2.375rem;
-  padding: 0.45rem 0.9rem;
+  min-block-size: 2.25rem;
+  padding: 0.375rem 0.75rem;
   font-size: 0.875rem;
 }
 
 .btn-lg {
   min-block-size: 3rem;
-  padding: 0.72rem 1.45rem;
+  padding: 0.7rem 1.35rem;
   font-size: 1rem;
 }
 
@@ -239,15 +282,14 @@ h1[tabindex='-1']:focus-visible {
   }
 }
 
-/* Native confirmation dialog */
+/* Native confirmation dialog — Stitch Screen 08 */
 dialog.confirm-dialog {
-  inline-size: min(27rem, calc(100dvw - 2rem));
+  inline-size: min(28rem, calc(100dvw - 2rem));
   padding: 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background-color: var(--color-white);
-  color: var(--color-ink);
-  box-shadow: var(--shadow-md);
+  color: var(--color-ink-body);
 }
 
 dialog.confirm-dialog:modal {
@@ -255,13 +297,19 @@ dialog.confirm-dialog:modal {
 }
 
 dialog.confirm-dialog::backdrop {
-  background-color: rgba(16, 24, 40, 0.42);
+  background-color: rgba(16, 24, 40, 0.4);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 
 dialog.confirm-dialog[open] {
   display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.confirm-dialog[open] {
+    animation: dialogEnter 200ms var(--ease-enter);
+  }
 }
 
 .confirm-dialog__body {
@@ -271,16 +319,31 @@ dialog.confirm-dialog[open] {
   gap: var(--sp-3);
 }
 
+.confirm-dialog__eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-secondary);
+}
+
+.confirm-dialog__snapshot {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-blue);
+}
+
 .confirm-dialog__title {
   font-family: var(--font-heading);
-  font-size: 1.35rem;
-  font-weight: 700;
-  line-height: 1.25;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.3;
   color: var(--color-ink);
 }
 
 .confirm-dialog__copy {
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
   line-height: 1.6;
   color: var(--color-ink-secondary);
 }
@@ -290,7 +353,9 @@ dialog.confirm-dialog[open] {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--sp-3);
-  padding-block-start: var(--sp-3);
+  padding-block-start: var(--sp-4);
+  margin-block-start: var(--sp-2);
+  border-block-start: 1px solid var(--color-border);
 }
 
 @media (max-width: 480px) {
@@ -303,17 +368,17 @@ dialog.confirm-dialog[open] {
   }
 }
 
-/* Status pills — icon + text label */
+/* Status badges — Stitch crisp 4px radius, icon + text (never color alone) */
 .status-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.22rem 0.6rem;
-  border-radius: var(--radius-pill);
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
   border: 1px solid transparent;
-  font-size: 0.78rem;
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
@@ -325,7 +390,7 @@ dialog.confirm-dialog[open] {
 
 .status-badge--excluded {
   background-color: var(--color-excluded-bg);
-  border-color: var(--color-excluded-border);
+  border-color: var(--color-border-strong);
   color: var(--color-excluded-ink);
 }
 
@@ -342,31 +407,87 @@ dialog.confirm-dialog[open] {
 }
 
 .status-badge--accepted {
-  background-color: var(--color-emerald);
-  border-color: var(--color-emerald);
-  color: var(--color-white);
+  background-color: var(--color-blue-soft);
+  border-color: var(--color-blue-border);
+  color: var(--color-blue);
 }
 
 .status-badge--declined {
-  background-color: var(--color-bg-muted);
+  background-color: var(--color-pending-bg);
   border-color: var(--color-border-strong);
   color: var(--color-ink-body);
 }
 
 .status-badge--pending {
-  background-color: var(--color-white);
-  border-color: var(--color-border-strong);
-  color: var(--color-ink-secondary);
+  background-color: var(--color-pending-bg);
+  border-color: var(--color-border);
+  color: var(--color-pending-text);
 }
 
+/* Purposeful, reduced-motion-safe keyframes */
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes dialogEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes drawerSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes highlightSweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@keyframes checkPop {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.4;
+  }
+  65% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes diffPulse {
+  0% {
+    background-color: #fadbd6;
+  }
+  100% {
+    background-color: transparent;
   }
 }
 

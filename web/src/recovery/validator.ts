@@ -1554,12 +1554,12 @@ function validateSnapshot(
         continue;
       }
       const value = rawReviewedFieldValues[key];
-      if (typeof value !== 'string') {
+      if (typeof value !== 'string' || hasUnpairedSurrogate(value)) {
         addIssue(
           issues,
           `${path}.reviewedFieldValues.${formatKeyForMessage(key)}`,
           'invalid_reviewed_field_value',
-          'Snapshot reviewedFieldValues entries must be strings.'
+          'Snapshot reviewedFieldValues entries must be valid UTF-16 strings.'
         );
         valid = false;
         continue;

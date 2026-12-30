@@ -20,6 +20,7 @@ const container = /\b(?:website|site|portal|storefront|platform|dashboard|applic
 const containerContext = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|shop|system|tool|project|portfolio)\b/i;
 const withDetails = /\s+(?:with|including|featuring|that includes|that supports|where)\s+/i;
 const leadingWith = /^(?:with|including|featuring)\s+/i;
+const nonFeatureWithObject = /^(?:help|your|our|my|this|that|time|regards|thanks)\b/i;
 const standaloneSiteLead = /^(?:(?:a|an|the|our|new|modern|simple|basic|small|online|web|e-?commerce|digital|retail)\s+)*(?:website|site|storefront|web\s*app|online\s+store|web\s+store|store|shop)$/i;
 const quoteOrBookingFormPhrase = /\b(?:contact|enquir(?:y|ies)|inquir(?:y|ies)|booking|quote|callback|lead)\s+form\b|\bbooking\b/i;
 const descriptive = /\b(?:current|existing|old|previous|live|legacy)\s+(?:website|site|app|system|page|store|platform)\s+(?:has|had|already|supports?|offers?|includes?|with)\b/i;
@@ -30,7 +31,7 @@ const negative = /\b(?:no|not|never|without|exclude|omit|skip|don['â€™]?t|won['â
 const metadata = /\b(?:today|tomorrow|asap|urgent(?:ly)?|quickly|soon|spend|fees?|licen[cs]es?|hosting|hosted|deadline|revisions?|approval|approver|sign[- ]off|reference|logo files|final (?:text|copy|content)|existing|currently|already|please advise|how much|what it costs)\b/i;
 const estimate = /\b(?:quotes?|budget|costs?|price|estimates?)\b(?!\s+(?:calculator|builder|generator|tracker|filter|range|slider|list|comparison|table|estimator|request|form|tool|page|widget)\b)/i;
 const asset = /\b(?:photos?|pictures?|assets?|banners?|images?|photography|shots?)\b(?!\s+(?:gallery|galleries|carousel|upload|uploader|editor|viewer|search|slider|picker|library|page|grid|tool|album|sharing|management)\b)/i;
-const filler = /^(?:it|this|that|something|anything|everything|help|all|none|both|more|later|you|us|a|the|some|as well|asap|thanks?|please|to|to be confirmed|tbd|what|how|when|why|where|who|do|whether|please let|let me know|send|supply|find|provide|handle|pay|confirm|discuss|decide|tell|know|check if|make sure|ensure|arrange hosting|launch|go live|finish|done|ready|we|i|they|he|she|our team|my team)\b/i;
+const filler = /^(?:it|this|that|something|anything|everything|help|all|none|both|more|later|you|us|a|the|some|as well|asap|thanks?|please|to|to be confirmed|tbd|what|how|when|why|where|who|do|whether|please let|let me know|send|supply|find|provide|handle|pay|confirm|discuss|decide|tell|know|check if|make sure|ensure|arrange hosting|launch|go live|finish|done|ready|we|i|they|he|she|our team|my team|call|talk|check|reply|email(?!\s+(?:form|sign[\s-]?up|newsletter|capture|alerts?|notifications?|templates?|list|field|verification|marketing|integration|subscription)\b)|meet|schedule|review|share|postpone)\b/i;
 const timing = /\s+(?:at launch|for (?:the )?launch|in (?:v[12]|phase \d+)|later|eventually|after launch|asap|quickly|urgently|by (?:\d|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|only if|if|unless|subject to|provided that|depending on|before launch|as well|please)\b/i;
 
 export function startsFeatureList(text: string): boolean {
@@ -69,7 +70,11 @@ export function requestPhrases(text: string, inList: boolean): RequestPhrase[] {
     }
     if (active) part = part.replace(/^(?:with|including|featuring)\s+/i, '');
     else if (leadingWith.test(part)) {
-      part = part.replace(leadingWith, '');
+      const candidate = part.replace(leadingWith, '');
+      if (nonFeatureWithObject.test(candidate)) {
+        continue;
+      }
+      part = candidate;
       active = true;
     }
     const leadIsStandaloneSite = !active && standaloneSiteLead.test(part) && previous === ',';
