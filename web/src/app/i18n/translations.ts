@@ -30,11 +30,13 @@ export interface TranslationDict {
     readonly englishSourceNote: string;
   };
   readonly hero: {
+    readonly eyebrowNote: string;
     readonly titleLine1: string;
     readonly titleLine2: string;
     readonly subtitle: string;
     readonly primaryCta: string;
     readonly secondaryCta: string;
+    readonly tryExampleLabel: string;
     readonly note1: string;
     readonly note2: string;
   };
@@ -44,6 +46,7 @@ export interface TranslationDict {
     readonly exampleTag: string;
     readonly pause: string;
     readonly play: string;
+    readonly resume: string;
     readonly replay: string;
     readonly replayAria: string;
     readonly stagesAria: string;
@@ -267,14 +270,16 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       englishSourceNote: 'Interface language changes buttons and guidance. Client messages stay exactly as written.',
     },
     hero: {
-      titleLine1: 'Understand the request.',
-      titleLine2: 'Define the scope.',
+      eyebrowNote: 'Clarity before commitment.',
+      titleLine1: 'Know what to build',
+      titleLine2: 'before you quote.',
       subtitle:
-        'Turn client messages into clear requirements, practical questions and an editable project brief.',
+        "Turn client messages into clear project briefs. Spot missing details, ask the right questions and agree on what you'll deliver.",
       primaryCta: 'Create a brief',
-      secondaryCta: 'Explore examples',
+      secondaryCta: 'Watch it work',
+      tryExampleLabel: 'Try an example:',
       note1: 'No sign-up needed',
-      note2: 'Drafts stay in your browser tab',
+      note2: 'Processed locally in your browser',
     },
     demo: {
       ariaLabel: 'Interactive product walkthrough using a fictional example',
@@ -282,6 +287,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       exampleTag: 'Fictional example',
       pause: 'Pause',
       play: 'Play',
+      resume: 'Resume',
       replay: 'Replay',
       replayAria: 'Replay walkthrough',
       stagesAria: 'Walkthrough stages',
@@ -577,14 +583,16 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       englishSourceNote: 'यह विकल्प सिर्फ़ इंटरफ़ेस की भाषा बदलता है। क्लाइंट के संदेश और कोट्स मूल रूप में सुरक्षित रहते हैं।',
     },
     hero: {
-      titleLine1: 'काम को समझें।',
-      titleLine2: 'दायरा तय करें।',
+      eyebrowNote: 'वादे से पहले पूरी स्पष्टता।',
+      titleLine1: 'कोट देने से पहले जानें',
+      titleLine2: 'क्या बनाना है।',
       subtitle:
-        'क्लाइंट के संदेशों को साफ़ आवश्यकताओं, काम के सवालों और संपादन योग्य प्रोजेक्ट ब्रीफ़ में बदलें।',
+        'क्लाइंट के संदेशों को साफ़ प्रोजेक्ट ब्रीफ़ में बदलें। अधूरी बातें पकड़ें, सही सवाल पूछें और तय करें कि आप क्या बनाएँगे।',
       primaryCta: 'ब्रीफ़ बनाएँ',
-      secondaryCta: 'उदाहरण देखें',
+      secondaryCta: 'इसे काम करते देखें',
+      tryExampleLabel: 'एक उदाहरण आज़माएँ:',
       note1: 'साइन-अप ज़रूरी नहीं',
-      note2: 'ड्राफ़्ट आपके ब्राउज़र टैब में ही रहता है',
+      note2: 'आपके ब्राउज़र में ही चलता है',
     },
     demo: {
       ariaLabel: 'काल्पनिक उदाहरण के साथ इंटरैक्टिव डेमो',
@@ -592,6 +600,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       exampleTag: 'काल्पनिक उदाहरण',
       pause: 'रोकें',
       play: 'चलाएँ',
+      resume: 'आगे बढ़ाएँ',
       replay: 'फिर से देखें',
       replayAria: 'डेमो फिर से चलाएँ',
       stagesAria: 'डेमो चरण',
@@ -877,14 +886,16 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       englishSourceNote: 'हा पर्याय फक्त इंटरफेसची भाषा बदलतो. क्लायंटचे मूळ संदेश आणि कोट्स जसेच्या तसे राहतात.',
     },
     hero: {
-      titleLine1: 'विनंती समजून घ्या.',
-      titleLine2: 'व्याप्ती ठरवा.',
+      eyebrowNote: 'शब्द देण्यापूर्वी स्पष्टता.',
+      titleLine1: 'कोट देण्यापूर्वी जाणून घ्या',
+      titleLine2: 'काय तयार करायचे आहे.',
       subtitle:
-        'क्लायंटच्या संदेशांमधून स्पष्ट गरजा, उपयुक्त प्रश्न आणि संपादन करण्यायोग्य प्रोजेक्ट ब्रीफ तयार करा.',
+        'क्लायंटच्या संदेशांचे स्पष्ट प्रोजेक्ट ब्रीफमध्ये रूपांतर करा. राहिलेल्या गोष्टी शोधा, योग्य प्रश्न विचारा आणि नेमके काय देणार ते ठरवा.',
       primaryCta: 'ब्रीफ तयार करा',
-      secondaryCta: 'उदाहरणे पहा',
+      secondaryCta: 'हे कसे चालते ते पहा',
+      tryExampleLabel: 'एक उदाहरण पहा:',
       note1: 'साइन-अप गरजेचे नाही',
-      note2: 'ड्राफ्ट तुमच्या ब्राउझर टॅबमध्येच राहतो',
+      note2: 'तुमच्या ब्राउझरमध्येच प्रक्रिया होते',
     },
     demo: {
       ariaLabel: 'काल्पनिक उदाहरणासह इंटरॅक्टिव्ह डेमो',
@@ -892,6 +903,7 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       exampleTag: 'काल्पनिक उदाहरण',
       pause: 'थांबवा',
       play: 'सुरू करा',
+      resume: 'पुढे सुरू करा',
       replay: 'पुन्हा पहा',
       replayAria: 'डेमो पुन्हा सुरू करा',
       stagesAria: 'डेमो टप्पे',
