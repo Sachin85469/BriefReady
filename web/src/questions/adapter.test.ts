@@ -50,7 +50,7 @@ test("real analysis of the public request and reply selects sign-in timing, orde
   const { clauses, findings, openDecisions } = analyzeRequest(SAMPLE_SOURCE)
   const questions = questionsAdapter.reconcileQuestions({ openDecisions, existingQuestions: [], draftRevision: 1 })
   expect(selectedWording(questions)).toEqual([
-    questionBank.purpose.wording, questionBank.launchDate.wording, questionBank.images.wording,
+    questionBank.purpose.wording, questionBank.launch.wording, questionBank.images.wording,
   ])
   const currentProject: Project = {
     projectId: "public-walkthrough", draftRevision: 1, activeRequest: SAMPLE_SOURCE, reply: null,

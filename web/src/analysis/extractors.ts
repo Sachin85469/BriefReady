@@ -39,7 +39,7 @@ const PAYMENT_TERM_PATTERN =
   /\b(?:payments?|payment\s+gateway|checkout|online\s+payments?|stripe|razorpay|paypal)\b/i;
 
 const WEBSITE_NOUN_PATTERN =
-  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|e-?commerce\s+(?:site|store))\b/i;
+  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|e-?commerce\s+(?:site|store|shop)|(?:online|web|digital|retail)\s+(?:stores?|shops?)|stores?|shops?)\b/i;
 
 const PURE_GREETING_PATTERN =
   /^\s*(?:hi|hello|hey|dear|good\s+(?:morning|afternoon|evening)|thanks?|thank\s+you|regards|best(?:\s+regards)?|cheers|sincerely|sounds\s+good|ok(?:ay)?|got\s+it|noted|sure|please\s+let\s+me\s+know)(?:[\s,!.]*(?:team|all|everyone|there|again|so\s+much|a\s+lot|in\s+advance))?[\s,!.]*$/i;
@@ -60,7 +60,7 @@ const LATER_RELEASE_PATTERN =
   /\b(?:later|phase\s*2|v2|version\s*2|future|eventually|next\s+phase|after\s+launch|post[\s-]?launch)\b/i;
 
 const LAUNCH_RELEASE_PATTERN =
-  /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
+  /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+phase\s*1|for\s+phase\s*1|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
 
 const STYLE_WORDS_PATTERN =
   /\b(modern|clean|minimalist|minimal|sleek|fresh|bold|premium|stylish|stunning|professional|cutting[\s-]edge|contemporary|elegant|vibrant|luxury)\b/gi;
@@ -83,6 +83,9 @@ const VAGUE_URGENCY_PATTERN =
 
 const CURRENCY_AMOUNT_PATTERN =
   /(?:₹|\$|£|€|\bRs\.?|\bINR|\bUSD|\bGBP|\bEUR)\s*\d(?:[\d]|,(?=\d))*(?:\.\d+)?(?:\s*[kKmM]\b)?|\b\d(?:[\d]|,(?=\d))*(?:\.\d+)?\s*(?:INR|USD|GBP|EUR|rupees?|dollars?|pounds?|euros?)\b/gi;
+
+const BARE_BUDGET_AMOUNT_PATTERN =
+  /\b(?:(?:project|total|max(?:imum)?|our|client)\s+)?(?:budget|spend|spending\s+cap|budget\s+cap)(?:\s+(?:is|of|around|about|up\s+to|under|max(?:imum)?|approx(?:imately)?))?\s*[:=-]?\s*(\d(?:[\d]|,(?=\d))*(?:\.\d+)?(?:\s*[kKmM]\b)?)\b|\b(\d(?:[\d]|,(?=\d))*(?:\.\d+)?(?:\s*[kKmM]\b)?)\s+(?:total\s+|max(?:imum)?\s+|project\s+)?budget\b/gi;
 
 const BUDGET_KEYWORD_PATTERN =
   /\b(?:budget|spend|spending|cap|allocated?|allocation|afford|ceiling|available\s+budget|total\s+budget)\b/i;
@@ -172,8 +175,30 @@ const LICENCE_PATTERN =
 const ORDER_SCOPE_PATTERN =
   /\b(?:see|view|check|review|track|show|browse)\s+(?:their\s+|past\s+|previous\s+|old\s+|customer\s+)?(?:orders?|order\s+history|past\s+purchases?|purchase\s+history)\b/i;
 
-const PURPOSE_PATTERN =
-  /\b(?:for\s+(?:local|small|new|existing|our|busy|young|online|mobile|home|retail|wholesale|b2b|b2c|business|corporate|freelance|clinic|bakery|salon|studio|restaurant|shop|store|cafe|student|parent|patient|member|traveler|guest|customer|client|user|reader|visitor)s?\b|(?:target\s+)?(?:users?|audience|customers?|visitors?|clients?|readers?|patients?|members?)\s+(?:are|will|can|should|need)|so\s+(?:customers?|visitors?|users?|clients?|people|they|members?|patients?|guests?|buyers?)\s+can|(?:the\s+)?purpose(?:\s+is)?|(?:the\s+)?goal(?:\s+is)?|(?:the\s+)?objective(?:\s+is)?|help\s+[a-z][a-z\s]{0,30}\s+to\b)/i;
+const PURPOSE_TRIGGER_PATTERN =
+  /\b(?:for\s+(?!(?:launch|the\s+launch|now|example|free|the\s+budget|revisions?|hosting|licen[cs]es?|phase\s*\d+|v\d+)\b)(?:(?:local|small|new|existing|our|busy|young|online|mobile|home|retail|wholesale|b2b|b2c|business|corporate|freelance|clinic|bakery|salon|studio|restaurant|shop|store|cafe|student|parent|patient|member|traveler|guest|customer|client|user|reader|visitor|learner|team|buyer)s?\b|(?:[a-z0-9-]+\s+){1,3}(?:customers?|clients?|users?|visitors?|students?|patients?|members?|guests?|buyers?|readers?|parents?|learners?|teams?|businesses|people)\b)|(?:target\s+)?(?:users?|audience|customers?|visitors?|clients?|readers?|patients?|members?)\s+(?:are|will|can|should|need)\b|so\s+(?:customers?|visitors?|users?|clients?|people|they|members?|patients?|guests?|buyers?)\s+can\b|(?:the\s+)?purpose(?:\s+is)?\b|(?:the\s+)?goal(?:\s+is)?\b|(?:the\s+)?objective(?:\s+is)?\b|(?:to\s+)?help\s+[a-z][a-z\s]{0,30}\s+to\b)/i;
+
+const PURPOSE_STOP_PATTERN =
+  /\s*(?:,\s*(?:launching\b|launch\b|by\s+(?:\d|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|budget\b|our\s+budget\b|no\s+|without\b|we\s+will\b|client\s+will\b|hosting\b|final\s+copy\b|reference\b)|[.;!?])/i;
+
+function extractPurposeRange(text: string): { start: number; end: number; value: string } | null {
+  const match = PURPOSE_TRIGGER_PATTERN.exec(text);
+  if (match === null) {
+    return null;
+  }
+  const start = match.index;
+  const tail = text.slice(start + match[0].length);
+  const stopMatch = PURPOSE_STOP_PATTERN.exec(tail);
+  const rawEnd = stopMatch !== null ? start + match[0].length + stopMatch.index : text.length;
+  let end = rawEnd;
+  while (end > start && /[\s,.;:!?]/.test(text[end - 1]!)) {
+    end -= 1;
+  }
+  if (end <= start) {
+    return null;
+  }
+  return { start, end, value: text.slice(start, end) };
+}
 
 const HOSTING_PATTERN =
   /\b(?:host(?:ed)?\s+on|arrange\s+hosting|manage\s+hosting|handle\s+hosting|provide\s+hosting|set\s+up\s+hosting|hosting\s+on|hosting\s+is|hosting|(?:we|i|client)(?:'ll|\s+will)\s+host|on\s+our\s+(?:own\s+)?server|vercel|netlify|render|aws|gcp|azure|cloudflare|heroku|digitalocean|shopify|webflow|squarespace|wordpress)\b/i;
@@ -184,8 +209,11 @@ const COPY_PATTERN =
 const APPROVER_PATTERN =
   /\b(?:(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+)?(?:will|shall)\s+(?:approve|sign[\s-]?off)|approved?\s+by|approver(?:\s+is)?|signs?\s+off|sign[\s-]?off|final\s+approval\s+(?:by|from)|acceptance\s+criteria|definition\s+of\s+done|accepts?\s+(?:when|once)|accepted\s+(?:when|once))\b/;
 
-const NEGATION_TRIGGER_PATTERN =
-  /\b(?:don['’]?t|do\s+not)\s+(?:build|include|add|create|implement|do|want|need)\b|\b(?:exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
+export const NEGATION_TRIGGER_PATTERN =
+  /\b(?:don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|implement|do|want|need|require|support|offer|enable|allow|provide|have)\b|\bno\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))\b|\bnot\s+(?:including|adding|building)\b|\b(?:is|are|isn['’]?t|aren['’]?t)\s+(?:not\s+)?(?:needed|required|included|in\s+scope)\b|\b(?:exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
+
+const PASSIVE_NEGATION_PATTERN =
+  /\b([\p{L}\d][\p{L}\d\s-]{1,40}?)\s+(?:(?:is|are)\s+not|(?:isn['’]?t|aren['’]?t))\s+(?:needed|required|included|in\s+scope)\b/giu;
 
 const POSITIVE_REQUIREMENT_PATTERN =
   /\b(?:must|need(?:s)?(?:\s+to)?|require(?:s|d)?|should|want(?:s)?(?:\s+to)?|include|add|build|design|create|develop|implement|allow|enable|support)\b/i;
@@ -407,7 +435,7 @@ function isExistingSiteDescriptivePhrase(text: string, matchStart: number): bool
   return EXISTING_SITE_SUBJECT_PATTERN.test(localBefore);
 }
 
-function buildExclusionItems(text: string): Array<{
+export function buildExclusionItems(text: string): Array<{
   topic: string;
   field: QuestionField;
   subject: string;
@@ -436,10 +464,15 @@ function buildExclusionItems(text: string): Array<{
 
   // Only examine the negative part. "Include payments but no login"
   // must not turn payments into an exclusion too.
-  const negativeParts = text.split(/\b(?:but|however|whereas|while)\b|;|(?:,|\band\b)\s*(?=(?:(?:and|please|also)\s+)*(?:include|add|build|implement|enable|support|allow|we|i|you|please|the site|customers?|users?|visitors?)\b)/i)
+  const negativeParts = text.split(/\b(?:but|however|whereas|while)\b|;|(?:,|\band\b)\s*(?=(?:(?:and|please|also)\s+)*(?:include|add|build|implement|enable|support|allow|we|i|you|please|the site|customers?|users?|visitors?|(?:(?:project|total|our|my)\s+)?budget\b|launch\b|deadline\b|hosting\b|final\s+(?:copy|text)\b|reference\b)\b)/i)
     .map((part) => {
       const trigger = NEGATION_TRIGGER_PATTERN.exec(part);
-      return trigger ? part.slice(trigger.index) : '';
+      if (!trigger) return '';
+      PASSIVE_NEGATION_PATTERN.lastIndex = 0;
+      if (PASSIVE_NEGATION_PATTERN.test(part)) {
+        return part;
+      }
+      return part.slice(trigger.index);
     })
     .filter(Boolean);
   const negativeText = negativeParts.join('; ');
@@ -451,7 +484,7 @@ function buildExclusionItems(text: string): Array<{
   }
 
   const extraFeatureRegex =
-    /\b(?:no|without|exclude|skip|omit|leave\s+out|(?:don['’]?t|do\s+not)\s+(?:build|include|add|create|want|need|implement))\s+([\p{L}\d][\p{L}\d\s,-]{0,140}?)(?=\s+(?:at\s+launch|for\s+launch|in\s+v1|yet|unless|only\s+if|if\s+|subject\s+to|pending\s+|depending\s+|and\s+no\b)|[.;!?]|$)/giu;
+    /\b(?:no\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))|not\s+(?:including|adding|building)|no|without|exclude|skip|omit|leave\s+out|(?:don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|want|need|implement|require|support|offer|enable|allow|provide|have))\s+([\p{L}\d][\p{L}\d\s,-]{0,140}?)(?=\s+(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+v1|in\s+phase\s*1|for\s+phase\s*1|yet|unless|only\s+if|if\s+|subject\s+to|pending\s+|depending\s+|and\s+no\b)|[.;!?]|$)/giu;
 
   let m: RegExpExecArray | null;
   while ((m = extraFeatureRegex.exec(negativeText)) !== null) {
@@ -464,12 +497,12 @@ function buildExclusionItems(text: string): Array<{
       const cleaned = part.trim().toLowerCase().replace(/^no\s+/, '').replace(/\s+after all$/, '');
       if (
         cleaned.length === 0 ||
-        /^(?:more than|later than|need to|problem|worries|rush|doubt|idea|preference|design reference)\b/i.test(cleaned) ||
+        /^(?:more than|later than|need to\s+(?:rush|worry|hurry)|problem|worries|rush|doubt|idea|preference|design reference)\b/i.test(cleaned) ||
         EXCLUDED_NON_SCOPE_WORDS.has(cleaned) ||
         canonicalizeAccessTerm(cleaned) ||
         PAYMENT_TERM_PATTERN.test(cleaned) ||
         NON_FEATURE_EXCLUSION_TARGET_PATTERN.test(cleaned) ||
-        WEBSITE_NOUN_PATTERN.test(cleaned) ||
+        (/^(?:(?:a|an|the|any)\s+)?(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal)\b/i.test(cleaned)) ||
         PAGE_COUNT_PATTERN.test(cleaned)
       ) {
         continue;
@@ -485,6 +518,29 @@ function buildExclusionItems(text: string): Array<{
         cleaned,
       );
     }
+  }
+
+  PASSIVE_NEGATION_PATTERN.lastIndex = 0;
+  let pm: RegExpExecArray | null;
+  while ((pm = PASSIVE_NEGATION_PATTERN.exec(negativeText)) !== null) {
+    const cleaned = (pm[1] ?? '').trim().toLowerCase().replace(/^(?:a|an|the|any)\s+/, '');
+    if (
+      cleaned.length === 0 ||
+      /^(?:it|this|that|they|we|i|you|there)\b/.test(cleaned) ||
+      EXCLUDED_NON_SCOPE_WORDS.has(cleaned) ||
+      canonicalizeAccessTerm(cleaned) ||
+      PAYMENT_TERM_PATTERN.test(cleaned) ||
+      NON_FEATURE_EXCLUSION_TARGET_PATTERN.test(cleaned) ||
+      PAGE_COUNT_PATTERN.test(cleaned)
+    ) {
+      continue;
+    }
+    pushUnique(
+      `feature:${cleaned}`,
+      'featureScope',
+      capitalizeFirst(cleaned),
+      cleaned,
+    );
   }
 
   return items;
@@ -682,7 +738,18 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       evidence: params.evidenceStatus === 'Missing' ? [] : params.evidence,
       priorSupportedValue: null,
     };
-    findings.push(finding);
+      findings.push(finding);
+    if (
+      finding.evidenceStatus !== 'Missing' &&
+      finding.kind === 'deliverable' &&
+      finding.release !== 'later' &&
+      (finding.field === 'launchScope' ||
+        finding.field === 'featureScope' ||
+        finding.field === 'accessTiming' ||
+        finding.field === 'orderScope')
+    ) {
+      hasLaunchScopeAnswer = true;
+    }
     return finding;
   };
 
@@ -715,6 +782,9 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       possibleFeeChange: params.possibleFeeChange ?? false,
       sourceOrder: params.sourceOrder,
     };
+    if (params.field === 'launchScope') {
+      hasOpenLaunchScopeDecision = true;
+    }
     openDecisions.push(decision);
     return decision;
   };
@@ -722,6 +792,8 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
   // Track request-level signals (ignoring prompt-injection clauses!)
   let hasDesignReference = false;
   let hasPurposeAnswer = false;
+  let hasLaunchScopeAnswer = false;
+  let hasOpenLaunchScopeDecision = false;
   let hasHostingAnswer = false;
   let hasOpenHostingDecision = false;
   let hasCopyAnswer = false;
@@ -937,6 +1009,28 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       (() => {
         const beforeSite = getLocalSubclauseBefore(text, websiteMatch.index);
         const afterSite = text.slice(websiteMatch.index + websiteMatch[0].length);
+        const matchedLower = websiteMatch[0].toLowerCase();
+        const isBareStoreOrShop = /^(?:stores?|shops?)$/.test(matchedLower);
+        if (isBareStoreOrShop) {
+          if (/\b(?:app|play|data|key|file|object|session|department|corner|grocery|coffee|book|retail|local)\s+$/i.test(beforeSite)) {
+            return true;
+          }
+          const hasBuildDeterminer =
+            /\b(?:a|an|the|our|my|this|new|online|web|e-?commerce|build|create|make|need|want|launch|design|develop)\s+$/i.test(
+              beforeSite,
+            );
+          if (!hasBuildDeterminer && /\bto\s+$/i.test(beforeSite)) {
+            return true;
+          }
+          if (
+            !hasBuildDeterminer &&
+            /^\s+(?:data|files?|records?|photos?|images?|items?|info|information|users?|passwords?|orders?|products?|everything|them|it|our|their|the|your|all|customer|user)\b/i.test(
+              afterSite,
+            )
+          ) {
+            return true;
+          }
+        }
         const hasBuildVerb =
           /\b(?:build|create|redesign|rebuild|replace|update|migrate|make|develop|need|want|launch|design)\b/i.test(
             beforeSite,
@@ -1145,12 +1239,14 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     }
 
     // Currency amounts: client budget vs conditional budget increase vs freelancer fee
+    const currencySpans: Array<{ start: number; end: number }> = [];
     CURRENCY_AMOUNT_PATTERN.lastIndex = 0;
     let amountMatch: RegExpExecArray | null;
     while ((amountMatch = CURRENCY_AMOUNT_PATTERN.exec(text)) !== null) {
       const amountStr = amountMatch[0].trim();
       const amountStart = amountMatch.index;
       const amountEnd = amountStart + amountMatch[0].length;
+      currencySpans.push({ start: amountStart, end: amountEnd });
       const ctx = inspectAmountContext(text, amountStart, amountEnd, clauseCondition);
       const ev = findClauseEvidence(source, clause, amountStart, amountEnd);
 
@@ -1227,6 +1323,64 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
           possibleFeeChange: true,
           sourceOrder,
         });
+      }
+    }
+
+    // Bare numeric budgets paired with "budget"/"spend" (e.g. "budget 20000", "20000 budget")
+    BARE_BUDGET_AMOUNT_PATTERN.lastIndex = 0;
+    let bareMatch: RegExpExecArray | null;
+    while ((bareMatch = BARE_BUDGET_AMOUNT_PATTERN.exec(text)) !== null) {
+      const amountStr = (bareMatch[1] ?? bareMatch[2] ?? '').trim();
+      if (!amountStr) continue;
+      const numOffsetInMatch = bareMatch[0].indexOf(amountStr);
+      const amountStart = bareMatch.index + Math.max(0, numOffsetInMatch);
+      const amountEnd = amountStart + amountStr.length;
+      if (currencySpans.some((span) => spansOverlap(amountStart, amountEnd, span.start, span.end))) {
+        continue;
+      }
+      const prefixBeforeNum = text.slice(Math.max(0, amountStart - 5), amountStart);
+      if (/^20(?:2[4-9]|3[0-5])$/.test(amountStr) && /\b(?:in|for)\s+$/i.test(prefixBeforeNum)) {
+        continue;
+      }
+      const ctx = inspectAmountContext(text, amountStart, amountEnd, clauseCondition);
+      const ev = findClauseEvidence(source, clause, amountStart, amountEnd);
+      if (ctx.isIncreaseConditional || ctx.condition !== null) {
+        hasOpenBudgetDecision = true;
+        const f = makeFinding({
+          field: 'budget',
+          subject: 'Possible budget increase',
+          kind: 'constraint',
+          value: amountStr,
+          owner: 'client',
+          release: 'unknown',
+          condition: ctx.condition ?? clauseCondition,
+          evidenceStatus: 'Unclear',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [f],
+          field: 'budget',
+          subject: 'Possible budget increase',
+          release: 'unknown',
+          possibleFeeChange: true,
+          sourceOrder,
+        });
+      } else {
+        hasClientBudgetFinding = true;
+        const isTentative = ctx.tentative !== null;
+        const f = makeFinding({
+          field: 'budget',
+          subject: 'Project budget',
+          kind: 'budget',
+          value: amountStr,
+          owner: 'client',
+          release: 'unknown',
+          condition: isTentative ? ctx.tentative : null,
+          evidenceStatus: isTentative ? 'Unclear' : 'Confirmed',
+          evidence: ev !== null ? [ev] : [],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
       }
     }
 
@@ -1782,20 +1936,20 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // -----------------------------------------------------------------------
     // 5. Explicit answers for missing-field suppression (AT18 complete request)
     // -----------------------------------------------------------------------
-    const purposeMatch = PURPOSE_PATTERN.exec(text);
-    if (purposeMatch !== null) {
+    const purposeRange = extractPurposeRange(text);
+    if (purposeRange !== null) {
       hasPurposeAnswer = true;
       const ev = findClauseEvidence(
         source,
         clause,
-        purposeMatch.index,
-        purposeMatch.index + purposeMatch[0].length,
+        purposeRange.start,
+        purposeRange.end,
       );
       const f = makeFinding({
         field: 'purpose',
         subject: 'Site purpose and users',
         kind: 'fact',
-        value: purposeMatch[0],
+        value: purposeRange.value,
         owner: 'client',
         release: 'unknown',
         condition: null,
@@ -2133,6 +2287,27 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
         field: 'purpose',
         subject: 'Site purpose and users',
         release: 'launch',
+        sourceOrder: null,
+      });
+    }
+
+    if (!hasLaunchScopeAnswer && !hasOpenLaunchScopeDecision) {
+      const f = makeFinding({
+        field: 'launchScope',
+        subject: 'Launch scope',
+        kind: 'fact',
+        value: 'Not stated in request',
+        owner: 'unknown',
+        release: 'launch',
+        evidenceStatus: 'Missing',
+        evidence: [],
+      });
+      makeOpenDecision({
+        linkedFindings: [f],
+        field: 'launchScope',
+        subject: 'Launch scope',
+        release: 'launch',
+        possibleFeeChange: true,
         sourceOrder: null,
       });
     }

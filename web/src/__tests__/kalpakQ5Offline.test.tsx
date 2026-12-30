@@ -47,7 +47,7 @@ const UNFAMILIAR_REQUEST =
   'Create a 3-page tutoring site for maths students to book trial classes. No chat widget at launch.';
 
 const TITLE_PURPOSE = 'Purpose and users · Site purpose and users · launch';
-const TITLE_LAUNCH_DATE = 'Launch date · Launch date · launch';
+const TITLE_LAUNCH_DATE = 'Launch · Launch scope and date · launch';
 const TITLE_IMAGES = 'Images · Images sourcing and licences';
 const TITLE_BUDGET = 'Budget · Project budget · launch';
 

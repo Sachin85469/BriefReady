@@ -87,7 +87,7 @@ describe('End-to-end App integration — outputsAdapter + recoveryAdapter wired 
   });
 
   it('connects mansi_formatter and recoveryAdapter end-to-end with zero network calls, zero private leakage, and safe AT21/AT22 import', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     render(
@@ -200,6 +200,7 @@ describe('End-to-end App integration — outputsAdapter + recoveryAdapter wired 
     const validFile = createJsonFile('proj-roundtrip-21.json', savedJson);
     await user.upload(screen.getByLabelText(/open saved file/i), validFile);
 
+    await screen.findByText(/project file opened\./i);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     const consentCheckbox = screen.getByRole('checkbox');
     expect(consentCheckbox).not.toBeChecked();

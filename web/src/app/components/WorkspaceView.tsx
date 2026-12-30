@@ -41,8 +41,10 @@ import type {
   EditFindingPayload,
 } from '../state/reducer';
 import {
+  canAcceptDeliverableInUi,
   getAcceptedDeliverables,
   hasUnreviewedTextEdits,
+  isDeliverableChecklistEligible,
 } from '../state/selectors';
 import { ExampleLibrary } from './ExampleLibrary';
 import { OutputPreviewPanel } from './OutputPreviewPanel';
@@ -206,7 +208,19 @@ export function WorkspaceView({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sourcePanelRef = useRef<HTMLDivElement | null>(null);
   const findingRefs = useRef<Record<string, HTMLLIElement | null>>({});
+  const pendingFocusFindingIdRef = useRef<string | null>(null);
   const prevAnalysisMode = useRef(state.analysisMode);
+
+  useEffect(() => {
+    const pendingId = pendingFocusFindingIdRef.current;
+    if (!pendingId || step !== 'review') return;
+    const target = findingRefs.current[pendingId];
+    if (target) {
+      pendingFocusFindingIdRef.current = null;
+      target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      target.focus();
+    }
+  }, [step, state.selectedFindingId, state.project.findings]);
 
   useEffect(() => {
     if (!manualClause) return;
@@ -238,6 +252,16 @@ export function WorkspaceView({
 
   const acceptedDeliverables = getAcceptedDeliverables(state);
   const isDirtySinceReview = hasUnreviewedTextEdits(state);
+  const requestClauses = state.project.activeRequest
+    ? state.project.clauses.filter(
+        (c) => c.sourceId === state.project.activeRequest!.sourceId
+      )
+    : [];
+  const replyClauses = state.project.reply
+    ? state.project.clauses.filter(
+        (c) => c.sourceId === state.project.reply!.sourceId
+      )
+    : [];
   const excludedItems = state.project.findings.filter(
     (f) => f.kind === 'exclusion'
   );
@@ -358,10 +382,21 @@ export function WorkspaceView({
 
   const handleJumpToFinding = (findingId: string) => {
     onSelectFinding(findingId);
-    findingRefs.current[findingId]?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'nearest',
-    });
+    if (step !== 'review') {
+      pendingFocusFindingIdRef.current = findingId;
+      setStep('review');
+      return;
+    }
+    const target = findingRefs.current[findingId];
+    if (target) {
+      target.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+      target.focus();
+    } else {
+      pendingFocusFindingIdRef.current = findingId;
+    }
   };
 
   const handleJumpToSource = (findingId: string) => {
@@ -682,9 +717,9 @@ export function WorkspaceView({
                       )}
                     </div>
 
-                    {state.project.clauses.length > 0 && (
+                    {requestClauses.length > 0 && (
                       <ol className="clause-stack">
-                        {state.project.clauses.map((clause) => {
+                        {requestClauses.map((clause) => {
                           const linked = getLinkedFindingsForClause(
                             clause,
                             state.project.findings
@@ -701,7 +736,12 @@ export function WorkspaceView({
                               key={clause.clauseId}
                               className={`clause-row${activeClass}`}
                             >
-                              <p className="clause-row__text">{clause.text}</p>
+                              <div className="clause-row__head">
+                                <span className="clause-row__label">
+                                  {clause.displayLabel}
+                                </span>
+                                <p className="clause-row__text">{clause.text}</p>
+                              </div>
                               {linked.map((item) => (
                                 <button
                                   key={item.findingId}
@@ -729,6 +769,69 @@ export function WorkspaceView({
                           );
                         })}
                       </ol>
+                    )}
+
+                    {state.project.reply && (
+                      <div className="reply-source-block">
+                        <h3 className="ws-panel-subtitle">{tx.replyHeading}</h3>
+                        <div className="raw-message-view raw-message-view--reply">
+                          {renderHighlightedText(
+                            state.project.reply.originalText,
+                            activeEvidence,
+                            state.project.reply.sourceId,
+                            state.project.reply.sourceRevision,
+                            selectedFinding?.kind === 'exclusion'
+                          )}
+                        </div>
+                        {replyClauses.length > 0 && (
+                          <ol className="clause-stack">
+                            {replyClauses.map((clause) => {
+                              const linked = getLinkedFindingsForClause(
+                                clause,
+                                state.project.findings
+                              );
+                              const selected = linked.find(
+                                (item) =>
+                                  item.findingId === state.selectedFindingId
+                              );
+                              const activeClass = selected
+                                ? selected.kind === 'exclusion'
+                                  ? ' clause-row--active-exclusion'
+                                  : ' clause-row--active-deliverable'
+                                : '';
+
+                              return (
+                                <li
+                                  key={clause.clauseId}
+                                  className={`clause-row${activeClass}`}
+                                >
+                                  <div className="clause-row__head">
+                                    <span className="clause-row__label">
+                                      {clause.displayLabel}
+                                    </span>
+                                    <p className="clause-row__text">
+                                      {clause.text}
+                                    </p>
+                                  </div>
+                                  {linked.map((item) => (
+                                    <button
+                                      key={item.findingId}
+                                      type="button"
+                                      className="clause-row__link"
+                                      onClick={() =>
+                                        handleJumpToFinding(item.findingId)
+                                      }
+                                    >
+                                      {t.workspace.showPointPrefix}{' '}
+                                      {getSubjectLabel(item.subject)}
+                                    </button>
+                                  ))}
+                                </li>
+                              );
+                            })}
+                          </ol>
+                        )}
+                      </div>
                     )}
 
                     {selectedFinding && (
@@ -881,6 +984,14 @@ export function WorkspaceView({
                       const decision = state.project.decisions[finding.findingId];
                       const acceptState = decision?.acceptState ?? 'Pending';
                       const eligible = isAcceptanceEligible(finding);
+                      const checklistEligible = isDeliverableChecklistEligible(
+                        finding,
+                        decision
+                      );
+                      const canAccept = canAcceptDeliverableInUi(
+                        finding,
+                        decision
+                      );
                       const isSelected =
                         state.selectedFindingId === finding.findingId;
                       const primaryEvidence = finding.evidence[0];
@@ -901,6 +1012,7 @@ export function WorkspaceView({
                           ref={(node) => {
                             findingRefs.current[finding.findingId] = node;
                           }}
+                          tabIndex={-1}
                           className={`decision-card ${cardClass}${isSelected ? ' decision-card--selected' : ''}`}
                           aria-labelledby={`point-title-${finding.findingId}`}
                         >
@@ -934,7 +1046,7 @@ export function WorkspaceView({
                                 />
                               )}
 
-                              {eligible && acceptState === 'Accepted' && (
+                              {checklistEligible && acceptState === 'Accepted' && (
                                 <StatusBadge
                                   variant="accepted"
                                   label={t.status.accepted}
@@ -1131,6 +1243,9 @@ export function WorkspaceView({
                                         setRelinkingId(null);
                                       }}
                                     >
+                                      <span className="clause-row__label">
+                                        {clause.displayLabel}
+                                      </span>{' '}
                                       “{clause.text}”
                                     </button>
                                   </li>
@@ -1162,25 +1277,31 @@ export function WorkspaceView({
                           <div className="decision-actions">
                             {eligible && (
                               <>
-                                <button
-                                  type="button"
-                                  className={`btn btn-sm${acceptState === 'Accepted' ? ' btn-primary' : ' btn-secondary'}`}
-                                  aria-pressed={acceptState === 'Accepted'}
-                                  onClick={() => {
-                                    onSelectFinding(finding.findingId);
-                                    onSetFindingAcceptance(
-                                      finding.findingId,
-                                      'Accepted'
-                                    );
-                                  }}
-                                >
-                                  <Check size={14} aria-hidden="true" />
-                                  <span>
-                                    {acceptState === 'Accepted'
-                                      ? `${t.workspace.acceptedPrefix} ${subjectLabel}`
-                                      : `${t.workspace.acceptPrefix} ${subjectLabel}`}
-                                  </span>
-                                </button>
+                                {canAccept && (
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm${checklistEligible && acceptState === 'Accepted' ? ' btn-primary' : ' btn-secondary'}`}
+                                    aria-pressed={
+                                      checklistEligible &&
+                                      acceptState === 'Accepted'
+                                    }
+                                    onClick={() => {
+                                      onSelectFinding(finding.findingId);
+                                      onSetFindingAcceptance(
+                                        finding.findingId,
+                                        'Accepted'
+                                      );
+                                    }}
+                                  >
+                                    <Check size={14} aria-hidden="true" />
+                                    <span>
+                                      {checklistEligible &&
+                                      acceptState === 'Accepted'
+                                        ? `${t.workspace.acceptedPrefix} ${subjectLabel}`
+                                        : `${t.workspace.acceptPrefix} ${subjectLabel}`}
+                                    </span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   className={`btn btn-sm${acceptState === 'Declined' ? ' btn-danger-outline' : ' btn-ghost'}`}
@@ -1271,6 +1392,13 @@ export function WorkspaceView({
                               </button>
                             )}
                           </div>
+
+                          {eligible && !canAccept && (
+                            <p className="decision-note">
+                              Confirm this item with a matching client quote
+                              before accepting it into the checklist.
+                            </p>
+                          )}
 
                           {!eligible && finding.kind === 'exclusion' && (
                             <p className="decision-note">

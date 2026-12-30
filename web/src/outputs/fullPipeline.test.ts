@@ -396,7 +396,7 @@ describe('Full Pipeline End-to-End Integration (ZERO mocks: analysis -> question
     });
     expect(
       initialQuestionState.rankedQuestions.slice(0, 3).map((q) => q.field),
-    ).toEqual(['purpose', 'launchDate', 'images']);
+    ).toEqual(['purpose', 'launch', 'images']);
 
     const initialDraft: Project = {
       projectId: 'proj-at21-walkthrough',
@@ -1204,7 +1204,7 @@ describe('Full Pipeline End-to-End Integration (ZERO mocks: analysis -> question
     expect(selectedAfterSwap).not.toBeNull();
     expect(selectedAfterSwap!.map((q) => q.wording)).toEqual([
       questionBank.purpose.wording,
-      questionBank.launchDate.wording,
+      questionBank.launch.wording,
       questionBank.budget.wording,
     ]);
 
@@ -1234,7 +1234,7 @@ describe('Full Pipeline End-to-End Integration (ZERO mocks: analysis -> question
       [
         'Questions before quoting:',
         `1. ${questionBank.purpose.wording}`,
-        `2. ${questionBank.launchDate.wording}`,
+        `2. ${questionBank.launch.wording}`,
         `3. ${questionBank.budget.wording}`,
       ].join('\n'),
     );

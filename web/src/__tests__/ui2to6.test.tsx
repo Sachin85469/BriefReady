@@ -297,7 +297,7 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
   });
 
   it('AT12 / UI3: clipboard denial shows selectable fallback, no false success and keeps snapshots separate', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: {
@@ -408,7 +408,7 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
   });
 
   it('AT21 / AT22: hides recovery buttons when validator unavailable and strips private state on import', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<App adapters={UNAVAILABLE_TEAM_ADAPTERS} />);
     await user.click(
       screen.getAllByRole('button', { name: /open example in workspace/i })[0]!
@@ -448,7 +448,7 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
   });
 
   it('AT21 / AT22: shows recovery Save/Open controls under DEFAULT_TEAM_ADAPTERS while keeping reviewApi unavailable', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<App adapters={DEFAULT_TEAM_ADAPTERS} />);
     await user.click(
       screen.getAllByRole('button', { name: /open example in workspace/i })[0]!
@@ -470,7 +470,7 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
   });
 
   it('AT13 / UI6: connects real adapter hooks cleanly while working offline when unavailable', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     const mockAdapters: TeamAdapters = {
@@ -500,7 +500,7 @@ describe('UI2–UI6 state, safety, clipboard, reply, privacy and adapter checks'
   });
 
   it('UI4: handles manual reply change entry and resolution without affecting unrelated work', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<App adapters={UNAVAILABLE_TEAM_ADAPTERS} />);
     await user.click(
       screen.getAllByRole('button', { name: /open example in workspace/i })[0]!

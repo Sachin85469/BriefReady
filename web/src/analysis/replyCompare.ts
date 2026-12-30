@@ -32,7 +32,12 @@ import {
   type Source,
 } from '../contracts';
 import type { QuestionField } from '../questions/questionBank';
-import { canonicalizeAccessTerm } from './extractors';
+import {
+  NEGATION_TRIGGER_PATTERN,
+  buildExclusionItems,
+  canonicalizeAccessTerm,
+} from './extractors';
+import { requestPhrases } from './requestPhrases';
 import {
   QUANTITY_TOKEN_PATTERN_STR,
   extractQuantityTokens,
@@ -105,8 +110,17 @@ const TENTATIVE_PATTERN =
 const LATER_RELEASE_PATTERN =
   /\b(?:later|phase\s*2|v2|version\s*2|future|eventually|next\s+phase|after\s+launch|post[\s-]?launch)\b/i;
 
+const TENTATIVE_FEATURE_FALLBACK_PATTERN =
+  /\b(?:maybe|perhaps|possibly|might|could(?:\s+we)?)\s+(?:also\s+)?(?:add|include|have|build|try|consider)\s+(?:a\s+|an\s+|the\s+)?([\p{L}\d][\p{L}\d\s-]{1,60}?)(?=\s+(?:later|in\s+phase\s*2|in\s+v2|after\s+launch|post[\s-]?launch|eventually|at\s+launch|for\s+launch|for\s+now)\b|[.,;!?]|$)/iu;
+
+const REPLY_IGNORED_WEBSITE_OR_META_PATTERN =
+  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|online\s+store|pages?|revisions?|rounds?|edits?|payments?|payment\s+gateway|checkout|stripe|razorpay|paypal|order\s+history|past\s+purchases?|final\s+(?:copy|text|content)|hosting|hosted|vercel|netlify|render|aws|gcp|azure|cloudflare|reference|figma|logo|assets?|photos?|images?|pictures?|photography|shots?|banners?|today|tomorrow|asap|urgent(?:ly)?|quickly|soon|budget|cost|price|fee|licen[cs]es?)\b/i;
+
+const REPLY_EXPLICIT_DATE_IGNORE_PATTERN =
+  /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+
 const LAUNCH_RELEASE_PATTERN =
-  /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|in\s+v1|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
+  /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+v1|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
 
 const CONDITION_PATTERN =
   /\b(only\s+if\s+[^,.;!?]+|unless\s+[^,.;!?]+|subject\s+to\s+[^,.;!?]+|pending\s+approval(?:\s+from\s+[^,.;!?]+)?|depending\s+on\s+[^,.;!?]+|provided\s+(?:that\s+)?[^,.;!?]+|if\s+(?:(?:finance|management|legal|the\s+client|the\s+team|the\s+board|leadership|we|they)\s+)?(?:approves?|approved|confirms?|confirmed|agrees?|delayed|needed|required|budget\s+is\s+approved|possible))\b/i;
@@ -1949,6 +1963,203 @@ export function compareReply(params: {
           },
           sourceOrder,
         });
+      }
+    }
+
+    const hasAccessInClause = hasReplyAccessTerm(text);
+    const hasOrderInClause = orderMatch !== null;
+    const hasAssetInClause =
+      pendingClientSupplies.length > 0 ||
+      pendingFreelancerAssets.length > 0 ||
+      handledQuantityChange;
+
+    // -----------------------------------------------------------------------
+    // 6. General feature exclusions & tentative/new feature requests in reply
+    // -----------------------------------------------------------------------
+    let handledReplyExclusion = false;
+    if (NEGATION_TRIGGER_PATTERN.test(text)) {
+      const exclusionItems = buildExclusionItems(text).filter(
+        (item) => item.topic !== 'access' && item.topic !== 'payments',
+      );
+      if (exclusionItems.length > 0) {
+        handledReplyExclusion = true;
+        for (const item of exclusionItems) {
+          const itemSubjectLower = item.subject.trim().toLowerCase();
+          const matchingExisting = currentProject.findings.find(
+            (f) =>
+              f.kind === 'deliverable' &&
+              f.evidenceStatus === 'Confirmed' &&
+              canonicalizeFieldName(f.field) === 'featureScope' &&
+              f.subject.trim().toLowerCase() === itemSubjectLower &&
+              (f.release === 'unknown' ||
+                clauseRelease === 'unknown' ||
+                f.release === clauseRelease),
+          );
+          if (matchingExisting !== undefined) {
+            const exclFinding = emitNewFinding({
+              field: 'featureScope',
+              subject: item.subject,
+              kind: 'exclusion',
+              value: `Excluded: ${item.phrase}`,
+              owner: 'unknown',
+              release: clauseRelease,
+              condition: clauseCondition,
+              evidenceStatus: 'Unclear',
+              evidence: [clauseEv],
+            });
+            const sentValue = lookupSentValue(sentSnapshot, matchingExisting);
+            emitChange({
+              field: 'featureScope',
+              subject: item.subject,
+              kind: 'conflict',
+              sentValue,
+              currentDraftValue: matchingExisting.value,
+              replyQuote: clauseEv.quote,
+              evidence: clauseEv,
+              linkedFindingId: matchingExisting.findingId,
+              resolution: 'open',
+            });
+            emitOpenDecision({
+              field: 'featureScope',
+              subject: item.subject,
+              release: clauseRelease,
+              hasConflict: true,
+              possibleFeeChange: true,
+              affectedFindingIds: [
+                matchingExisting.findingId,
+                exclFinding.findingId,
+              ],
+              affectedFindingRevisions: {
+                [matchingExisting.findingId]: matchingExisting.findingRevision,
+                [exclFinding.findingId]: exclFinding.findingRevision,
+              },
+              sourceOrder,
+            });
+          } else {
+            const exclFinding = emitNewFinding({
+              field: 'featureScope',
+              subject: item.subject,
+              kind: 'exclusion',
+              value: `Excluded: ${item.phrase}`,
+              owner: 'unknown',
+              release: clauseRelease,
+              condition: null,
+              evidenceStatus: 'Confirmed',
+              evidence: [clauseEv],
+            });
+            emitChange({
+              field: 'featureScope',
+              subject: item.subject,
+              kind: 'added',
+              sentValue: null,
+              currentDraftValue: null,
+              replyQuote: clauseEv.quote,
+              evidence: clauseEv,
+              linkedFindingId: exclFinding.findingId,
+              resolution: 'open',
+            });
+          }
+        }
+      }
+    }
+
+    if (
+      !handledReplyExclusion &&
+      !hasAccessInClause &&
+      !hasOrderInClause &&
+      !hasAssetInClause &&
+      !matchedExplicitDate
+    ) {
+      const candidatePhrases = [...requestPhrases(text, false)];
+      if (candidatePhrases.length === 0) {
+        const tentMatch = TENTATIVE_FEATURE_FALLBACK_PATTERN.exec(text);
+        if (tentMatch !== null && tentMatch[1] !== undefined) {
+          const rawPhrase = tentMatch[1].trim();
+          const phraseOffset = tentMatch.index + tentMatch[0].lastIndexOf(rawPhrase);
+          candidatePhrases.push({
+            text: rawPhrase,
+            start: phraseOffset,
+            end: phraseOffset + rawPhrase.length,
+            tentative: true,
+          });
+        }
+      }
+
+      const seenReplyFeatures = new Set<string>();
+      for (const phrase of candidatePhrases) {
+        const name = phrase.text.trim();
+        const lower = name.toLowerCase();
+        if (
+          name.length < 2 ||
+          seenReplyFeatures.has(lower) ||
+          canonicalizeAccessTerm(name) ||
+          REPLY_IGNORED_WEBSITE_OR_META_PATTERN.test(name) ||
+          REPLY_EXPLICIT_DATE_IGNORE_PATTERN.test(name)
+        ) {
+          continue;
+        }
+        seenReplyFeatures.add(lower);
+
+        const uncertain =
+          phrase.tentative ||
+          clauseCondition !== null ||
+          isTentative ||
+          clauseRelease === 'later' ||
+          /\?\s*$/.test(text);
+        const cond =
+          clauseCondition ??
+          (isTentative || clauseRelease === 'later'
+            ? extractTentativeCondition(text)
+            : null);
+        const featEv =
+          makeSubEvidence(reply, clause, phrase.start, phrase.end) ?? clauseEv;
+        const subject = capitalizeFirst(name);
+
+        const newFeatureFinding = emitNewFinding({
+          field: 'featureScope',
+          subject,
+          kind: uncertain ? 'constraint' : 'deliverable',
+          value:
+            clauseRelease === 'later'
+              ? `${subject} tentatively planned for later`
+              : name,
+          owner: uncertain ? 'unknown' : 'freelancer',
+          release: clauseRelease,
+          condition: cond,
+          evidenceStatus: uncertain ? 'Unclear' : 'Confirmed',
+          evidence: [featEv],
+        });
+
+        emitChange({
+          field: 'featureScope',
+          subject,
+          kind: 'added',
+          sentValue: null,
+          currentDraftValue: null,
+          replyQuote: featEv.quote,
+          evidence: featEv,
+          linkedFindingId: newFeatureFinding.findingId,
+          resolution: 'open',
+        });
+
+        if (clauseRelease !== 'later') {
+          if (!uncertain) {
+            markSupersededDecisionsByField('launchScope', { onlyMissing: true });
+          } else {
+            emitOpenDecision({
+              field: 'featureScope',
+              subject,
+              release: clauseRelease,
+              hasConflict: false,
+              possibleFeeChange: true,
+              affectedFindingIds: [newFeatureFinding.findingId],
+              affectedFindingRevisions: {
+                [newFeatureFinding.findingId]: newFeatureFinding.findingRevision,
+              },
+              sourceOrder,
+            });
+          }
+        }
       }
     }
   }

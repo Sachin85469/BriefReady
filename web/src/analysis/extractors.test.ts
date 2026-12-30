@@ -407,7 +407,7 @@ describe('analyzeRequest', () => {
     expect(src.originalText.slice(secondEv.start, secondEv.end)).toBe(secondEv.quote);
   });
 
-  it('Full walkthrough: ranks [purpose, launchDate, images] as top 3 via rankQuestions()', () => {
+  it('Full walkthrough: ranks [purpose, launch, images] as top 3 via rankQuestions()', () => {
     const src = makeSource(
       'We need a modern site quickly. Maybe add payments later. We have some photos. Can you handle images? No login for launch.',
     );
@@ -450,7 +450,7 @@ describe('analyzeRequest', () => {
     const ranked = rankQuestions(toQuestionDecisions(result));
     expect(ranked.slice(0, 3).map((q) => q.field)).toEqual([
       'purpose',
-      'launchDate',
+      'launch',
       'images',
     ]);
   });

@@ -108,7 +108,8 @@ test("AT24 panel — keyboard swap, unrelated edit, reply, evidence focus, wordi
   expect(screen.getByRole("status").textContent).toContain("Manual selection")
 
   const custom = "What budget should guide this work?"
-  await user.keyboard("{Control>}a{/Control}" + custom)
+  await user.keyboard("{Control>}a{/Control}")
+  await user.paste(custom)
   const unrelated = request().map(d => d.field === "style" ? { ...d, decisionRevision: 2 } : d)
   owner.update(unrelated.reverse())
   expect(wording("Budget").value).toBe(custom)
@@ -193,7 +194,7 @@ test("an empty selected question explains how to restore it without changing the
   expect(editor.getAttribute("aria-invalid")).toBe("true")
   const warning = screen.getByText(/Enter client wording or remove this question/)
   expect(editor.getAttribute("aria-describedby")).toBe(warning.id)
-  await user.keyboard("Who provides the photos?")
+  await user.paste("Who provides the photos?")
   expect(editor.hasAttribute("aria-invalid")).toBe(false)
   expect(warning.isConnected).toBe(false)
   expect(owner.state.selectedIds).toEqual(ids)

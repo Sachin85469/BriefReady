@@ -25,6 +25,10 @@ import {
   type Source,
   type SuggestedFinding,
 } from '../../contracts';
+import {
+  canAcceptDeliverableInUi,
+  isEvidenceSupportingValue,
+} from './selectors';
 
 import {
   createQuestionState,
@@ -683,9 +687,54 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       }
 
       const existing = state.project.decisions[finding.findingId];
+      if (
+        action.acceptState === 'Accepted' &&
+        !canAcceptDeliverableInUi(finding, existing)
+      ) {
+        return {
+          ...state,
+          announcement: `${finding.findingId} (${finding.subject}) must match a supporting client quote before it can be accepted into the checklist.`,
+        };
+      }
+
+      let nextFindings = state.project.findings;
+      let nextOpenDecisions = state.project.openDecisions;
+      let activeFinding = finding;
+
+      // If accepting a quote-supported deliverable that was reopened/pending confirmation
+      // (e.g. a DEV-07 reply-quoted quantity change), promote it cleanly so screen and
+      // checklist agree.
+      if (
+        action.acceptState === 'Accepted' &&
+        (finding.evidenceStatus !== 'Confirmed' ||
+          finding.priorSupportedValue !== null)
+      ) {
+        const cleanedValue = finding.value.replace(
+          /\s*\(pending confirmation\)\s*$/i,
+          ''
+        );
+        activeFinding = {
+          ...finding,
+          value: cleanedValue,
+          evidenceStatus: 'Confirmed',
+          priorSupportedValue: null,
+        };
+        nextFindings = state.project.findings.map((item) =>
+          item.findingId === finding.findingId ? activeFinding : item
+        );
+        nextOpenDecisions = state.project.openDecisions.filter(
+          (od) =>
+            !(
+              od.field === 'imageCount' &&
+              od.affectedFindingIds.length === 1 &&
+              od.affectedFindingIds[0] === finding.findingId
+            )
+        );
+      }
+
       const nextDecision = {
-        findingId: finding.findingId,
-        reviewedRevision: finding.findingRevision,
+        findingId: activeFinding.findingId,
+        reviewedRevision: activeFinding.findingRevision,
         acceptState: action.acceptState,
         agreementState: existing?.agreementState ?? 'Unverified',
         conflictEvidence: existing?.conflictEvidence ?? [],
@@ -707,13 +756,15 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         project: {
           ...state.project,
           draftRevision: state.project.draftRevision + 1,
+          findings: nextFindings,
+          openDecisions: nextOpenDecisions,
           decisions: {
             ...state.project.decisions,
-            [finding.findingId]: nextDecision,
+            [activeFinding.findingId]: nextDecision,
           },
         },
         lastCopyStatus: 'idle',
-        announcement: `${finding.findingId} (${finding.subject}) ${label}. Client agreement remains unverified.`,
+        announcement: `${activeFinding.findingId} (${activeFinding.subject}) ${label}. Client agreement remains unverified.`,
       };
     }
 
@@ -784,36 +835,60 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         ? current.findingRevision + 1
         : current.findingRevision;
 
+      const nextValue = payload.value.trim();
       const hasNewEvidence =
         payload.evidence !== undefined && payload.evidence.length > 0;
-      // Material edits without new supporting evidence reopen as Unclear (AT08).
-      const nextEvidenceStatus: EvidenceStatus =
-        payload.isMaterialChange &&
-        !hasNewEvidence &&
-        payload.evidenceStatus === 'Confirmed'
-          ? 'Unclear'
-          : payload.evidenceStatus;
-      const nextEvidence =
-        nextEvidenceStatus === 'Missing'
+      const candidateEvidence =
+        payload.evidenceStatus === 'Missing'
           ? []
           : hasNewEvidence
             ? payload.evidence!
             : current.evidence;
+      const supportedByQuote = isEvidenceSupportingValue(
+        nextValue,
+        candidateEvidence
+      );
+      // Material or unsupported edits without matching supporting evidence reopen as Unclear (AT08).
+      const downgradedToUnclear =
+        payload.evidenceStatus === 'Confirmed' &&
+        !hasNewEvidence &&
+        !supportedByQuote;
+      const nextEvidenceStatus: EvidenceStatus =
+        (payload.isMaterialChange &&
+          !hasNewEvidence &&
+          payload.evidenceStatus === 'Confirmed' &&
+          !supportedByQuote) ||
+        downgradedToUnclear
+          ? 'Unclear'
+          : payload.isMaterialChange &&
+              !hasNewEvidence &&
+              payload.evidenceStatus === 'Confirmed' &&
+              nextValue !== current.priorSupportedValue &&
+              current.evidenceStatus === 'Confirmed'
+            ? 'Unclear'
+            : payload.evidenceStatus;
+      const nextEvidence =
+        nextEvidenceStatus === 'Missing' ? [] : candidateEvidence;
+
+      const clearingPriorSupported =
+        nextEvidenceStatus === 'Confirmed' && supportedByQuote;
 
       const updated: Finding = {
         ...current,
         findingRevision: nextRevision,
         subject: payload.subject.trim() || current.subject,
-        value: payload.value.trim(),
+        value: nextValue,
         unit: payload.unit,
         owner: payload.owner,
         release: payload.release,
         condition: payload.condition,
         evidenceStatus: nextEvidenceStatus,
         evidence: nextEvidence,
-        priorSupportedValue: payload.isMaterialChange
-          ? current.priorSupportedValue ?? current.value
-          : current.priorSupportedValue,
+        priorSupportedValue: clearingPriorSupported
+          ? null
+          : payload.isMaterialChange
+            ? current.priorSupportedValue ?? current.value
+            : current.priorSupportedValue,
       };
 
       const nextFindings = [...state.project.findings];
