@@ -273,7 +273,7 @@ export function ReplyPanel({
               <tbody>
                 {state.replyChanges.map((item) => (
                   <tr key={item.changeId}>
-                    <td>
+                    <td data-label={tx.manualChangeSubject}>
                       <strong>{item.subject}</strong>
                       <div style={{ marginBlockStart: '0.25rem' }}>
                         <StatusBadge
@@ -288,10 +288,14 @@ export function ReplyPanel({
                         />
                       </div>
                     </td>
-                    <td>{item.sentValue ?? '—'}</td>
-                    <td>{item.currentDraftValue ?? '—'}</td>
-                    <td>{item.replyQuote ? `“${item.replyQuote}”` : '—'}</td>
-                    <td>
+                    <td data-label={tx.colSent}>{item.sentValue ?? '—'}</td>
+                    <td data-label={tx.colCurrent}>
+                      {item.currentDraftValue ?? '—'}
+                    </td>
+                    <td data-label={tx.colReply}>
+                      {item.replyQuote ? `“${item.replyQuote}”` : '—'}
+                    </td>
+                    <td data-label={tx.statusLabel}>
                       <div className="decision-actions">
                         <StatusBadge
                           variant={

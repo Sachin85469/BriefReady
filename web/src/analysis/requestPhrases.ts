@@ -10,15 +10,18 @@ export interface RequestPhrase {
   readonly tentative: boolean;
 }
 
-const heading = /^(?:(?:website|app|project|core|required|key|requested|main|must[- ]have)\s+)?(?:features?|functionality|requirements?|deliverables?|scope|must[- ]haves?|please include|we need|include)\s*(?::|-|include\b|are\b)\s*/i;
+const heading = /^(?:(?:website|app|project|core|required|key|requested|main|must[- ]have)\s+)?(?:features?|functionality|requirements?|deliverables?|scope|must[- ]haves?|pages?|sections?|screens?|modules?|please include|we need|include)\s*(?::|-|include\b|are\b)\s*/i;
 const bullet = /^\s*(?:[-*•–—]|\d+[.)])\s+/u;
 const lookingFor = /^(?:(?:i['’]m|we['’]re|we are|i am)\s+)?(?:looking|searching)\s+(?:for|to)\s+/i;
 const request = /^(?:(?:we|i|our team|the client)(?:['’]d like|\s+(?:would like|want|need|require))(?:\s+(?:you\s+)?to)?|(?:it|we|the (?:site|website|app|system|platform))\s+(?:should|must|needs? to|shall|will)\s+(?:have|include|offer|support|provide|feature|contain|show|display|allow|enable)|(?:must|should)\s+(?:have|include|support)|(?:can|could|would|will)\s+you|(?:need|want|require)s?)\s+/i;
 const action = /^(?:add|include|implement|build|create|develop|design|integrate|support|enable|provide|set up|make|deliver|offer|show|display|install|incorporate|give us)\s+/i;
 const actor = /^(?:[\p{L}-]+(?:\s+[\p{L}-]+)?\s+(?:must|should|can|need to|shall)\s+(?:be able to\s+)?|(?:let|allow|enable)\s+[\p{L}-]+\s+(?:to\s+)?)/iu;
-const container = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|system|tool|project|solution|service|product|it)(?:\s*:\s*|\s+(?:(?:that|which)\s+)?(?:includes?|features?|offers?|supports?|has|with|featuring|containing|lets?|allows?|where|needs?|to)\s+)/i;
-const containerContext = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|system|tool|project|portfolio)\b/i;
+const container = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|shop|system|tool|project|solution|service|product|it)(?:\s*:\s*|\s+(?:(?:that|which)\s+)?(?:includes?|features?|offers?|supports?|has|with|featuring|containing|lets?|allows?|where|needs?|to)\s+)/i;
+const containerContext = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|shop|system|tool|project|portfolio)\b/i;
 const withDetails = /\s+(?:with|including|featuring|that includes|that supports|where)\s+/i;
+const leadingWith = /^(?:with|including|featuring)\s+/i;
+const standaloneSiteLead = /^(?:(?:a|an|the|our|new|modern|simple|basic|small|online|web|e-?commerce|digital|retail)\s+)*(?:website|site|storefront|web\s*app|online\s+store|web\s+store|store|shop)$/i;
+const quoteOrBookingFormPhrase = /\b(?:contact|enquir(?:y|ies)|inquir(?:y|ies)|booking|quote|callback|lead)\s+form\b|\bbooking\b/i;
 const descriptive = /\b(?:current|existing|old|previous|live|legacy)\s+(?:website|site|app|system|page|store|platform)\s+(?:has|had|already|supports?|offers?|includes?|with)\b/i;
 const clientAction = /^(?:we|i|they|our team)(?:(?:['’]ll|['’]ve)\s+|\s+(?:have|will|can|already|supply|provide|send)\b)/i;
 const indirectAsk = /\b(?:please|kindly)\s+(?=(?:include|create|add|build|design|integrate|implement|set up|enable)\b)/i;
@@ -65,6 +68,11 @@ export function requestPhrases(text: string, inList: boolean): RequestPhrase[] {
       continue;
     }
     if (active) part = part.replace(/^(?:with|including|featuring)\s+/i, '');
+    else if (leadingWith.test(part)) {
+      part = part.replace(leadingWith, '');
+      active = true;
+    }
+    const leadIsStandaloneSite = !active && standaloneSiteLead.test(part) && previous === ',';
     const ask = indirectAsk.exec(part);
     if (ask && introducesList.test(part.slice(0, ask.index))) {
       part = part.slice(ask.index + ask[0].length);
@@ -80,18 +88,20 @@ export function requestPhrases(text: string, inList: boolean): RequestPhrase[] {
     if (wrapper) {
       part = part.slice(wrapper.index + wrapper[0].length);
     }
-    if (lead || verb || listHeading || ability || isBullet || wrapper) {
+    if (lead || verb || listHeading || ability || isBullet || wrapper || leadIsStandaloneSite) {
       active = true;
     } else if (!active) {
       continue;
     }
+    if (leadIsStandaloneSite) continue;
     if (isBullet && !inList && !lead && !verb && !listHeading) cautious = true;
     // "Visitors can browse" could describe an existing capability.
     if (ability && /\bcan\b/i.test(part)) cautious = true;
     part = part.replace(postRequest, '').split(timing, 1)[0]!.trim().replace(/^(?:a|an|the)\s+/i, '');
+    const isFormOrBooking = quoteOrBookingFormPhrase.test(part);
     if (part.length < 2 || part.length > 100 || part.split(/\s+/).length > 12 ||
         !/\p{L}/u.test(part) || /[@<>{}=:$₹£€]|https?:|www\.|\d{6}/i.test(part) ||
-        filler.test(part) || metadata.test(part) || estimate.test(part) || asset.test(part) || negative.test(part)) continue;
+        filler.test(part) || metadata.test(part) || (estimate.test(part) && !isFormOrBooking) || asset.test(part) || negative.test(part)) continue;
     // The phrase is always a literal slice, even with repeated text and emoji.
     const offset = text.slice(start, separator.index).lastIndexOf(part);
     if (offset < 0) continue;

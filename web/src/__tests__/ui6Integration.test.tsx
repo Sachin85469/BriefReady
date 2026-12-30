@@ -45,7 +45,7 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
   });
 
   it('analyses a fresh custom request, tracks changed evidence highlights, enforces exclusions and mounts live QuestionPanel', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     // Uses DEFAULT_TEAM_ADAPTERS (real Sachin analysis + real Kalpak questions)
@@ -96,7 +96,7 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
   });
 
   it('links each requested feature separately and leaves unmatched text for explicit manual review', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<App />);
     await user.click(screen.getAllByRole('button', { name: /create a brief/i })[0]!);
     const unmatched = 'Our volunteers usually work on Sundays.';
@@ -123,7 +123,7 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
   });
 
   it('runs real analysis on a different example request (Bakery website) with zero fake walkthrough findings', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: /^get started$/i }));
@@ -147,7 +147,7 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
   });
 
   it('supports editing, accepting, marking sent, real reply conflict detection, question re-ranking and i18n preservation offline', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     render(<App />);
 

@@ -373,15 +373,45 @@ export function indexSource(source: Source): SourceIndex {
   const labelPrefix = source.kind === 'reply' ? 'A' : 'R';
   const idPrefix = source.kind === 'reply' ? 'a' : 'r';
 
-  const clauses: Clause[] = rawSpans.map((span, index) => ({
-    sourceId: source.sourceId,
-    sourceRevision: source.sourceRevision,
-    clauseId: `${source.sourceId}:cl-${idPrefix}${index + 1}-rev${source.sourceRevision}`,
-    displayLabel: `${labelPrefix}${index + 1}`,
-    start: span.start,
-    end: span.end,
-    text: text.slice(span.start, span.end),
-  }));
+  const SHARED_GROUP_TOPIC_PATTERNS: readonly RegExp[] = [
+    /\b(?:photos?|images?|pictures?|photography|shots?|banners?)\b/i,
+    /\b(?:copy|text|content)\b/i,
+    /\bhosting\b/i,
+  ];
+
+  let groupNum = 0;
+  const clauses: Clause[] = rawSpans.map((span, index) => {
+    const clauseText = text.slice(span.start, span.end);
+    let joinsPreviousGroup = false;
+    if (index > 0) {
+      const prevSpan = rawSpans[index - 1]!;
+      const between = text.slice(prevSpan.end, span.start);
+      const prevText = text.slice(prevSpan.start, prevSpan.end);
+      if (
+        !/[\r\n]/.test(between) &&
+        !prevText.trimEnd().endsWith('?') &&
+        clauseText.trimEnd().endsWith('?') &&
+        SHARED_GROUP_TOPIC_PATTERNS.some(
+          (pattern) => pattern.test(prevText) && pattern.test(clauseText),
+        )
+      ) {
+        joinsPreviousGroup = true;
+      }
+    }
+    if (!joinsPreviousGroup) {
+      groupNum += 1;
+    }
+
+    return {
+      sourceId: source.sourceId,
+      sourceRevision: source.sourceRevision,
+      clauseId: `${source.sourceId}:cl-${idPrefix}${index + 1}-rev${source.sourceRevision}`,
+      displayLabel: `${labelPrefix}${groupNum}`,
+      start: span.start,
+      end: span.end,
+      text: clauseText,
+    };
+  });
 
   return { source, clauses };
 }

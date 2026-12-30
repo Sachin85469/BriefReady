@@ -226,9 +226,57 @@ function buildQuestionId(key: SanitizedQuestionKey): string {
 /** Rank all open questions from one current decision snapshot, before selection. */
 export function rankQuestions(decisions: readonly QuestionDecisionInput[]): RankedQuestion[] {
   const groups = new Map<string, DecisionGroup>()
-  for (const decision of decisions) {
-    if (decision.status !== "open") continue
-    const key = sanitizeQuestionKey(decision)
+  const launchCandidates: Array<{ decision: QuestionDecisionInput; key: SanitizedQuestionKey }> = []
+
+  const isEligibleForCombinedLaunch = (decision: QuestionDecisionInput, key: SanitizedQuestionKey): boolean => {
+    if (key.field !== "launch" && key.field !== "launchScope" && key.field !== "launchDate") {
+      return false
+    }
+    if (key.release !== "launch" && key.release !== "unknown") {
+      return false
+    }
+    return (
+      !decision.conflict &&
+      !decision.threatenedCommitment &&
+      !(decision.newInReply && decision.possibleFeeChange)
+    )
+  }
+
+  const sanitizedOpen = decisions
+    .filter(decision => decision.status === "open")
+    .map(decision => ({ decision, key: sanitizeQuestionKey(decision) }))
+
+  for (const item of sanitizedOpen) {
+    if (isEligibleForCombinedLaunch(item.decision, item.key)) {
+      launchCandidates.push(item)
+    }
+  }
+
+  const hasExplicitLaunch = launchCandidates.some(item => item.key.field === "launch")
+  const hasLaunchScope = launchCandidates.some(item => item.key.field === "launchScope")
+  const hasLaunchDate = launchCandidates.some(item => item.key.field === "launchDate")
+  const shouldMergeLaunch = hasExplicitLaunch || (hasLaunchScope && hasLaunchDate)
+
+  const mergedLaunchMembers = shouldMergeLaunch ? launchCandidates.map(item => item.decision) : []
+  const mergedLaunchMemberSet = new Set<QuestionDecisionInput>(mergedLaunchMembers)
+  if (shouldMergeLaunch) {
+    const distinctSubjects = new Set(launchCandidates.map(item => item.key.subject))
+    const mergedRelease = launchCandidates.some(item => item.key.release === "launch") ? "launch" : "unknown"
+    const mergedSubject = distinctSubjects.size === 1 ? launchCandidates[0]!.key.subject : "Launch scope and date"
+    const mergedKey: SanitizedQuestionKey = {
+      field: "launch",
+      subject: mergedSubject,
+      release: mergedRelease,
+    }
+    const mergedId = buildQuestionId(mergedKey)
+    const [first, ...rest] = mergedLaunchMembers
+    if (first) {
+      groups.set(mergedId, { key: mergedKey, members: [first, ...rest] })
+    }
+  }
+
+  for (const { decision, key } of sanitizedOpen) {
+    if (mergedLaunchMemberSet.has(decision)) continue
     const questionId = buildQuestionId(key)
     const group = groups.get(questionId)
     if (group) group.members.push(decision)

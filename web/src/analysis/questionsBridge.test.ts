@@ -129,7 +129,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
     cleanup();
   });
 
-  it('walkthrough initial request ranks [purpose, launchDate, images] via real questionsAdapter and renders in QuestionPanel', () => {
+  it('walkthrough initial request ranks [purpose, launch, images] via real questionsAdapter and renders in QuestionPanel', () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const reqSource = makeSource('src-wt-init', 'request', 1, WALKTHROUGH_REQUEST);
     const analysis = analyzeRequest(reqSource);
@@ -148,7 +148,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
     });
     expect(state.rankedQuestions.slice(0, 3).map((q) => q.field)).toEqual([
       'purpose',
-      'launchDate',
+      'launch',
       'images',
     ]);
     expect(state.rankedQuestions.slice(0, 3).map((q) => q.priorityGroup)).toEqual([
@@ -160,7 +160,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
     const selectedAdapted = adapted.filter((q) => q.selected);
     expect(selectedAdapted.map((q) => q.wording)).toEqual([
       questionBank.purpose.wording,
-      questionBank.launchDate.wording,
+      questionBank.launch.wording,
       questionBank.images.wording,
     ]);
 
@@ -168,7 +168,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
     expect(cleanSelected).not.toBeNull();
     expect(cleanSelected?.map((q) => q.wording)).toEqual([
       questionBank.purpose.wording,
-      questionBank.launchDate.wording,
+      questionBank.launch.wording,
       questionBank.images.wording,
     ]);
     for (const q of cleanSelected ?? []) {
@@ -189,7 +189,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
     const items = within(selectedSection).getAllByRole('listitem');
     expect(items).toHaveLength(3);
     expect(within(items[0]!).getByRole('heading')).toHaveTextContent(/purpose and users/i);
-    expect(within(items[1]!).getByRole('heading')).toHaveTextContent(/launch date/i);
+    expect(within(items[1]!).getByRole('heading')).toHaveTextContent(/launch/i);
     expect(within(items[2]!).getByRole('heading')).toHaveTextContent(/images/i);
 
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -275,7 +275,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
   });
 
   it('AT24: manual swap via reduceQuestionSelection (and QuestionPanel controls) survives an unrelated edit and reconcile', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const reqSource = makeSource('src-swap', 'request', 1, WALKTHROUGH_REQUEST);
     const analysis = analyzeRequest(reqSource);
 
@@ -322,7 +322,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
         .map((q) => q.wording),
     ).toEqual([
       questionBank.purpose.wording,
-      questionBank.launchDate.wording,
+      questionBank.launch.wording,
       questionBank.budget.wording,
     ]);
     // Images stays reachable in Other open questions
@@ -365,7 +365,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
   });
 
   it('AT24: getReviewedSelection returns null when a selected edited question has needsReview: true, and returns clean questions once reviewed', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const reqSource = makeSource('src-review', 'request', 1, WALKTHROUGH_REQUEST);
     const analysis = analyzeRequest(reqSource);
 
@@ -436,7 +436,7 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
     expect(cleaned).not.toBeNull();
     expect(cleaned?.map((q) => q.wording)).toEqual([
       questionBank.purpose.wording,
-      questionBank.launchDate.wording,
+      questionBank.launch.wording,
       customWording,
     ]);
     for (const q of cleaned ?? []) {

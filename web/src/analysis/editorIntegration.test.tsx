@@ -122,7 +122,7 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
   });
 
   it('G1 / DEV-02: dynamically analyses, re-reviews mutated input, tracks UTF-16 highlights, and blocks accepting exclusions', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     render(
@@ -240,7 +240,7 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
   });
 
   it('AT03 / DEV-12: highlights the SECOND repeated "two banners" clause with leading emoji and ₹', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     const inputText =
@@ -299,7 +299,7 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
   });
 
   it('G2 / G4 / AT13: full walkthrough request -> accept ONLY Website build -> mark sent -> reply comparison offline', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -401,7 +401,7 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
     expect(initialRanked.length).toBeGreaterThanOrEqual(3);
     expect(initialRanked.slice(0, 3).map((q) => q.field)).toEqual([
       'purpose',
-      'launchDate',
+      'launch',
       'images',
     ]);
     expect(initialRanked.slice(0, 3).map((q) => q.priorityGroup)).toEqual([
@@ -588,7 +588,7 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
   });
 
   it('AT08: editing accepted Banner images 2 -> 10 without new evidence reopens it as Pending / Unclear and removes it from Accepted Deliverables Checklist while keeping Website build Accepted', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     const inputText = 'Build a modern website. Please find two banner images.';
@@ -676,7 +676,7 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
 
   // Fixed in reducer.ts (EDIT_FINDING auto-downgrades material edits without new evidence to Unclear while preserving Missing).
   it('AT08: material edit without manually changing Evidence status auto-downgrades to Unclear, keeps Missing as Missing, and drops only the edited item from Accepted Deliverables Checklist', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const inputText = 'Build a modern website. Please find two banner images.';
 
     render(
@@ -763,7 +763,7 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
   });
 
   it('AT09 / DEV-06: DEV-02 request -> accept Website pages -> mark sent -> reply with sign-in orders -> shows access conflict and order scope while Website pages stays Accepted', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const writeTextMock = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
