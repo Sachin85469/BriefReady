@@ -223,64 +223,99 @@ function buildQuestionId(key: SanitizedQuestionKey): string {
   return clampQuestionId(serialized)
 }
 
+const STANDARD_LAUNCH_SUBJECTS = new Set(["Launch scope", "Launch date", "website"])
+
+function isExcludedFromLaunchMerge(decision: QuestionDecisionInput): boolean {
+  return (
+    decision.conflict ||
+    Boolean(decision.threatenedCommitment) ||
+    Boolean(decision.newInReply && decision.possibleFeeChange)
+  )
+}
+
+function addToGroup(
+  groups: Map<string, DecisionGroup>,
+  questionId: string,
+  key: SanitizedQuestionKey,
+  decision: QuestionDecisionInput,
+): void {
+  const group = groups.get(questionId)
+  if (group) group.members.push(decision)
+  else groups.set(questionId, { key, members: [decision] })
+}
+
 /** Rank all open questions from one current decision snapshot, before selection. */
 export function rankQuestions(decisions: readonly QuestionDecisionInput[]): RankedQuestion[] {
   const groups = new Map<string, DecisionGroup>()
-  const launchCandidates: Array<{ decision: QuestionDecisionInput; key: SanitizedQuestionKey }> = []
-
-  const isEligibleForCombinedLaunch = (decision: QuestionDecisionInput, key: SanitizedQuestionKey): boolean => {
-    if (key.field !== "launch" && key.field !== "launchScope" && key.field !== "launchDate") {
-      return false
-    }
-    if (key.release !== "launch" && key.release !== "unknown") {
-      return false
-    }
-    return (
-      !decision.conflict &&
-      !decision.threatenedCommitment &&
-      !(decision.newInReply && decision.possibleFeeChange)
-    )
-  }
-
   const sanitizedOpen = decisions
     .filter(decision => decision.status === "open")
     .map(decision => ({ decision, key: sanitizeQuestionKey(decision) }))
 
-  for (const item of sanitizedOpen) {
-    if (isEligibleForCombinedLaunch(item.decision, item.key)) {
-      launchCandidates.push(item)
-    }
-  }
+  const potentialLaunchPairs: Array<{
+    decision: QuestionDecisionInput
+    key: SanitizedQuestionKey
+    questionId: string
+  }> = []
 
-  const hasExplicitLaunch = launchCandidates.some(item => item.key.field === "launch")
-  const hasLaunchScope = launchCandidates.some(item => item.key.field === "launchScope")
-  const hasLaunchDate = launchCandidates.some(item => item.key.field === "launchDate")
-  const shouldMergeLaunch = hasExplicitLaunch || (hasLaunchScope && hasLaunchDate)
-
-  const mergedLaunchMembers = shouldMergeLaunch ? launchCandidates.map(item => item.decision) : []
-  const mergedLaunchMemberSet = new Set<QuestionDecisionInput>(mergedLaunchMembers)
-  if (shouldMergeLaunch) {
-    const distinctSubjects = new Set(launchCandidates.map(item => item.key.subject))
-    const mergedRelease = launchCandidates.some(item => item.key.release === "launch") ? "launch" : "unknown"
-    const mergedSubject = distinctSubjects.size === 1 ? launchCandidates[0]!.key.subject : "Launch scope and date"
-    const mergedKey: SanitizedQuestionKey = {
-      field: "launch",
-      subject: mergedSubject,
-      release: mergedRelease,
-    }
-    const mergedId = buildQuestionId(mergedKey)
-    const [first, ...rest] = mergedLaunchMembers
-    if (first) {
-      groups.set(mergedId, { key: mergedKey, members: [first, ...rest] })
-    }
-  }
-
+  // Group all non-mergeable decisions first so an excluded (conflict/threat/replyFee),
+  // "later", or explicit launch group can never be absorbed into a synthesized launch question.
   for (const { decision, key } of sanitizedOpen) {
-    if (mergedLaunchMemberSet.has(decision)) continue
     const questionId = buildQuestionId(key)
-    const group = groups.get(questionId)
-    if (group) group.members.push(decision)
-    else groups.set(questionId, { key, members: [decision] })
+    const isPairCandidate =
+      (key.field === "launchScope" || key.field === "launchDate") &&
+      (key.release === "launch" || key.release === "unknown") &&
+      !isExcludedFromLaunchMerge(decision)
+    if (isPairCandidate) {
+      potentialLaunchPairs.push({ decision, key, questionId })
+    } else {
+      addToGroup(groups, questionId, key, decision)
+    }
+  }
+
+  // Bucket ordinary launchScope/launchDate candidates by release and subject class.
+  // Exact-tuple duplicates of an already-grouped (excluded) decision stay with that group.
+  const launchBuckets = new Map<string, Array<{ decision: QuestionDecisionInput; key: SanitizedQuestionKey; questionId: string }>>()
+  const deferredToNormal: Array<{ decision: QuestionDecisionInput; key: SanitizedQuestionKey; questionId: string }> = []
+
+  for (const item of potentialLaunchPairs) {
+    if (groups.has(item.questionId)) {
+      deferredToNormal.push(item)
+      continue
+    }
+    const isStandardSubject = STANDARD_LAUNCH_SUBJECTS.has(item.key.subject)
+    const bucketKey = JSON.stringify([item.key.release, isStandardSubject ? "standard" : "custom", isStandardSubject ? "" : item.key.subject])
+    const bucket = launchBuckets.get(bucketKey)
+    if (bucket) bucket.push(item)
+    else launchBuckets.set(bucketKey, [item])
+  }
+
+  for (const bucket of launchBuckets.values()) {
+    const hasScope = bucket.some(item => item.key.field === "launchScope")
+    const hasDate = bucket.some(item => item.key.field === "launchDate")
+    if (hasScope && hasDate) {
+      const distinctSubjects = new Set(bucket.map(item => item.key.subject))
+      const mergedKey: SanitizedQuestionKey = {
+        field: "launch",
+        subject: distinctSubjects.size === 1 ? bucket[0]!.key.subject : "Launch scope and date",
+        release: bucket[0]!.key.release,
+      }
+      const mergedId = buildQuestionId(mergedKey)
+      // Do not merge into a questionId already occupied by an excluded or explicit launch group.
+      if (!groups.has(mergedId)) {
+        const [first, ...rest] = bucket.map(item => item.decision)
+        if (first) {
+          groups.set(mergedId, { key: mergedKey, members: [first, ...rest] })
+          continue
+        }
+      }
+    }
+    for (const item of bucket) {
+      deferredToNormal.push(item)
+    }
+  }
+
+  for (const item of deferredToNormal) {
+    addToGroup(groups, item.questionId, item.key, item.decision)
   }
 
   return Array.from(groups, ([id, group]) => rankGroup(id, group)).sort(compareQuestions)

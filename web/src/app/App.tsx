@@ -7,6 +7,7 @@ import {
   toQuestionDecisions,
 } from './integration/liveAdapters';
 import { LanguageProvider, useLanguage, type TranslationDict } from './i18n';
+import { WORKSPACE_EXTRA } from './i18n/workspaceExtra';
 import {
   appReducer,
   createInitialState,
@@ -68,7 +69,8 @@ function localizeAnnouncement(raw: string, t: TranslationDict): string {
 }
 
 function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
-  const { t } = useLanguage();
+  const { language, t } = useLanguage();
+  const tx = WORKSPACE_EXTRA[language];
   const [state, dispatch] = useReducer(
     appReducer,
     undefined,
@@ -352,11 +354,22 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
 
       <footer className="site-footer">
         <div className="container site-footer__inner">
-          <div className="brand-button" style={{ cursor: 'default' }}>
-            <BrandMark />
+          <div className="site-footer__brand">
+            <div className="brand-button" style={{ cursor: 'default' }}>
+              <BrandMark variant="footer" />
+            </div>
+            <p className="footer-note">{t.landing.footerNote}</p>
           </div>
 
           <nav className="footer-links" aria-label={t.nav.footerAria}>
+            <button
+              type="button"
+              onClick={() =>
+                dispatch({ type: 'NAVIGATE_VIEW', view: 'workspace' })
+              }
+            >
+              {t.hero.primaryCta}
+            </button>
             <button
               type="button"
               onClick={() => handleJumpToSection('how-it-works')}
@@ -369,20 +382,18 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
             >
               {t.nav.examples}
             </button>
+            <button
+              type="button"
+              onClick={() => handleJumpToSection('privacy')}
+            >
+              {tx.stepPrivacy}
+            </button>
             <button type="button" onClick={() => handleJumpToSection('faq')}>
               FAQ
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                dispatch({ type: 'NAVIGATE_VIEW', view: 'workspace' })
-              }
-            >
-              {t.nav.workspace}
-            </button>
           </nav>
 
-          <p className="footer-note">{t.landing.footerNote}</p>
+          <span className="mono-meta">English · हिंदी · मराठी</span>
         </div>
       </footer>
 

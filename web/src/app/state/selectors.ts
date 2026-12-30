@@ -8,6 +8,7 @@ import {
   extractQuantityTokens,
   parseQuantityNumber,
 } from '../../analysis/quantity';
+import { sanitizePublicLine } from '../../outputs/publicFields';
 import type { AppState } from './reducer';
 
 export function hasUnreviewedTextEdits(state: AppState): boolean {
@@ -49,7 +50,8 @@ export function isDeliverableChecklistEligible(
   decision: ReviewDecision | undefined
 ): boolean {
   const hasNoCondition =
-    finding.condition === null || finding.condition.trim().length === 0;
+    finding.condition === null ||
+    sanitizePublicLine(finding.condition).length === 0;
   return (
     isAcceptanceEligible(finding) &&
     finding.evidenceStatus === 'Confirmed' &&
@@ -74,7 +76,8 @@ export function canAcceptDeliverableInUi(
     return true;
   }
   const hasNoCondition =
-    finding.condition === null || finding.condition.trim().length === 0;
+    finding.condition === null ||
+    sanitizePublicLine(finding.condition).length === 0;
   return (
     isAcceptanceEligible(finding) &&
     hasNoCondition &&

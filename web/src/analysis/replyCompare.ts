@@ -113,11 +113,24 @@ const LATER_RELEASE_PATTERN =
 const TENTATIVE_FEATURE_FALLBACK_PATTERN =
   /\b(?:maybe|perhaps|possibly|might|could(?:\s+we)?)\s+(?:also\s+)?(?:add|include|have|build|try|consider)\s+(?:a\s+|an\s+|the\s+)?([\p{L}\d][\p{L}\d\s-]{1,60}?)(?=\s+(?:later|in\s+phase\s*2|in\s+v2|after\s+launch|post[\s-]?launch|eventually|at\s+launch|for\s+launch|for\s+now)\b|[.,;!?]|$)/iu;
 
-const REPLY_IGNORED_WEBSITE_OR_META_PATTERN =
-  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|online\s+store|pages?|revisions?|rounds?|edits?|payments?|payment\s+gateway|checkout|stripe|razorpay|paypal|order\s+history|past\s+purchases?|final\s+(?:copy|text|content)|hosting|hosted|vercel|netlify|render|aws|gcp|azure|cloudflare|reference|figma|logo|assets?|photos?|images?|pictures?|photography|shots?|banners?|today|tomorrow|asap|urgent(?:ly)?|quickly|soon|budget|cost|price|fee|licen[cs]es?)\b/i;
+const TENTATIVE_FEATURE_REJECT_PATTERN =
+  /\b(?:questions?|delays?|meetings?|calls?|time|quotes?|invoices?|issues?|problems?|updates?|chat\s+tomorrow)\b/i;
 
-const REPLY_EXPLICIT_DATE_IGNORE_PATTERN =
-  /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
+const BARE_STYLE_WORD_PATTERN =
+  /^(?:modern|fresh|simple|clean|premium|fast|sleek|professional)$/i;
+
+const BARE_PAGE_IGNORE_PATTERN = /^pages?$/i;
+
+const REPLY_IGNORED_WEBSITE_OR_META_PATTERN =
+  /\b(?:web\s*sites?|site|landing\s+pages?|storefronts?|web\s*apps?|home\s*pages?|portal|online\s+store|revisions?|rounds?|edits?|payments?|payment\s+gateway|checkout|stripe|razorpay|paypal|order\s+history|past\s+purchases?|final\s+(?:copy|text|content)|hosting|hosted|vercel|netlify|render|aws|gcp|azure|cloudflare|reference|figma|logo|assets?|photos?|images?|pictures?|photography|shots?|banners?|today|tomorrow|asap|urgent(?:ly)?|quickly|soon|budget|cost|price|fee|licen[cs]es?)\b/i;
+
+const REPLY_MONTH_NAME_STR =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+
+const REPLY_EXPLICIT_DATE_IGNORE_PATTERN = new RegExp(
+  `\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b|\\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\\b|\\b${REPLY_MONTH_NAME_STR}\\s+\\d{1,2}(?:st|nd|rd|th)?\\b|\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${REPLY_MONTH_NAME_STR}\\b`,
+  'i',
+);
 
 const LAUNCH_RELEASE_PATTERN =
   /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+v1|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
@@ -1966,13 +1979,6 @@ export function compareReply(params: {
       }
     }
 
-    const hasAccessInClause = hasReplyAccessTerm(text);
-    const hasOrderInClause = orderMatch !== null;
-    const hasAssetInClause =
-      pendingClientSupplies.length > 0 ||
-      pendingFreelancerAssets.length > 0 ||
-      handledQuantityChange;
-
     // -----------------------------------------------------------------------
     // 6. General feature exclusions & tentative/new feature requests in reply
     // -----------------------------------------------------------------------
@@ -2036,6 +2042,7 @@ export function compareReply(params: {
               sourceOrder,
             });
           } else {
+            const isUnclear = clauseCondition !== null || isTentative;
             const exclFinding = emitNewFinding({
               field: 'featureScope',
               subject: item.subject,
@@ -2043,8 +2050,8 @@ export function compareReply(params: {
               value: `Excluded: ${item.phrase}`,
               owner: 'unknown',
               release: clauseRelease,
-              condition: null,
-              evidenceStatus: 'Confirmed',
+              condition: clauseCondition,
+              evidenceStatus: isUnclear ? 'Unclear' : 'Confirmed',
               evidence: [clauseEv],
             });
             emitChange({
@@ -2058,30 +2065,40 @@ export function compareReply(params: {
               linkedFindingId: exclFinding.findingId,
               resolution: 'open',
             });
+            if (isUnclear) {
+              emitOpenDecision({
+                field: 'featureScope',
+                subject: item.subject,
+                release: clauseRelease,
+                hasConflict: false,
+                possibleFeeChange: true,
+                affectedFindingIds: [exclFinding.findingId],
+                affectedFindingRevisions: {
+                  [exclFinding.findingId]: exclFinding.findingRevision,
+                },
+                sourceOrder,
+              });
+            }
           }
         }
       }
     }
 
-    if (
-      !handledReplyExclusion &&
-      !hasAccessInClause &&
-      !hasOrderInClause &&
-      !hasAssetInClause &&
-      !matchedExplicitDate
-    ) {
+    if (!handledReplyExclusion) {
       const candidatePhrases = [...requestPhrases(text, false)];
       if (candidatePhrases.length === 0) {
         const tentMatch = TENTATIVE_FEATURE_FALLBACK_PATTERN.exec(text);
         if (tentMatch !== null && tentMatch[1] !== undefined) {
           const rawPhrase = tentMatch[1].trim();
-          const phraseOffset = tentMatch.index + tentMatch[0].lastIndexOf(rawPhrase);
-          candidatePhrases.push({
-            text: rawPhrase,
-            start: phraseOffset,
-            end: phraseOffset + rawPhrase.length,
-            tentative: true,
-          });
+          if (!TENTATIVE_FEATURE_REJECT_PATTERN.test(rawPhrase)) {
+            const phraseOffset = tentMatch.index + tentMatch[0].lastIndexOf(rawPhrase);
+            candidatePhrases.push({
+              text: rawPhrase,
+              start: phraseOffset,
+              end: phraseOffset + rawPhrase.length,
+              tentative: true,
+            });
+          }
         }
       }
 
@@ -2089,12 +2106,25 @@ export function compareReply(params: {
       for (const phrase of candidatePhrases) {
         const name = phrase.text.trim();
         const lower = name.toLowerCase();
+        const overlapsHandledAsset =
+          pendingClientSupplies.some(
+            (s) => phrase.start < s.end && phrase.end > s.start,
+          ) ||
+          pendingFreelancerAssets.some(
+            (a) => phrase.start < a.end && phrase.end > a.start,
+          );
         if (
           name.length < 2 ||
           seenReplyFeatures.has(lower) ||
           canonicalizeAccessTerm(name) ||
+          hasReplyAccessTerm(name) ||
+          ORDER_SCOPE_PATTERN.test(name) ||
+          overlapsHandledAsset ||
+          BARE_STYLE_WORD_PATTERN.test(name) ||
+          BARE_PAGE_IGNORE_PATTERN.test(name) ||
           REPLY_IGNORED_WEBSITE_OR_META_PATTERN.test(name) ||
-          REPLY_EXPLICIT_DATE_IGNORE_PATTERN.test(name)
+          REPLY_EXPLICIT_DATE_IGNORE_PATTERN.test(name) ||
+          EXPLICIT_DATE_PATTERNS.some((p) => p.test(name))
         ) {
           continue;
         }

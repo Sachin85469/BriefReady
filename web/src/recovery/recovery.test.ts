@@ -3065,6 +3065,34 @@ describe('recovery module — replyCompare IDs, invisible/bidi hardening, surrog
           )[0]!['wording'] = 'Confirm \uD83D scope?';
         },
       },
+      {
+        label: 'lastCopy.reviewedFieldValues value',
+        code: 'invalid_reviewed_field_value',
+        mutate: (env) => {
+          (
+            (
+              (env['project'] as Record<string, unknown>)['lastCopy'] as Record<
+                string,
+                unknown
+              >
+            )['reviewedFieldValues'] as Record<string, unknown>
+          )['website'] = '\uD800';
+        },
+      },
+      {
+        label: 'sentCopy.reviewedFieldValues value',
+        code: 'invalid_reviewed_field_value',
+        mutate: (env) => {
+          (
+            (
+              (env['project'] as Record<string, unknown>)['sentCopy'] as Record<
+                string,
+                unknown
+              >
+            )['reviewedFieldValues'] as Record<string, unknown>
+          )['website'] = '\uD800';
+        },
+      },
     ];
 
     for (const c of cases) {
@@ -3102,6 +3130,22 @@ describe('recovery module — replyCompare IDs, invisible/bidi hardening, surrog
       expect(badRes.issues.some((i) => i.code === 'invalid_subject')).toBe(
         true
       );
+    }
+  });
+
+  it('rejects bare consent keys with boolean true values using forbidden_key', () => {
+    for (const key of ['consent', 'consentGranted', 'userConsent']) {
+      const env = createValidEnvelope() as unknown as Record<string, unknown>;
+      const project = env['project'] as Record<string, unknown>;
+      project[key] = true;
+      const res = validateAndParseImportDetailed(JSON.stringify(env));
+      expect(res.ok, key).toBe(false);
+      if (!res.ok) {
+        expect(
+          res.issues.some((i) => i.code === 'forbidden_key'),
+          `${key}: ${JSON.stringify(res.issues)}`
+        ).toBe(true);
+      }
     }
   });
 });
