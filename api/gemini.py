@@ -66,7 +66,7 @@ def _details(response: httpx.Response) -> list[dict]:
         return []
 
 
-def _retry_delay(response: httpx.Response) -> float:
+def _retry_delay(response: httpx.Response, *, default: float) -> float:
     header = response.headers.get("retry-after", "").strip()
     delay = 0.0
     if re.fullmatch(r"[0-9]{1,10}", header):
@@ -81,7 +81,7 @@ def _retry_delay(response: httpx.Response) -> float:
             duration = str(item.get("retryDelay", ""))
             if re.fullmatch(r"[0-9]{1,10}(?:\.[0-9]{1,9})?s", duration):
                 delay = max(delay, float(duration[:-1]))
-    return max(delay, 1.0) if delay > 0 else 60.0
+    return max(delay, 1.0) if delay > 0 else default
 
 
 class GeminiProvider:
@@ -130,10 +130,15 @@ class GeminiProvider:
                     }) as response:
                         if response.status_code == 429:
                             # Project quota covers every key. Never replay a rate-limited request.
-                            until = time.monotonic() + _retry_delay(response)
+                            until = time.monotonic() + _retry_delay(response, default=60.0)
                             with self._lock:
                                 self._blocked_until = max(self._blocked_until, until)
                             return ProviderOutcome("rate_limited", False)
+                        if response.status_code == 503:
+                            # Only an explicit service-unavailable reply can trigger backoff.
+                            # Discard all provider prose and retain only the requested delay.
+                            return ProviderOutcome("unavailable", False,
+                                                   retry_after_seconds=_retry_delay(response, default=0.0))
                         if response.status_code in (400, 401) and any(
                             detail.get("@type") == "type.googleapis.com/google.rpc.ErrorInfo"
                             and detail.get("reason") in ("API_KEY_INVALID", "API_KEY_EXPIRED")

@@ -3,6 +3,7 @@
 import asyncio
 import ipaddress
 import logging
+import random
 import re
 import threading
 import time
@@ -29,6 +30,8 @@ from .validation import (
 _ASCII_DIGITS_RE = re.compile(r"[0-9]+")
 _MAX_CONTENT_LENGTH_DIGITS = 20
 _MAX_CONCURRENT_REVIEWS = 8
+_BACKOFF_SECONDS = (1.0, 2.0)
+_MIN_RETRY_BUDGET_SECONDS = 1.0
 
 SAFE_RESPONSE_HEADERS: dict[str, str] = {
     "Cache-Control": "no-store",
@@ -36,6 +39,11 @@ SAFE_RESPONSE_HEADERS: dict[str, str] = {
 }
 
 _PROVIDER_ERROR_MAP: dict[str, tuple[str, str, int]] = {
+    "unavailable": (
+        "provider_unavailable",
+        "Optional review is temporarily unavailable. Try again later.",
+        503,
+    ),
     "timeout": (
         "provider_timeout",
         "Optional review provider timed out.",
@@ -97,6 +105,8 @@ class ReviewService:
         self,
         raw_body: bytes | str | dict[str, Any],
         client_ip: str = "unknown",
+        *,
+        cancelled: threading.Event | None = None,
     ) -> tuple[dict[str, Any], int]:
         """Process a POST /review payload safely with zero client-text logging."""
         started = time.monotonic()
@@ -207,9 +217,12 @@ class ReviewService:
                 500,
             )
 
-        # 7. Call provider and suppress any raw exception text.
+        # 7. Retry only a definitive 503, inside the same consent, rate-limit and time budget.
         try:
-            outcome = self.provider.run_review(outbound_payload, self.config.timeout_seconds)
+            outcome = self._review_with_backoff(
+                self.provider, outbound_payload, started + self.config.timeout_seconds,
+                cancelled if cancelled is not None else threading.Event(),
+            )
         except Exception:
             duration_ms = round((time.monotonic() - started) * 1000, 2)
             safe_log_event(
@@ -307,6 +320,28 @@ class ReviewService:
             store=False,
         )
         return response.to_dict(), 200
+
+    def _review_with_backoff(
+        self, provider: ReviewProvider, payload: dict[str, Any], deadline: float, cancelled: threading.Event,
+    ) -> ProviderOutcome:
+        retries = 0
+        while True:
+            remaining = deadline - time.monotonic()
+            if cancelled.is_set() or remaining <= 0:
+                return ProviderOutcome("timeout", False)
+            outcome = provider.run_review(payload, remaining)
+            if not isinstance(outcome, ProviderOutcome) or outcome.status != "unavailable":
+                return outcome
+            if retries == len(_BACKOFF_SECONDS) or cancelled.is_set():
+                return outcome
+            delay = max(_BACKOFF_SECONDS[retries], outcome.retry_after_seconds) + random.uniform(0, 0.25)
+            if delay + _MIN_RETRY_BUDGET_SECONDS > deadline - time.monotonic():
+                return outcome
+            retries += 1
+            safe_log_event(self.logger, logging.INFO, "provider_retry_scheduled", status_code=503,
+                           retry_number=retries, retry_delay_ms=round(delay * 1000), store=False)
+            if cancelled.wait(delay):
+                return outcome
 
 
 _DEFAULT_SERVICE = ReviewService(config=ServiceConfig())
@@ -759,6 +794,15 @@ def create_app(
         state_lock = threading.Lock()
         state = "pending"  # "pending" -> "running" -> "done", or "pending" -> "cancelled"
         submitted = False
+        cancelled = threading.Event()
+
+        async def _watch_disconnect() -> None:
+            # The request body has already been consumed. Wake a sleeping retry on disconnect.
+            try:
+                if (await request.receive())["type"] == "http.disconnect":
+                    cancelled.set()
+            except ClientDisconnect:
+                cancelled.set()
 
         def _run_and_release() -> tuple[dict[str, Any], int]:
             nonlocal state
@@ -773,7 +817,7 @@ def create_app(
                     )
                 state = "running"
             try:
-                return service.handle_review(raw_body, client_ip)
+                return service.handle_review(raw_body, client_ip, cancelled=cancelled)
             finally:
                 with state_lock:
                     should_release = state != "done"
@@ -794,8 +838,11 @@ def create_app(
             # Retrieve any unhandled exception so detached timed-out futures do not log warnings.
             fut.exception()
 
+        watcher = None
         try:
             loop = asyncio.get_running_loop()
+            if hasattr(request, "receive"):
+                watcher = asyncio.create_task(_watch_disconnect())
             worker_future = loop.run_in_executor(None, _run_and_release)
             submitted = True
             worker_future.add_done_callback(_on_worker_done)
@@ -819,8 +866,12 @@ def create_app(
                 504,
             )
         finally:
+            cancelled.set()
             if not submitted:
                 provider_semaphore.release()
+            if watcher is not None:
+                watcher.cancel()
+                await asyncio.gather(watcher, return_exceptions=True)
         return _json_response(body, status)
 
     return app

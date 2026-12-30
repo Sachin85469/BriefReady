@@ -129,6 +129,8 @@ _ALLOWED_LOG_META_KEYS: frozenset[str] = frozenset(
     (
         "status_code",
         "duration_ms",
+        "retry_number",
+        "retry_delay_ms",
         "ai_enabled",
         "store",
         "simulated",

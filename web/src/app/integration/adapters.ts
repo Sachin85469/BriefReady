@@ -85,7 +85,7 @@ export interface ReviewApiAdapter {
   readonly available: boolean;
   checkReadiness(): Promise<boolean>;
   submitMaskedReview(request: AiRequest, maskedText: string, signal?: AbortSignal): Promise<{
-    readonly status: 'ok' | 'timeout' | 'rate_limited' | 'refused' | 'error';
+    readonly status: 'ok' | 'timeout' | 'rate_limited' | 'unavailable' | 'refused' | 'error';
     readonly suggestions: readonly SuggestedFinding[];
     readonly rejected?: number;
   }>;
