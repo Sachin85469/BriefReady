@@ -9,12 +9,13 @@ from typing import Any
 import httpx
 
 from .models import ProviderOutcome
+from .brief import brief_fields
 
 _ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
 
 
 def _format(payload: dict) -> dict:
-    fields = {
+    fields = brief_fields() if payload.get("mode") == "brief" else {
         "tool_name": {"type": "string", "enum": [item["name"] for item in payload["allowed_tools"]]},
         "field": {"type": "string", "enum": payload["allowed_fields"]},
         "clause_id": {"type": "string"},
@@ -103,7 +104,7 @@ class GeminiProvider:
             "model": self._model,
             "store": False,
             "input": json.dumps(payload["clauses"], ensure_ascii=False),
-            "system_instruction": (
+            "system_instruction": payload["system_instruction"] if payload.get("mode") == "brief" else (
                 payload["system_instruction"]
                 + " Checks: " + json.dumps(payload["allowed_tools"])
                 + " Return zero to five useful findings across the supplied project. "

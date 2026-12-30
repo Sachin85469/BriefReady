@@ -1,3 +1,7 @@
+import { SAMPLE_SOURCE } from '../../contracts';
+import { analyzeRequest } from '../../analysis/extractors';
+import { toQuestionDecisions } from '../../questions/adapter';
+import { rankQuestions } from '../../questions/rankQuestions';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react';
 import { useLanguage } from '../i18n';
@@ -9,51 +13,24 @@ interface InteractiveDemoProps {
 }
 
 type StageNumber = 1 | 2 | 3;
-type PhraseKey = 'site' | 'timeline' | 'payments' | 'images' | 'login';
-
-const DEMO_TYPING_TEXT =
-  '"Hi, we need a modern studio website quickly. Maybe add booking & payments later. We have some photos — can you handle image sizing? No customer login for launch."';
-
-const PHRASE_DETAILS: Record<
-  PhraseKey,
-  {
-    readonly note: string;
-    readonly handNote: string;
-    readonly row: 'site' | 'payments' | 'images' | 'login';
-    readonly arrowStartX: number;
-  }
-> = {
-  site: {
-    note: 'Confirmed core deliverable',
-    handNote: 'Confirmed scope',
-    row: 'site',
-    arrowStartX: 140,
-  },
-  timeline: {
-    note: 'Flagged amber — confirm exact launch date',
-    handNote: 'Ask target date?',
-    row: 'payments',
-    arrowStartX: 255,
-  },
-  payments: {
-    note: 'Clarify launch vs Phase 2 — queued as Q1',
-    handNote: 'Clarify launch vs Phase 2?',
-    row: 'payments',
-    arrowStartX: 108,
-  },
-  images: {
-    note: 'Confirm photo count & edits — queued as Q2',
-    handNote: 'Who handles image edits?',
-    row: 'images',
-    arrowStartX: 295,
-  },
-  login: {
-    note: 'Explicitly excluded from launch scope',
-    handNote: 'Excluded from launch',
-    row: 'login',
-    arrowStartX: 98,
-  },
+// The demonstration and the editor use the same fictional input and rule engine.
+const DEMO_TYPING_TEXT = SAMPLE_SOURCE.originalText;
+const analysis = analyzeRequest(SAMPLE_SOURCE);
+const questions = rankQuestions(toQuestionDecisions(analysis.openDecisions));
+const rows = analysis.findings.filter(f => f.evidence.length > 0).map(f => {
+  const question = questions.find(q => q.affectedDecisions.some(d =>
+    d.affectedFindings.some(ref => ref.findingId === f.findingId)));
+  const status = f.kind === 'exclusion' ? 'Excluded' : f.evidenceStatus;
+  const tone = status === 'Excluded' ? 'excluded' : status === 'Confirmed' ? 'confirmed' : 'unclear';
+  const evidence = f.evidence[0]!;
+  return {id:f.findingId, evidence, status, tone, title:f.subject,
+    note:question?.wording ?? f.value, handNote:status,
+    arrowStartX:Math.round(35 + (evidence.start / DEMO_TYPING_TEXT.length) * 290)};
+});
+const initial = rows.find(r => r.status === 'Unclear') ?? rows[0] ?? {
+  id:'', arrowStartX:180, handNote:'', note:'',
 };
+type PhraseKey = string;
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) {
@@ -76,7 +53,7 @@ export function InteractiveDemo({
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isPausedMidRun, setIsPausedMidRun] = useState<boolean>(false);
   const [typedCount, setTypedCount] = useState<number>(DEMO_TYPING_TEXT.length);
-  const [activePhrase, setActivePhrase] = useState<PhraseKey>('payments');
+  const [activePhrase, setActivePhrase] = useState<PhraseKey>(initial.id);
 
   useEffect(() => {
     onPlayingChange?.(isPlaying);
@@ -86,7 +63,7 @@ export function InteractiveDemo({
     if (playTrigger === 0) return;
     if (prefersReducedMotion()) {
       setStage(3);
-      setActivePhrase('payments');
+      setActivePhrase(initial.id);
       setTypedCount(DEMO_TYPING_TEXT.length);
       setIsPlaying(false);
       setIsPausedMidRun(false);
@@ -114,7 +91,7 @@ export function InteractiveDemo({
     if (!isPlaying || stage !== 2) return;
     const timer = window.setTimeout(() => {
       setStage(3);
-      setActivePhrase('payments');
+      setActivePhrase(initial.id);
       setIsPlaying(false);
       setIsPausedMidRun(false);
     }, 1050);
@@ -149,7 +126,7 @@ export function InteractiveDemo({
     }
     if (prefersReducedMotion()) {
       setStage(3);
-      setActivePhrase('payments');
+      setActivePhrase(initial.id);
       return;
     }
     setStage(1);
@@ -161,7 +138,7 @@ export function InteractiveDemo({
   const handleReplay = () => {
     if (prefersReducedMotion()) {
       setStage(3);
-      setActivePhrase('payments');
+      setActivePhrase(initial.id);
       setIsPlaying(false);
       setIsPausedMidRun(false);
       return;
@@ -172,7 +149,7 @@ export function InteractiveDemo({
     setIsPlaying(true);
   };
 
-  const detail = PHRASE_DETAILS[activePhrase];
+  const detail = rows.find(r => r.id === activePhrase) ?? initial;
   const isTyping =
     (isPlaying || (isPausedMidRun && stage === 1)) &&
     stage === 1 &&
@@ -251,7 +228,7 @@ export function InteractiveDemo({
       {/* Section 1: Annotated Client Message */}
       <div className="ed-doc__section">
         <div className="ed-doc__meta">
-          <span className="mono-meta">CLIENT EMAIL · ORIGINAL WORDING</span>
+          <span className="mono-meta">EXAMPLE REQUEST · LOCAL ANALYSIS</span>
           <span className="ed-hand-tag" aria-hidden="true">proofread</span>
         </div>
 
@@ -263,55 +240,20 @@ export function InteractiveDemo({
         ) : (
           <div key={stage} className="ed-doc__message ed-doc__stage-swap">
             <p>
-              &ldquo;Hi, we need a{' '}
-              <button
-                type="button"
-                className={`phrase-btn${activePhrase === 'site' && showHighlights ? ' is-active' : ''}`}
-                onClick={() => handleSelectPhrase('site')}
-              >
-                <span className={showHighlights ? 'marker-yellow marker-yellow--anim' : undefined}>
-                  modern studio website
-                </span>
-              </button>{' '}
-              <button
-                type="button"
-                className={`phrase-btn${activePhrase === 'timeline' && showHighlights ? ' is-active' : ''}`}
-                onClick={() => handleSelectPhrase('timeline')}
-              >
-                <span className={showHighlights ? 'wavy-amber' : undefined}>
-                  quickly
-                </span>
-              </button>
-              .{' '}
-              <button
-                type="button"
-                className={`phrase-btn${activePhrase === 'payments' && showHighlights ? ' is-active' : ''}`}
-                onClick={() => handleSelectPhrase('payments')}
-              >
-                <span className={showHighlights ? 'marker-yellow marker-yellow--anim' : undefined}>
-                  Maybe add booking &amp; payments later.
-                </span>
-              </button>{' '}
-              We have some photos —{' '}
-              <button
-                type="button"
-                className={`phrase-btn${activePhrase === 'images' && showHighlights ? ' is-active' : ''}`}
-                onClick={() => handleSelectPhrase('images')}
-              >
-                <span className={showHighlights ? 'wavy-amber' : undefined}>
-                  can you handle image sizing?
-                </span>
-              </button>{' '}
-              <button
-                type="button"
-                className={`phrase-btn${activePhrase === 'login' && showHighlights ? ' is-active' : ''}`}
-                onClick={() => handleSelectPhrase('login')}
-              >
-                <span className={showHighlights ? 'excl-mark' : undefined}>
-                  No customer login for launch.
-                </span>
-              </button>
-              &rdquo;
+              {analysis.clauses.map(c => {
+                const hits = rows.filter(r => r.evidence.clauseId === c.clauseId);
+                const row = hits.find(r => r.id === activePhrase) ?? hits[0];
+                if (!row) return <span key={c.clauseId}>{c.text} </span>;
+                const marker = row.tone === 'excluded' ? 'excl-mark' :
+                  row.tone === 'unclear' ? 'wavy-amber' : 'marker-yellow marker-yellow--anim';
+                return <span key={c.clauseId}>
+                  <button type="button"
+                    className={'phrase-btn' + (row.id === activePhrase && showHighlights ? ' is-active' : '')}
+                    onClick={() => handleSelectPhrase(row.id)}>
+                    <span className={showHighlights ? marker : undefined}>{c.text}</span>
+                  </button>{' '}
+                </span>;
+              })}
             </p>
           </div>
         )}
@@ -379,63 +321,17 @@ export function InteractiveDemo({
         </div>
 
         <div className="ed-doc__rows">
-          <button
-            type="button"
-            className={`ed-doc__row${showBrief && detail.row === 'site' ? ' is-selected' : ''}`}
-            onClick={() => handleSelectPhrase('site')}
-          >
+          {rows.map(row => <button type="button" key={row.id}
+            className={'ed-doc__row' + (showBrief && detail.id === row.id ? ' is-selected' : '')}
+            onClick={() => handleSelectPhrase(row.id)}>
             <span className="ed-brief-row__left">
-              <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-                <circle cx="9" cy="9" r="8" fill="#EAF2EE" />
-                <path
-                  className="check-draw"
-                  d="M5.5 9.5L8 12L12.5 6.5"
-                  stroke="#1B4D3E"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span>Studio website build</span>
+              <span className={'ed-dot ed-dot--' + row.tone} aria-hidden="true">
+                {row.tone === 'confirmed' ? '✓' : row.tone === 'excluded' ? '–' : '?'}
+              </span>
+              <span>{row.title}</span>
             </span>
-            <span className="mono-meta ed-txt-confirmed">Confirmed</span>
-          </button>
-
-          <button
-            type="button"
-            className={`ed-doc__row${showBrief && detail.row === 'payments' ? ' is-selected' : ''}`}
-            onClick={() => handleSelectPhrase('payments')}
-          >
-            <span className="ed-brief-row__left">
-              <span className="ed-dot ed-dot--unclear" aria-hidden="true">?</span>
-              <span>Booking &amp; payments · Phase 2?</span>
-            </span>
-            <span className="mono-meta ed-txt-unclear">Ask Q1</span>
-          </button>
-
-          <button
-            type="button"
-            className={`ed-doc__row${showBrief && detail.row === 'images' ? ' is-selected' : ''}`}
-            onClick={() => handleSelectPhrase('images')}
-          >
-            <span className="ed-brief-row__left">
-              <span className="ed-dot ed-dot--unclear" aria-hidden="true">?</span>
-              <span>Photo sizing &amp; retouching</span>
-            </span>
-            <span className="mono-meta ed-txt-unclear">Ask Q2</span>
-          </button>
-
-          <button
-            type="button"
-            className={`ed-doc__row${showBrief && detail.row === 'login' ? ' is-selected' : ''}`}
-            onClick={() => handleSelectPhrase('login')}
-          >
-            <span className="ed-brief-row__left">
-              <span className="ed-dot ed-dot--excluded" aria-hidden="true">—</span>
-              <span>Customer login</span>
-            </span>
-            <span className="mono-meta ed-txt-excluded">Excluded</span>
-          </button>
+            <span className={'mono-meta ed-txt-' + row.tone}>{row.status}</span>
+          </button>)}
         </div>
       </div>
 

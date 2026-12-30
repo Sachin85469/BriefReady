@@ -4,6 +4,28 @@
    Flat 1px hairlines, 4px controls, 8px panels, reduced-motion safe
    ============================================================ */
 
+.brief-analysis {
+  gap: .8rem;
+  overflow-wrap: anywhere;
+}
+.brief-candidate {
+  padding-block: .75rem;
+  border-top: 1px solid var(--color-border, #dae1ea);
+}
+.brief-candidate p {
+  margin: .4rem 0 0 1.6rem;
+  line-height: 1.55;
+}
+.brief-analysis textarea { white-space: pre-wrap; }
+.brief-analysis .decision-actions { flex-wrap: wrap; }
+.brief-analysis .checkbox-row { align-items: baseline; }
+.review-split > *, .review-split .decision-card__title-group { min-width: 0; overflow-wrap: anywhere; }
+.review-split .decision-actions { flex-wrap: wrap; }
+.brief-analysis .btn, .review-split .btn { white-space: normal; max-width: 100%; }
+@media (max-width: 980px) {
+  .review-split { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Exact UTF-16 Source Evidence Highlighting with animated sweep */
 .exact-highlight {
   background-color: var(--color-amber-bg);

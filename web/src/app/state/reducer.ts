@@ -1,4 +1,5 @@
 import { applyReplyChoice } from './replyResolution';
+import type { BriefRow } from '../integration/briefAnalysis';
 import {
   MAX_REQUEST_LENGTH,
   SAMPLE_CLAUSES,
@@ -54,8 +55,10 @@ export interface ValidationError {
   readonly message: string;
 }
 
+type ExampleAnalysis = Pick<Project, 'findings' | 'clauses' | 'openDecisions'>;
+
 export type PendingConfirmAction =
-  | { readonly kind: 'load_example' }
+  | { readonly kind: 'load_example'; readonly analysis?: ExampleAnalysis }
   | { readonly kind: 'load_template'; readonly text: string }
   | { readonly kind: 'reset' }
   | { readonly kind: 'mark_sent'; readonly exactText: string; readonly draftRevision: number };
@@ -85,6 +88,8 @@ export interface AddFindingPayload {
 }
 
 export interface AppState {
+  /** Identity of the untouched first analysis. Never saved in the project file. */
+  readonly initialAnalysis?: readonly Finding[];
   readonly activeView: AppView;
   readonly project: Project;
   /** Controlled state for Kalpak's QuestionPanel (UI6). */
@@ -123,10 +128,12 @@ export interface AppState {
 }
 
 export type AppAction =
+  | { readonly type:'APPLY_BRIEF_REVIEW'; readonly base: Project;
+      readonly rows: readonly BriefRow[]; readonly keep: readonly string[] }
   | { readonly type: 'NAVIGATE_VIEW'; readonly view: AppView }
   | { readonly type: 'SET_DRAFT_TEXT'; readonly text: string }
   | { readonly type: 'REVIEW_INPUT' }
-  | { readonly type: 'REQUEST_LOAD_EXAMPLE'; readonly openWorkspace?: boolean }
+  | { readonly type: 'REQUEST_LOAD_EXAMPLE'; readonly openWorkspace?: boolean; readonly analysis?: ExampleAnalysis }
   | {
       readonly type: 'REQUEST_LOAD_TEMPLATE';
       readonly text: string;
@@ -352,23 +359,23 @@ function invalidatePendingAi(): Pick<
   };
 }
 
-function applySampleFixture(state: AppState, openWorkspace: boolean): AppState {
+function applyExample(state: AppState, openWorkspace: boolean, analysis?: ExampleAnalysis): AppState {
   const nextCounter = state.projectCounter + 1;
   const nextProject: Project = {
     projectId: `proj-${nextCounter}`,
     draftRevision: 1,
     activeRequest: SAMPLE_SOURCE,
-    clauses: SAMPLE_CLAUSES,
+    clauses: analysis?.clauses ?? SAMPLE_CLAUSES,
     reply: null,
-    findings: UI1_SAMPLE_FINDINGS,
-    openDecisions: [],
-    decisions: createInitialSampleDecisions(),
+    findings: analysis?.findings ?? UI1_SAMPLE_FINDINGS,
+    openDecisions: analysis?.openDecisions ?? [],
+    decisions: analysis ? {} : createInitialSampleDecisions(),
     questions: [],
     lastCopy: null,
     sentCopy: null,
   };
 
-  return {
+  const base: AppState = {
     ...state,
     ...invalidatePendingAi(),
     activeView: openWorkspace ? 'workspace' : state.activeView,
@@ -386,9 +393,13 @@ function applySampleFixture(state: AppState, openWorkspace: boolean): AppState {
     validationError: null,
     pendingConfirm: null,
     projectCounter: nextCounter,
-    announcement:
+    announcement: analysis ? 'Example analysed using the same checks as a pasted request.' :
       'Loaded the fictional sample request with documented UI1 fixtures F01, F03 and F04. This is sample data, not live analysis.',
   };
+  if (!analysis) return base;
+  const analyzed = appReducer(base,{type:'APPLY_ANALYSIS_RESULT',...analysis});
+  return appReducer(analyzed,{type:'SYNC_QUESTION_DECISIONS',resetMode:true,
+    decisions:toQuestionDecisions(analysis)});
 }
 
 function applyTemplateText(
@@ -459,6 +470,14 @@ function nextCounterAfterIds(
     }
   }
   return next;
+}
+
+export function canRefineInitialDraft(state: AppState) {
+  const p = state.project;
+  return state.initialAnalysis === p.findings && !p.reply && !p.lastCopy && !p.sentCopy &&
+    !state.replyText && state.questionState?.mode !== 'manual' &&
+    !Object.keys(state.questionState?.edits ?? {}).length &&
+    Object.values(p.decisions).every(d => d.acceptState === 'Pending' && d.agreementState === 'Unverified');
 }
 
 export function appReducer(state: AppState, action: AppAction): AppState {
@@ -575,11 +594,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       if (hasWorkToProtect(state)) {
         return {
           ...state,
-          pendingConfirm: { kind: 'load_example' },
+          pendingConfirm: { kind: 'load_example', ...(action.analysis ? {analysis:action.analysis} : {}) },
         };
       }
 
-      return applySampleFixture(state, openWorkspace);
+      return applyExample(state, openWorkspace, action.analysis);
     }
 
     case 'REQUEST_LOAD_TEMPLATE': {
@@ -632,7 +651,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return state;
       }
       if (state.pendingConfirm.kind === 'load_example') {
-        return applySampleFixture(state, true);
+        return applyExample(state, true, state.pendingConfirm.analysis);
       }
       if (state.pendingConfirm.kind === 'load_template') {
         return applyTemplateText(state, state.pendingConfirm.text, true);
@@ -1447,6 +1466,37 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       };
     }
 
+    case 'APPLY_BRIEF_REVIEW': {
+      const p = state.project;
+      if (p !== action.base || !p.activeRequest || p.activeRequest.originalText !== state.draftText ||
+          !action.rows.length || p.reply || state.replyText) return state;
+      const fresh = canRefineInitialDraft(state);
+      const protectedIds = new Set(p.openDecisions.filter(d => d.hasConflict).flatMap(d => d.affectedFindingIds));
+      const kept = p.findings.filter(f => !fresh || f.kind === 'exclusion' || protectedIds.has(f.findingId) ||
+        action.keep.includes(f.findingId));
+      const keepIds = new Set(kept.map(f => f.findingId));
+      const incoming = action.rows.map(r => r.finding);
+      if (incoming.some(f => p.findings.some(old => old.findingId === f.findingId))) return state;
+      const findings = [...kept, ...incoming];
+      const openDecisions = [
+        ...p.openDecisions.filter(d => d.affectedFindingIds.every(id => keepIds.has(id))),
+        ...action.rows.flatMap(row => row.decision ? [row.decision] : []),
+      ];
+      const decisions = Object.fromEntries(findings.map(f => [f.findingId, p.decisions[f.findingId] ?? {
+        findingId:f.findingId, reviewedRevision:f.findingRevision, acceptState:'Pending' as const,
+        agreementState:'Unverified' as const, dependencyIds:[], conflictEvidence:[],
+      }]));
+      const draftRevision = p.draftRevision + 1;
+      const questionDecisions = toQuestionDecisions({findings,openDecisions});
+      const questionState = fresh || !state.questionState
+        ? createQuestionState(questionDecisions,draftRevision)
+        : reduceQuestionSelection(state.questionState,{type:'decisionsChanged',decisions:questionDecisions,draftRevision});
+      return {...state, ...invalidatePendingAi(), initialAnalysis:undefined,
+        project:{...p, findings, decisions, openDecisions, draftRevision, questions:toSharedQuestions(questionState)},
+        questionDecisions, questionState, selectedFindingId:incoming[0]!.findingId,
+        lastCopyStatus:'idle', announcement:'Applied reviewed items. Check the brief and questions before copying.'};
+    }
+
     case 'APPLY_ANALYSIS_RESULT': {
       const nextDecisions: Record<string, typeof state.project.decisions[string]> = {};
       for (const finding of action.findings) {
@@ -1472,6 +1522,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           openDecisions: action.openDecisions,
           decisions: nextDecisions,
         },
+        initialAnalysis: action.findings,
         selectedFindingId: action.findings[0]?.findingId ?? null,
       };
     }

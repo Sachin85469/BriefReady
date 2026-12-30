@@ -83,6 +83,11 @@ export interface RecoveryAdapter {
 
 export interface ReviewApiAdapter {
   readonly available: boolean;
+  submitBrief?(request: AiRequest, passages: readonly string[], signal: AbortSignal): Promise<{
+    readonly status: 'ok' | 'timeout' | 'rate_limited' | 'unavailable' | 'refused' | 'error';
+    readonly suggestions: readonly unknown[];
+    readonly rejected?: number;
+  }>;
   checkReadiness(): Promise<boolean>;
   submitMaskedReview(request: AiRequest, maskedText: string, signal?: AbortSignal): Promise<{
     readonly status: 'ok' | 'timeout' | 'rate_limited' | 'unavailable' | 'refused' | 'error';

@@ -18,6 +18,7 @@ from .models import (
     ServiceConfig,
 )
 from .provider import ReviewProvider
+from .brief import validate_brief
 from .validation import (
     NoBodyLogFilter,
     SlidingWindowRateLimiter,
@@ -286,7 +287,8 @@ class ReviewService:
             )
 
         # 9. Validate every suggestion independently against submitted masked clauses.
-        accepted, rejected, rejected_count = validate_provider_response_with_count(
+        validate_output = validate_brief if req.mode == "brief" else validate_provider_response_with_count
+        accepted, rejected, rejected_count = validate_output(
             outcome.suggestions,
             req,
             self.config,

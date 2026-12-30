@@ -353,9 +353,10 @@ def validate_review_request(
     if type(parsed) is not dict:
         return _err("invalid_body_type", "Request body must be a JSON object.", 400)
 
+    brief = parsed.get("mode") == "brief"
     top_key_error = _check_exact_object_keys(
         parsed,
-        ALLOWED_TOP_LEVEL_REQUEST_KEYS,
+        ALLOWED_TOP_LEVEL_REQUEST_KEYS | {"mode"} if brief else ALLOWED_TOP_LEVEL_REQUEST_KEYS,
         "missing_field",
         "Request is missing one or more required fields.",
     )
@@ -416,7 +417,7 @@ def validate_review_request(
         return _err("invalid_clauses", "Clauses must be provided as a list.", 400)
     if len(raw_clauses) == 0:
         return _err("empty_clauses", "At least one approved masked clause is required.", 400)
-    if len(raw_clauses) > config.max_clauses:
+    if len(raw_clauses) > (120 if brief else config.max_clauses):
         return _err("too_many_clauses", "Number of clauses exceeds the allowed limit.", 400)
 
     validated_clauses: list[MaskedClause] = []
@@ -445,7 +446,7 @@ def validate_review_request(
             return _err("invalid_clause", "Clause text must be a string.", 400)
         if _has_lone_surrogate(text):
             return _err("invalid_clause", "Clause text must use valid Unicode characters.", 400)
-        if len(text) > config.max_clause_chars:
+        if len(text) > (20_000 if brief else config.max_clause_chars):
             return _err("clause_too_long", "Clause text exceeds the allowed character limit.", 400)
         if _CLAUSE_CONTROL_OR_BIDI_RE.search(text) is not None:
             return _err("invalid_clause", "Clause text contains disallowed control characters.", 400)
@@ -465,6 +466,9 @@ def validate_review_request(
 
         validated_clauses.append(MaskedClause(clause_id=clause_id, text=text))
 
+    if brief and sum(len(c.text) for c in validated_clauses) > 20_000:
+        return _err("request_too_long", "Masked request exceeds the analysis limit.", 413)
+
     return (
         ReviewRequest(
             request_id=request_id,
@@ -474,6 +478,7 @@ def validate_review_request(
             source_revision=parsed["source_revision"],
             clauses=tuple(validated_clauses),
             declarations=declarations,
+            mode="brief" if brief else "passage",
         ),
         None,
         200,
@@ -616,6 +621,10 @@ def build_model_payload(request: ReviewRequest, config: ServiceConfig) -> dict[s
     """Build the minimized outbound model payload with store=False enforced."""
     if type(config.store) is not bool or config.store is not False:
         raise ValueError("Outbound model payload requires store=False.")
+    if request.mode == "brief":
+        from .brief import BRIEF_INSTRUCTION
+        return {"store": False, "mode": "brief", "system_instruction": BRIEF_INSTRUCTION,
+                "clauses": [{"clause_id": c.clause_id, "text": c.text} for c in request.clauses]}
     return {
         "store": False,
         "system_instruction": SYSTEM_INSTRUCTION,

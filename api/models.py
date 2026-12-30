@@ -233,6 +233,7 @@ class ReviewRequest:
     source_revision: int
     clauses: tuple[MaskedClause, ...]
     declarations: EligibilityDeclarations
+    mode: Literal["passage", "brief"] = "passage"
 
 
 @dataclass(frozen=True)
@@ -274,6 +275,19 @@ class ValidatedSuggestion:
             "note": self.note,
             "requires_human_review": True,
         }
+
+
+@dataclass(frozen=True, kw_only=True)
+class BriefSuggestion(ValidatedSuggestion):
+    status: str
+    kind: str
+    owner: str
+    release: str
+    question: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**super().to_dict(), "status": self.status, "kind": self.kind,
+                "owner": self.owner, "release": self.release, "question": self.question}
 
 
 @dataclass(frozen=True)

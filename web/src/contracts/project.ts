@@ -125,6 +125,8 @@ export interface Finding {
 }
 
 export interface OpenDecision {
+  /** Specific wording approved with a full-request analysis, before any user edits. */
+  readonly suggestedQuestion?: string;
   readonly decisionId: string;
   readonly affectedFindingIds: readonly string[];
   readonly affectedFindingRevisions: Readonly<Record<string, number>>;

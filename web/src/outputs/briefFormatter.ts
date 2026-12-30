@@ -399,7 +399,9 @@ export function formatBrief(project: Project): string {
     );
   }
   if (excludedLines.length > 0) {
-    sections.push(['Excluded from launch:', ...excludedLines].join('\n'));
+    const launch = !project.activeRequest ||
+      /\b(?:launch|go live|website|site|login|sign[ -]?in)\b/i.test(project.activeRequest.originalText);
+    sections.push([launch ? 'Excluded from launch:' : 'Excluded from scope:', ...excludedLines].join('\n'));
   }
   if (openLines.length > 0) {
     sections.push(['Open items to confirm:', ...openLines].join('\n'));

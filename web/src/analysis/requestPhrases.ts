@@ -14,7 +14,7 @@ const heading = /^(?:(?:website|app|project|core|required|key|requested|main|mus
 const bullet = /^\s*(?:[-*•–—]|\d+[.)])\s+/u;
 const lookingFor = /^(?:(?:i['’]m|we['’]re|we are|i am)\s+)?(?:looking|searching)\s+(?:for|to)\s+/i;
 const request = /^(?:(?:we|i|our team|the client|(?:our|my|the)\s+[\p{L}-]+(?:\s+[\p{L}-]+)?)(?:['’]d like|\s+(?:would like|wants?|needs?|requires?))(?:\s+(?:you\s+)?to)?|(?:it|we|the (?:site|website|app|system|platform))\s+(?:should|must|needs? to|shall|will)\s+(?:have|include|offer|support|provide|feature|contain|show|display|allow|enable)|(?:must|should)\s+(?:have|include|support)|(?:can|could|would|will)\s+you|(?:need|want|require)s?)\s+/iu;
-const action = /^(?:edit|produce|write|compose|record|film|animate|translate|prepare|redesign|illustrate|draft|print|format|convert|export|automate|generate|organize|organise|analy[sz]e|add|include|implement|build|create|develop|design|integrate|support|enable|provide|set up|make|deliver|offer|show|display|install|incorporate|give us)\s+/i;
+const action = /^(?:clean(?: up)?|restore|repair|mix|transcribe|proofread|digitize|digitise|edit|produce|write|compose|record|film|animate|translate|prepare|redesign|illustrate|draft|print|format|convert|export|automate|generate|organize|organise|analy[sz]e|add|include|implement|build|create|develop|design|integrate|support|enable|provide|set up|make|deliver|offer|show|display|install|incorporate|give us)\s+/i;
 const actor = /^(?:[\p{L}-]+(?:\s+[\p{L}-]+)?\s+(?:must|should|can|need to|shall)\s+(?:be able to\s+)?|(?:let|allow|enable)\s+[\p{L}-]+\s+(?:to\s+)?)/iu;
 const container = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|shop|system|tool|project|solution|service|product|it)(?:\s*:\s*|\s+(?:(?:that|which)\s+)?(?:includes?|features?|offers?|supports?|has|with|featuring|containing|lets?|allows?|where|needs?|to)\s+)/i;
 const containerContext = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|shop|system|tool|project|portfolio)\b/i;
@@ -90,7 +90,7 @@ export function requestPhrases(text: string, inList: boolean): RequestPhrase[] {
     if (lead) part = part.slice(lead[0].length).replace(/^please\s+/i, '');
     const verb = action.exec(part);
     const ability = actor.test(part) && !/^(?:it|we|you|i|they|this|that)\s/i.test(part);
-    if (verb && !ability && !/^(?:edit|translate|convert|automate|redesign|format|export|analy[sz]e)\b/i.test(verb[0])) part = part.slice(verb[0].length);
+    if (verb && !ability && !/^(?:clean|restore|repair|mix|transcribe|proofread|digitize|digitise|edit|translate|convert|automate|redesign|format|export|analy[sz]e)\b/i.test(verb[0])) part = part.slice(verb[0].length);
     const wrapper = container.exec(part) ?? (containerContext.test(part) && withDetails.exec(part));
     if (wrapper) {
       part = part.slice(wrapper.index + wrapper[0].length);

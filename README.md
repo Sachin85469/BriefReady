@@ -2,7 +2,7 @@
 
 **TechBloom · CodeOfDuty Hackathon — Round 2 (The Build)**
 
-BriefReady is a privacy-first pre-quote brief-review web app for freelance web developers and small studios. Paste a vague client website request and get an editable scope brief that separates **Confirmed**, **Unclear**, **Missing**, and **Excluded** items — backed by exact source quotations, an accepted deliverables checklist, prioritised editable client questions, and single-reply change/conflict comparison.
+BriefReady helps freelancers and small studios scope a job before quoting. Paste a client request to create an editable brief with **Confirmed**, **Unclear**, **Missing**, and **Excluded** items. Check the source wording, approve deliverables, edit the questions and compare a follow-up reply. The local rules have the most coverage for web projects. Optional Gemini review considers the full request across different kinds of work.
 
 No account, login, or server call is required.
 
@@ -18,7 +18,7 @@ No account, login, or server call is required.
 ## 60-Second Judge Walkthrough
 
 1. Open https://briefready-techbloom.arrivaa.tech/ and click **Create a brief**.
-2. Paste any unfamiliar website request (or open a labelled fictional example) and click **Review request**.
+2. Paste a client request (or open a labelled fictional example) and click **Review request**.
    - Example: `We need a website with a menu, table booking, and a map. It should have a WhatsApp button and a product gallery. We will supply photos but please source the photos. No login. Our volunteers usually work on Sundays.`
 3. In **Review**, click any finding to highlight its exact UTF-16 phrase inside the verbatim client message. Confirmed launch exclusions (e.g., `No login`) and `Missing` items (which never carry invented quotes) cannot be accepted as deliverable tasks.
 4. Edit or add findings manually (including unmatched sentences), accept only the deliverables you want to commit to, and review the prioritised **Client questions** / **Before you quote** panel (up to 3 selected, keyboard-swappable, editable, with focus links back to findings).
@@ -30,9 +30,11 @@ No account, login, or server call is required.
 
 ## Architecture & Repository Layout
 
-The core workflow runs in the browser as a React and TypeScript app. The optional Python service checks selected excerpts. The ordinary request, review, edit, reply, export and copy steps require no API. Tab recovery is opt-in for reviewed work. It excludes private notes, permissions and typing that has not yet been reviewed.
+The core workflow runs in the browser as a React and TypeScript app. The optional Python service checks a masked request or an individual passage. The ordinary request, review, edit, reply, export and copy steps require no API. Tab recovery is opt-in for reviewed work. It excludes private notes, permissions and typing that has not yet been reviewed.
 
-> **Optional Gemini review** The Firebase app connects to a separate FastAPI service on Vercel. Open **Privacy → Check availability** after reviewing a request. Choose one passage, check the masked preview and grant permission for that review. Suggestions require human approval. If the service is unavailable, the rest of the app still works locally.
+> **Optional Gemini review** Start with **Review request** for an immediate local draft. In **Review**, choose **Review full request with Gemini** to preview the masked request. Hide any remaining personal or confidential details, confirm permission and select **Analyze masked request**. Check the proposed items and questions alongside the local items to keep. Applying the selection leaves new tasks pending. After adding a client reply, use **Privacy → Check availability** to review an individual request or reply passage. Both paths require separate consent. The editor works without the API.
+
+Full-request analysis uses the same server-side `POST /review` with `mode: "brief"`. Only the approved request passages and review metadata go to the API. No replies, private notes, original project names or previous drafts are included. Keep the frontend and backend on matching versions, including `api/brief.py`. A review accepts at most 120 passages within the 20,000-character editor limit and 32 KiB wire limit. The app offers individual review when the request cannot fit. Up to 16 verified proposals are shown, so check the original text for omissions. A quote proves where words appear, not what the client intended. Approval of a task is always separate.
 
 ```text
 web/src/
