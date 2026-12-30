@@ -4,6 +4,7 @@ export interface WorkspaceExtraDict {
   readonly deferLabel: string;
   readonly deferredStatus: string;
   readonly addRequirement: string;
+  readonly reviewUnmatched: string;
   readonly editLabel: string;
   readonly saveChanges: string;
   readonly cancelLabel: string;
@@ -102,6 +103,7 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     deferLabel: 'Defer',
     deferredStatus: 'Deferred',
     addRequirement: 'Add item',
+    reviewUnmatched: 'No matching item. Review this text manually',
     editLabel: 'Edit',
     saveChanges: 'Save changes',
     cancelLabel: 'Cancel',
@@ -199,6 +201,7 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     deferLabel: 'बाद में देखें',
     deferredStatus: 'स्थगित',
     addRequirement: 'नया बिंदु जोड़ें',
+    reviewUnmatched: 'कोई संबंधित बिंदु नहीं मिला। इस हिस्से की जाँच करें',
     editLabel: 'संपादित करें',
     saveChanges: 'बदलाव सहेजें',
     cancelLabel: 'रद्द करें',
@@ -296,6 +299,7 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     deferLabel: 'नंतर पहा',
     deferredStatus: 'स्थगित',
     addRequirement: 'नवीन मुद्दा जोडा',
+    reviewUnmatched: 'संबंधित मुद्दा सापडला नाही. हा मजकूर स्वतः तपासा',
     editLabel: 'संपादित करा',
     saveChanges: 'बदल जतन करा',
     cancelLabel: 'रद्द करा',

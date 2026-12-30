@@ -1,0 +1,104 @@
+/**
+ * Extract the objects of requests, independently of the product vocabulary.
+ * Offsets always point into the untouched clause. Domain rules still own
+ * dates, counts, access, money, assets and other specialised fields.
+ */
+export interface RequestPhrase {
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+  readonly tentative: boolean;
+}
+
+const heading = /^(?:(?:website|app|project|core|required|key|requested|main|must[- ]have)\s+)?(?:features?|functionality|requirements?|deliverables?|scope|must[- ]haves?|please include|we need|include)\s*(?::|-|include\b|are\b)\s*/i;
+const bullet = /^\s*(?:[-*•–—]|\d+[.)])\s+/u;
+const lookingFor = /^(?:(?:i['’]m|we['’]re|we are|i am)\s+)?(?:looking|searching)\s+(?:for|to)\s+/i;
+const request = /^(?:(?:we|i|our team|the client)(?:['’]d like|\s+(?:would like|want|need|require))(?:\s+(?:you\s+)?to)?|(?:it|we|the (?:site|website|app|system|platform))\s+(?:should|must|needs? to|shall|will)\s+(?:have|include|offer|support|provide|feature|contain|show|display|allow|enable)|(?:must|should)\s+(?:have|include|support)|(?:can|could|would|will)\s+you|(?:need|want|require)s?)\s+/i;
+const action = /^(?:add|include|implement|build|create|develop|design|integrate|support|enable|provide|set up|make|deliver|offer|show|display|install|incorporate|give us)\s+/i;
+const actor = /^(?:[\p{L}-]+(?:\s+[\p{L}-]+)?\s+(?:must|should|can|need to|shall)\s+(?:be able to\s+)?|(?:let|allow|enable)\s+[\p{L}-]+\s+(?:to\s+)?)/iu;
+const container = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|system|tool|project|solution|service|product|it)(?:\s*:\s*|\s+(?:(?:that|which)\s+)?(?:includes?|features?|offers?|supports?|has|with|featuring|containing|lets?|allows?|where|needs?|to)\s+)/i;
+const containerContext = /\b(?:website|site|portal|storefront|platform|dashboard|application|app|page|store|system|tool|project|portfolio)\b/i;
+const withDetails = /\s+(?:with|including|featuring|that includes|that supports|where)\s+/i;
+const descriptive = /\b(?:current|existing|old|previous|live|legacy)\s+(?:website|site|app|system|page|store|platform)\s+(?:has|had|already|supports?|offers?|includes?|with)\b/i;
+const clientAction = /^(?:we|i|they|our team)(?:(?:['’]ll|['’]ve)\s+|\s+(?:have|will|can|already|supply|provide|send)\b)/i;
+const indirectAsk = /\b(?:please|kindly)\s+(?=(?:include|create|add|build|design|integrate|implement|set up|enable)\b)/i;
+const introducesList = /\b(?:website|site|project|app|platform|brief|launch|release|version|phase)\b/i;
+const negative = /\b(?:no|not|never|without|exclude|omit|skip|don['’]?t|won['’]?t|shouldn['’]?t|can['’]?t|avoid|instead of|except)\b/i;
+const metadata = /\b(?:today|tomorrow|asap|urgent(?:ly)?|quickly|soon|spend|fees?|licen[cs]es?|hosting|hosted|deadline|revisions?|approval|approver|sign[- ]off|reference|logo files|final (?:text|copy|content)|existing|currently|already|please advise|how much|what it costs)\b/i;
+const estimate = /\b(?:quotes?|budget|costs?|price|estimates?)\b(?!\s+(?:calculator|builder|generator|tracker|filter|range|slider|list|comparison|table|estimator|request|form|tool|page|widget)\b)/i;
+const asset = /\b(?:photos?|pictures?|assets?|banners?|images?|photography|shots?)\b(?!\s+(?:gallery|galleries|carousel|upload|uploader|editor|viewer|search|slider|picker|library|page|grid|tool|album|sharing|management)\b)/i;
+const filler = /^(?:it|this|that|something|anything|everything|help|all|none|both|more|later|you|us|a|the|some|as well|asap|thanks?|please|to|to be confirmed|tbd|what|how|when|why|where|who|do|whether|please let|let me know|send|supply|find|provide|handle|pay|confirm|discuss|decide|tell|know|check if|make sure|ensure|arrange hosting|launch|go live|finish|done|ready|we|i|they|he|she|our team|my team)\b/i;
+const timing = /\s+(?:at launch|for (?:the )?launch|in (?:v[12]|phase \d+)|later|eventually|after launch|asap|quickly|urgently|by (?:\d|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|only if|if|unless|subject to|provided that|depending on|before launch|as well|please)\b/i;
+
+export function startsFeatureList(text: string): boolean {
+  const match = heading.exec(text.trim());
+  return match !== null && match[0].length === text.trim().length;
+}
+
+export function isListItem(text: string): boolean {
+  return bullet.test(text);
+}
+
+export function requestPhrases(text: string, inList: boolean): RequestPhrase[] {
+  const phrases: RequestPhrase[] = [];
+  // A conjunction only continues an active request. A new verb may restart
+  // it after a contrast, e.g. "no chat, but include an appointment finder".
+  const postRequest = /\s+(?:is|are)\s+(?:needed|requested|required|mandatory|essential)[.!]?\s*$/i;
+  let active = inList || postRequest.test(text);
+  let cautious = /\?|\b(?:might|maybe|perhaps|possibly|could|consider|optional|if|unless|depending on|subject to|pending|nice to have|ideally|would be nice|either)\b/i.test(text);
+  const separators = /,(?!\d)|;|\s+(?=without\b)|\s+(?:and|or|plus|but|however|also|as well as)\s+|\s+[&+]\s+|$/gi;
+  let next = 0;
+  let previous = '';
+  for (const separator of text.matchAll(separators)) {
+    const start = next;
+    next = separator.index + separator[0].length;
+    const connector = previous;
+    previous = separator[0].trim().toLowerCase();
+    let part = text.slice(start, separator.index).trim().replace(/[.!?]+$/, '').trim();
+    if (!part) continue;
+    if (/^(?:but|however)\b/i.test(part) || connector === 'but' || connector === 'however') active = false;
+    part = part.replace(/^(?:but|however|and|or|also|plus)\s+/i, '');
+    const isBullet = isListItem(part);
+    part = part.replace(bullet, '').replace(/^(?:please|kindly|also|maybe|perhaps|ideally)\s+/i, '');
+    if (negative.test(part) || clientAction.test(part) || descriptive.test(part)) {
+      active = false;
+      continue;
+    }
+    if (active) part = part.replace(/^(?:with|including|featuring)\s+/i, '');
+    const ask = indirectAsk.exec(part);
+    if (ask && introducesList.test(part.slice(0, ask.index))) {
+      part = part.slice(ask.index + ask[0].length);
+    }
+    const listHeading = heading.exec(part);
+    if (listHeading) part = part.slice(listHeading[0].length);
+    const lead = request.exec(part) ?? lookingFor.exec(part);
+    if (lead) part = part.slice(lead[0].length).replace(/^please\s+/i, '');
+    const verb = action.exec(part);
+    const ability = actor.test(part) && !/^(?:it|we|you|i|they|this|that)\s/i.test(part);
+    if (verb && !ability) part = part.slice(verb[0].length);
+    const wrapper = container.exec(part) ?? (containerContext.test(part) && withDetails.exec(part));
+    if (wrapper) {
+      part = part.slice(wrapper.index + wrapper[0].length);
+    }
+    if (lead || verb || listHeading || ability || isBullet || wrapper) {
+      active = true;
+    } else if (!active) {
+      continue;
+    }
+    if (isBullet && !inList && !lead && !verb && !listHeading) cautious = true;
+    // "Visitors can browse" could describe an existing capability.
+    if (ability && /\bcan\b/i.test(part)) cautious = true;
+    part = part.replace(postRequest, '').split(timing, 1)[0]!.trim().replace(/^(?:a|an|the)\s+/i, '');
+    if (part.length < 2 || part.length > 100 || part.split(/\s+/).length > 12 ||
+        !/\p{L}/u.test(part) || /[@<>{}=:$₹£€]|https?:|www\.|\d{6}/i.test(part) ||
+        filler.test(part) || metadata.test(part) || estimate.test(part) || asset.test(part) || negative.test(part)) continue;
+    // The phrase is always a literal slice, even with repeated text and emoji.
+    const offset = text.slice(start, separator.index).lastIndexOf(part);
+    if (offset < 0) continue;
+    phrases.push({
+      text: part, start: start + offset, end: start + offset + part.length,
+      tentative: cautious || previous === 'or' || connector === 'or',
+    });
+  }
+  return phrases;
+}

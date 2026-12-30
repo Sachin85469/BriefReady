@@ -95,6 +95,33 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('links each requested feature separately and leaves unmatched text for explicit manual review', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getAllByRole('button', { name: /create a brief/i })[0]!);
+    const unmatched = 'Our volunteers usually work on Sundays.';
+    fireEvent.change(screen.getByLabelText(/client message/i), {
+      target: { value: 'Add a shift planner and a tool library. ' + unmatched },
+    });
+    await user.click(screen.getByRole('button', { name: /review request/i }));
+    for (const term of ['Shift planner', 'Tool library']) {
+      await user.click(screen.getByRole('button', { name: 'Show ' + term }));
+      expect(document.querySelector('mark.exact-highlight')?.textContent).toBe(term.toLowerCase());
+    }
+    await user.click(screen.getByRole('button', { name: /review this text manually/i }));
+    expect(screen.getByLabelText('Title')).toHaveFocus();
+    expect(screen.getByLabelText('Details')).toHaveValue(unmatched);
+    expect(screen.getByLabelText('Evidence status')).toHaveValue('Unclear');
+    expect(screen.getByLabelText('Type')).toHaveValue('fact');
+    fireEvent.change(screen.getByLabelText('Title'), { target: {value: 'Volunteer schedule'} });
+    await user.click(within(document.querySelector('form.inline-form-box') as HTMLElement)
+      .getByRole('button', {name: 'Add item'}));
+    const added = findDecisionCard(/Volunteer schedule/);
+    expect(within(added).queryByRole('button', {name: /^Accept\b/i})).toBeNull();
+    await user.click(within(added).getByRole('button', { name: /view in message/i }));
+    expect(document.querySelector('mark.exact-highlight')?.textContent).toBe(unmatched);
+  });
+
   it('runs real analysis on a different example request (Bakery website) with zero fake walkthrough findings', async () => {
     const user = userEvent.setup();
     render(<App />);

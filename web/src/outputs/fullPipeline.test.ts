@@ -891,6 +891,23 @@ describe('Full Pipeline End-to-End Integration (ZERO mocks: analysis -> question
   });
 
   describe('4. Unmatched & conditional cases round-trip end-to-end', () => {
+    it('preserves independently accepted features and a disputed asset across a file round trip', () => {
+      const built = buildAnalyzedProject(
+        'proj-novel-features',
+        'Build a site with a mural finder and a studio directory. We will supply photos but please source the photos.',
+        { acceptPredicate: (f) => f.subject === 'Mural finder' },
+      );
+      const { before, imported } = roundTripAndAssertByteIdentical(
+        built.project, built.selectedQuestions,
+      );
+      expect(before.checklist).toContain('Mural finder');
+      expect(before.checklist).not.toMatch(/Studio directory|photos/i);
+      expect(before.brief).toContain('Studio directory');
+      expect(before.brief).not.toMatch(/studio directory: studio directory/i);
+      expect(imported.project.openDecisions.find((d) => d.hasConflict)?.affectedFindingIds).toHaveLength(2);
+      expect(built.selectedQuestions[0]?.wording).toMatch(/photos|images/i);
+    });
+
     it('DEV-02 (+ mutated five -> seven): preserves page counts, excludes login from checklist, keeps Missing budget empty', () => {
       const base = buildAnalyzedProject('proj-dev02-five', DEV02_BASE_REQUEST, {
         acceptPredicate: (f) => f.unit === 'pages',
