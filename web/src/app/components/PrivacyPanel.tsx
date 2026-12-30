@@ -1,3 +1,6 @@
+import { OptionalReview } from './OptionalReview';
+import type { ReviewApiAdapter } from '../integration/adapters';
+import type { AddFindingPayload } from '../state/reducer';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Download, Info, ShieldCheck, Upload, X } from 'lucide-react';
 import type { Project } from '../../contracts';
@@ -100,6 +103,8 @@ function readFileBytes(file: File): Promise<ArrayBuffer> {
 
 interface PrivacyPanelProps {
   readonly state: AppState;
+  readonly reviewApi?: ReviewApiAdapter;
+  readonly onAdd?: (finding: AddFindingPayload) => void;
   readonly recoveryAdapter: RecoveryAdapter;
   readonly onMaskedTextChange: (text: string) => void;
   readonly onConsentChange: (granted: boolean) => void;
@@ -109,6 +114,7 @@ interface PrivacyPanelProps {
 
 export function PrivacyPanel({
   state,
+  reviewApi, onAdd,
   recoveryAdapter,
   onMaskedTextChange,
   onConsentChange,
@@ -189,7 +195,7 @@ export function PrivacyPanel({
     setImportSuccess(false);
     let url: string | null = null;
     try {
-      const serialized = recoveryAdapter.serializePublicProject(state.project);
+      const serialized = recoveryAdapter.serializePublicProject({ ...state.project, replyChanges: state.replyChanges });
       const blob = new Blob([serialized], { type: 'application/json' });
       url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -268,7 +274,7 @@ export function PrivacyPanel({
       </div>
 
       {/* API availability / error disclosure */}
-      {apiMessage && (
+      {!reviewApi?.available && apiMessage && (
         <div className="inline-info inline-info--example" role="status">
           <Info size={17} aria-hidden="true" />
           <span>{apiMessage}</span>
@@ -283,7 +289,14 @@ export function PrivacyPanel({
         </div>
       )}
 
-      {/* Optional masked preview & unchecked-by-default consent */}
+      {reviewApi?.available && onAdd ? (
+        state.draftText !== state.project.activeRequest?.originalText ||
+          state.replyText !== (state.project.reply?.originalText ?? '') ?
+          <p className="decision-note">Review your request and save any changed reply before optional Gemini review.</p> :
+          <OptionalReview key={[state.project.projectId, state.project.draftRevision,
+            state.project.activeRequest?.sourceRevision, state.project.reply?.sourceRevision,
+            state.nextRequestCounter].join(':')} project={state.project} api={reviewApi} onAdd={onAdd} />
+      ) : (
       <section className="ws-surface workspace-stack">
         <div className="field-group">
           <label htmlFor="masked-preview-input">{tx.maskPreviewLabel}</label>
@@ -308,6 +321,7 @@ export function PrivacyPanel({
           <span>{tx.consentCheckbox}</span>
         </label>
       </section>
+      )}
 
       {/* Dismissible optional suggestions (never auto-modify accepted work) */}
       {state.pendingSuggestions.length > 0 && (

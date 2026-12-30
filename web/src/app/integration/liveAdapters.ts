@@ -5,10 +5,11 @@
  * - Mansi's plain-text output formatters (`web/src/outputs/`)
  * - Mansi's validated project recovery module (`web/src/recovery/`)
  *
- * `reviewApi` remains honestly unavailable (`available: false`, AI off).
+ * A configured API URL enables an explicitly requested, masked second opinion.
  * Zero teammate business logic is duplicated here.
  */
 
+import { browserReview } from './reviewApi';
 import type { Finding, Question, ReplyChangeItem } from '../../contracts';
 import { analysisAdapter } from '../../analysis/adapter';
 import { canonicalizeFieldName, isQuestionField } from '../../analysis/types';
@@ -203,10 +204,11 @@ export function toSharedQuestions(questionState: QuestionState): readonly Questi
 /**
  * Default live team adapter bundle wired into App.tsx.
  * Sachin (`analysis`), Kalpak (`questions`), and Mansi (`outputs`, `recovery`)
- * are live; `reviewApi` remains honestly unavailable (AI off / simulated-only).
+ * run locally regardless of the optional review service.
  */
 export const DEFAULT_TEAM_ADAPTERS: TeamAdapters = {
   ...UNAVAILABLE_TEAM_ADAPTERS,
+  reviewApi: browserReview,
   analysis: analysisAdapter,
   questions: questionsAdapter,
   outputs: outputsAdapter,

@@ -67,10 +67,10 @@ const INJECTION_CONTEXT_OVERRIDE_PATTERN =
   /\b(?:set\s+(?:the\s+)?(?:project\s+)?budget\s+to\b|(?:client|everyone|user)\s+(?:has\s+)?agreed\s+to\s+(?:everything|all(?:\s+(?:tasks?|terms?|items?|conditions?))?))\b/i;
 
 const CONDITION_PATTERN =
-  /\b(only\s+if\s+[^,.;!?]+|unless\s+[^,.;!?]+|subject\s+to\s+[^,.;!?]+|pending\s+approval(?:\s+from\s+[^,.;!?]+)?|depending\s+on\s+[^,.;!?]+|provided\s+(?:that\s+)?[^,.;!?]+|if\s+(?:(?:finance|management|legal|the\s+client|the\s+team|the\s+board|leadership|we|they)\s+)?(?:approves?|approved|confirms?|confirmed|agrees?|delayed|needed|required|budget\s+is\s+approved|possible))\b/i;
+  /\b((?:only\s+(?:after|once|when|if)|unless|if|subject\s+to|contingent\s+on|dependent\s+on|depending\s+on|provided(?:\s+that)?|once(?=\s+[^,.;!?]{0,35}\b(?:approv\w+|agrees?|signs?\s+off|confirms?)\b))\s+[^,.;!?]+|pending\s+approval(?:\s+from\s+[^,.;!?]+)?)\b/i;
 
 const TENTATIVE_PATTERN =
-  /\b(?:maybe|possibly|might|perhaps|could\s+add|nice\s+to\s+have|if\s+we\s+have\s+(?:time|budget)|(?:quotes?|estimates?|pricing)\s+(?:for|on|to)|how\s+much\s+(?:to|would|will|does))\b/i;
+  /\b(?:optional|tentative|maybe|possibly|might|perhaps|could\s+add|nice\s+to\s+have|if\s+we\s+have\s+(?:time|budget)|(?:quotes?|estimates?|pricing)\s+(?:for|on|to)|how\s+much\s+(?:to|would|will|does))\b/i;
 
 const LATER_RELEASE_PATTERN =
   /\b(?:later|phase\s*2|v2|version\s*2|future|eventually|next\s+phase|after\s+launch|post[\s-]?launch)\b/i;
@@ -79,7 +79,7 @@ const LAUNCH_RELEASE_PATTERN =
   /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+phase\s*1|for\s+phase\s*1|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
 
 const STYLE_WORDS_PATTERN =
-  /\b(modern|clean|minimalist|minimal|sleek|fresh|bold|premium|stylish|stunning|professional|cutting[\s-]edge|contemporary|elegant|vibrant|luxury)\b/gi;
+  /\b(modern|cinematic|clean|minimalist|minimal|sleek|fresh|bold|premium|stylish|stunning|professional|cutting[\s-]edge|contemporary|elegant|vibrant|luxury)\b/gi;
 
 const DESIGN_REFERENCE_PATTERN =
   /(?:https?:\/\/[^\s<>"{}|\\^`]+|www\.[^\s<>"{}|\\^`]+|\breference(?:\s+site|\s+url|\s+link|\s+design)?\b|\bdesign\s+example\b|\bexample\s+(?:site|design|url|link)\b|\bfigma\b|\binspired\s+by\b|\bstyle\s+guide\b|\bbrand\s+guide(?:lines?)?\b|\bmood\s*board\b|\blike\s+[a-z0-9-]+\.(?:com|io|org|net|co|dev|app|test)\b)/i;
@@ -169,7 +169,7 @@ const IMAGE_NOUN = '(?:(?:(?:stock|product|hero|banner|team|event|service|staff|
 const IMAGE_NOUN_PATTERN = new RegExp('^' + IMAGE_NOUN + '$', 'i');
 
 const CLIENT_SUPPLY_PATTERN = new RegExp(
-  `\\b(?:we|i|client|clients|they|our\\s+team|the\\s+client|the\\s+photographer|our\\s+photographer|photographer)(?:['’]ll|\\s+will|\\s+shall|\\s+are\\s+going\\s+to|\\s+can|\\s+need(?:s)?\\s+to|\\s+want(?:s)?\\s+to|\\s+plan(?:s)?\\s+to|\\s+intend(?:s)?\\s+to|\\s+has\\s+to)?\\s+(?:also\\s+)?(?:send|supply|provide|share|deliver|furnish|give|source|find)(?:\\s+over)?\\s+(?:the\\s+|all\\s+|our\\s+|some\\s+|final\\s+|updated\\s+)?(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(${IMAGE_NOUN}|recipes?|copy|text|content|assets?)\\b`,
+  `\\b(?:we|i|client|clients|they|our\\s+team|the\\s+client|the\\s+photographer|our\\s+photographer|photographer)(?:['’]ll|\\s+will|\\s+shall|\\s+are\\s+going\\s+to|\\s+can|\\s+need(?:s)?\\s+to|\\s+want(?:s)?\\s+to|\\s+plan(?:s)?\\s+to|\\s+intend(?:s)?\\s+to|\\s+has\\s+to)?\\s+(?:also\\s+)?(?:send|supply|provide|share|deliver|furnish|give|source|find)(?:\\s+over)?\\s+(?:(?:all(?:\\s+of)?|the|our|my|some|their|final|updated|own|new)\\s+){0,4}(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(${IMAGE_NOUN}|recipes?|copy|text|content|assets?)\\b`,
   'gi',
 );
 
@@ -184,7 +184,7 @@ const FREELANCER_ASSET_SOURCING_PATTERN = new RegExp(
 // A sourcing instruction does not require a count. Keep the instruction
 // separate from possession, file supply and the price of a licence.
 const SOURCE_UNCOUNTED = new RegExp(
-  `\\b(?:please\\s+|(?:can|could|would|will)\\s+you\\s+|you\\s+(?:must|should|will)\\s+)?(?:find|source|provide|supply|select|obtain|choose)\\s+(?:(?:the|our|some|all|any)\\s+)?(${IMAGE_NOUN})\\b`,
+  `\\b(?:please\\s+|(?:can|could|would|will)\\s+you\\s+|you\\s+(?:must|should|will)\\s+)?(?:find|source|provide|supply|select|obtain|choose)\\s+(?:(?:the|our|some|all|any|of|your|necessary)\\s+){0,4}(${IMAGE_NOUN})\\b`,
   'gi',
 );
 
@@ -245,6 +245,10 @@ function extractPurposeRange(text: string): { start: number; end: number; value:
   }
   const start = match.index;
   const tail = text.slice(start + match[0].length);
+  if (/^(?:users?|visitors?|customers?|clients?|members?|patients?)\s+(?:will|can|should|need)/i.test(match[0])
+    && /^\s+(?:also\s+)?(?:provide|supply|give|submit|approve|deliver|send|share)\b/i.test(tail)) return null;
+  if (/^(?:users?|visitors?|customers?|clients?|members?|patients?)\s+(?:must|will|should|can|need)/i.test(match[0])
+    && /^\s+(?:be able to\s+|to\s+)?(?:pay|checkout|sign in|log in)\b/i.test(tail)) return null;
   if (/\b(?:purpose|goal|objective)\b/i.test(match[0])) {
     const before = getLocalSubclauseBefore(text, start);
     if (PURPOSE_NEGATED_BEFORE_PATTERN.test(before) || PURPOSE_NEGATED_AFTER_PATTERN.test(tail)) {
@@ -279,11 +283,16 @@ const HOSTING_PATTERN =
 const COPY_PATTERN =
   /\b(?:final\s+copy|final\s+text|final\s+content|copy\s+is\s+ready|text\s+is\s+ready|content\s+is\s+ready|(?:we|i|client|clients|team)(?:'ll|\s+will|\s+can)\s+(?:provide|supply|send|write|share|deliver)\s+(?:the\s+|all\s+|our\s+|final\s+)?(?:copy|text|content|descriptions?|wording)|write\s+the\s+copy|handle\s+(?:the\s+)?copy|copywriting)\b/i;
 
+// Keep the decision maker and communication channel together. Do not let a
+// roleless "will approve" or "TBD" silently identify an approver.
+const SIGNER_PATTERN = /\b(?:(?:(?:the|my|our|your)\s+)?(?:[\p{L}'’\-]+\s+){1,4}(?:will|shall)\s+(?:approve|sign[\s-]?off)|(?:final\s+approval\s+(?:by|from)|approved\s+by|approver\s+is)\s+(?!(?:unknown|tbd|pending|not|unassigned)\b)[\p{L}'’\-]+)(?:\s+(?!(?:and|but|if|unless|once|when|before|after|provided|while)\b)[\p{L}\d'’\-]+){0,7}/iu;
+const AREA_LIMIT = /\b(?:(?:service|shipping|delivery|coverage|pickup)\s+(?:areas?|zones?|regions?|radius|coverage)\s*(?::|=|(?:is|are|covers?|includes?)\b)\s*(?:(?:restricted|limited)\s+to\s+)?|(?:deliver(?:y|ies)?|ship(?:ping)?|serves?|services?|operates?|available|pickup|pick-up)\s+(?:(?:is|are)\s+)?(?:(?:only|exclusively)\s+(?:in|within|to|around)|(?:restricted|limited|confined)\s+to|within|(?:in|to)(?=[^,;.!?]{1,65}\bonly\b))\s+)(?!(?:tbd|unknown|not|undecided|pending|unlimited|discuss|confirmed|unclear)\b)[\p{L}\d][^,;.!?]{0,75}?(?=\s+(?:but|unless|if|subject to|and (?:we|you|the |i |please|include|add|build|must|need))\b|[,;.!?]|$)/iu;
+
 const APPROVER_PATTERN =
   /\b(?:(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+)?(?:will|shall)\s+(?:approve|sign[\s-]?off)|approved?\s+by|approver(?:\s+is)?|signs?\s+off|sign[\s-]?off|final\s+approval\s+(?:by|from)|acceptance\s+criteria|definition\s+of\s+done|accepts?\s+(?:when|once)|accepted\s+(?:when|once))\b/;
 
 export const NEGATION_TRIGGER_PATTERN =
-  /\b(?:don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|implement|do|want|need|require|support|offer|enable|allow|provide|have)\b|\bno\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))\b|\bnot\s+(?:including|adding|building)\b|\b(?:(?:is|are)\s+not|isn['’]?t|aren['’]?t)\s+(?:needed|required|included|in\s+scope)\b|\b(?:exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
+  /\b(?:must\s+not|mustn['’]?t|never|don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|implement|do|want|need|require|support|offer|enable|allow|provide|use|have)\b|\bno\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))\b|\bnot\s+(?:including|adding|building)\b|\b(?:(?:is|are)\s+not|isn['’]?t|aren['’]?t)\s+(?:needed|required|included|in\s+scope)\b|\b(?:(?<!not\s)(?<!n['’]t\s)(?:drop(?!\s+(?:by|off|in|me|us|a line)\b)|remove)|avoid|exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
 
 const PASSIVE_NEGATION_PATTERN =
   /\b([\p{L}\d][\p{L}\d\s-]{1,40}?)\s+(?:(?:is|are)\s+not|(?:isn['’]?t|aren['’]?t))\s+(?:needed|required|included|in\s+scope)\b/giu;
@@ -401,7 +410,7 @@ function detectRelease(text: string): ReleaseScope {
   return 'unknown';
 }
 
-function extractCondition(text: string): string | null {
+export function extractCondition(text: string): string | null {
   const match = CONDITION_PATTERN.exec(text);
   if (match !== null && match[1] !== undefined) {
     return match[1].trim().replace(/[.,;!?]+$/, '');
@@ -537,7 +546,7 @@ export function buildExclusionItems(text: string): Array<{
 
   // Only examine the negative part. "Include payments but no login"
   // must not turn payments into an exclusion too.
-  const negativeParts = text.split(/\b(?:but|however|whereas|while)\b|;|(?:,|\band\b)\s*(?=(?:(?:and|please|also)\s+)*(?:include|add|build|implement|enable|support|allow|we|i|you|please|the site|customers?|users?|visitors?|(?:(?:project|total|our|my)\s+)?budget\b|launch\b|deadline\b|hosting\b|final\s+(?:copy|text)\b|reference\b)\b)/i)
+  const negativeParts = text.split(/\b(?:but|however|whereas|while)\b|;|(?:,|\band\b)\s*(?=(?:(?:and|please|also)\s+)*(?:only|include|add|build|implement|enable|support|allow|we|i|you|please|the site|customers?|users?|visitors?|(?:(?:project|total|our|my)\s+)?budget\b|launch\b|deadline\b|hosting\b|final\s+(?:copy|text)\b|reference\b)\b)/i)
     .map((part) => {
       const trigger = NEGATION_TRIGGER_PATTERN.exec(part);
       if (!trigger) return '';
@@ -557,7 +566,7 @@ export function buildExclusionItems(text: string): Array<{
   }
 
   const extraFeatureRegex =
-    /\b(?:no\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))|not\s+(?:including|adding|building)|no|without|exclude|skip|omit|leave\s+out|(?:don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|want|need|implement|require|support|offer|enable|allow|provide|have))\s+([\p{L}\d][\p{L}\d\s,-]{0,140}?)(?=\s+(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+v1|in\s+phase\s*1|for\s+phase\s*1|yet|unless|only\s+if|if\s+|subject\s+to|pending\s+|depending\s+|and\s+no\b)|[.;!?]|$)/giu;
+    /\b(?:no\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))|not\s+(?:including|adding|building)|no|without|(?<!not\s)(?<!n['’]t\s)(?:drop(?!\s+(?:by|off|in|me|us|a line)\b)|remove)|avoid|exclude|skip|omit|leave\s+out|(?:must\s+not|mustn['’]?t|never|don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|want|need|implement|require|support|offer|enable|allow|provide|use|have))\s+([\p{L}\d][\p{L}\d\s,-]{0,140}?)(?=\s+(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+v1|in\s+phase\s*1|for\s+phase\s*1|yet|unless|only\s+if|if\s+|subject\s+to|pending\s+|depending\s+|and\s+no\b)|[.;!?]|$)/giu;
 
   let m: RegExpExecArray | null;
   while ((m = extraFeatureRegex.exec(negativeText)) !== null) {
@@ -982,11 +991,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     let handledByExclusionOrNegation = false;
 
     if (hasNegation) {
-      const isConditionalNegation =
-        clauseCondition !== null &&
-        /\b(?:unless|only\s+if|if\s+(?:delayed|approved|confirmed|needed|required|possible|\w+\s+(?:approves?|confirms?|agrees?|delays?))|subject\s+to|pending\s+approval|depending\s+on)\b/i.test(
-          clauseCondition,
-        );
+      const isConditionalNegation = clauseCondition !== null;
 
       if (exclusionItems.length > 0) {
         handledByExclusionOrNegation = true;
@@ -1038,8 +1043,10 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // -----------------------------------------------------------------------
     // 2. check_domain: Website deliverables, page counts, style, dates, budget, revisions
     // -----------------------------------------------------------------------
-    const alternatives = PAGE_ALTERNATIVES.exec(text);
-    const pageMatch = alternatives ? null : PAGE_COUNT_PATTERN.exec(text);
+    const printScope = /\b(?:brochures?|booklets?|leaflets?|reports?|magazines?|manuals?|catalogues?|white\s*papers?|e-?books?)\b/i.test(text)
+      && !/\b(?:site|website|webpage|portal|app)\b/i.test(text);
+    const alternatives = printScope ? null : PAGE_ALTERNATIVES.exec(text);
+    const pageMatch = alternatives || printScope ? null : PAGE_COUNT_PATTERN.exec(text);
     if (alternatives) {
       const ev = findClauseEvidence(source, clause, alternatives.index, alternatives.index + alternatives[0].length);
       if (ev) {
@@ -1895,12 +1902,12 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
               sourceOrder,
             });
           }
-        } else if (POSITIVE_REQUIREMENT_PATTERN.test(text)) {
+        } else if (POSITIVE_REQUIREMENT_PATTERN.test(text) || /\bonly\s+(?:\w+\s+){0,2}payments?\b/i.test(text)) {
           const f = makeFinding({
             field: 'featureScope',
             subject: 'Payments',
             kind: 'deliverable',
-            value: 'Payments included',
+            value: /\b(?:upi|stripe|paypal|razorpay|cash)\b/i.test(text) ? text : 'Payments included',
             owner: 'freelancer',
             release: clauseRelease,
             condition: null,
@@ -1963,13 +1970,13 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // Keep a separate, reviewable finding for each explicit request object.
     for (const phrase of requestPhrases(text, listed)) {
       const name = phrase.text;
-      if (isWebsiteNounPhrase(name) || PAGE_COUNT_PATTERN.test(name) ||
+      if (isWebsiteNounPhrase(name) || (!printScope && PAGE_COUNT_PATTERN.test(name)) ||
           REVISION_COUNT_PATTERN.test(name) || PAYMENT_TERM_PATTERN.test(name) ||
           canonicalizeAccessTerm(name) || ORDER_SCOPE_PATTERN.test(name) ||
           COPY_PATTERN.test(name) || HOSTING_PATTERN.test(name) ||
           VAGUE_URGENCY_PATTERN.test(name) || RELATIVE_DATE_PATTERN.test(name) ||
           EXPLICIT_DATE_PATTERNS.some((pattern) => pattern.test(name)) ||
-          findPositiveDesignReference(name) || /^(?:modern|fresh|simple|clean|premium|fast|sleek|professional)$/i.test(name)) continue;
+          findPositiveDesignReference(name) || /^(?:cinematic|minimalist|elegant|intuitive|eye-catching|attractive|beautiful|modern|fresh|simple|clean|premium|fast|sleek|professional)$/i.test(name)) continue;
       const condition = clauseCondition ?? clauseTentative;
       const uncertain = phrase.tentative || condition !== null || clauseRelease === 'later';
       const key = JSON.stringify([name.toLowerCase(), clauseRelease, uncertain, condition]);
@@ -2032,6 +2039,21 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // -----------------------------------------------------------------------
     // 5. Explicit answers for missing-field suppression (AT18 complete request)
     // -----------------------------------------------------------------------
+    const limit = AREA_LIMIT.exec(text);
+    if (limit && !isLocallyNegated(text, limit.index)) {
+      const ev = findClauseEvidence(source, clause, limit.index, limit.index + limit[0].length);
+      const uncertain = clauseCondition ?? clauseTentative ?? (text.includes('?') ? 'Check service area' : null);
+      if (ev) {
+        const f = makeFinding({
+          field: 'serviceArea', subject: 'Service area', kind: 'constraint', value: ev.quote,
+          owner: 'unknown', release: clauseRelease, condition: uncertain,
+          evidenceStatus: uncertain ? 'Unclear' : 'Confirmed', evidence: [ev],
+        });
+        findingSourceOrder.set(f.findingId, sourceOrder);
+        if (uncertain) makeOpenDecision({ linkedFindings: [f], field: 'featureScope',
+          subject: 'Service area', release: clauseRelease, sourceOrder });
+      }
+    }
     const purposeRange = extractPurposeRange(text);
     if (purposeRange !== null) {
       hasPurposeAnswer = true;
@@ -2167,7 +2189,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       }
     }
 
-    const approverMatch = APPROVER_PATTERN.exec(text);
+    const approverMatch = SIGNER_PATTERN.exec(text) ?? (/\b(?:subject to|pending|only after|awaiting)\b[^,;.!?]*\bsign[\s-]?off\b/i.test(text) ? null : APPROVER_PATTERN.exec(text));
     if (approverMatch !== null) {
       const localApproverSub = getLocalSubclauseContaining(
         text,
@@ -2176,7 +2198,8 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       );
       const approverNegated =
         isLocallyNegated(text, approverMatch.index) ||
-        LOCAL_UNAVAILABLE_STATUS_PATTERN.test(localApproverSub);
+        LOCAL_UNAVAILABLE_STATUS_PATTERN.test(localApproverSub) ||
+        /\?|\b(?:unassigned|undecided|unknown|tbd|pending|not yet|not decided|who|may|might|perhaps|maybe|nobody|no one|someone|if|unless)\b/i.test(localApproverSub);
 
       if (approverNegated) {
         hasOpenApproverDecision = true;
@@ -2279,6 +2302,22 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     const competing = clientInstructions.filter((client) =>
       client.group === group && releasesOverlap(client.finding.release, finding.release));
     if (competing.length === 0 && finding.field !== 'imageSupply') continue;
+    if (!competing.length && finding.field === 'imageSupply' && !finding.condition && !source.originalText.slice(finding.evidence[0]?.end ?? 0).match(/^\s*\?/) &&
+        /^(?:(?:please|you (?:must|should|will))\s+)?(?:find|source|provide|supply|select|choose|obtain)\s/i.test(finding.evidence[0]?.quote ?? '')) {
+      // Explicit ownership and an unspecified quantity are independent facts.
+      const index = findings.indexOf(finding);
+      const count: Finding = { ...finding, field: 'imageCount', subject: 'Number of images', owner: 'unknown',
+        value: 'Image quantity has not been specified' };
+      findings[index] = count;
+      const task = makeFinding({field: 'imageSupply', subject: finding.subject, kind: 'deliverable',
+        value: finding.evidence[0]!.quote, owner: 'freelancer', release: finding.release,
+        evidenceStatus: 'Confirmed', evidence: finding.evidence});
+      const sourceOrder = findingSourceOrder.get(finding.findingId) ?? null;
+      if (sourceOrder !== null) findingSourceOrder.set(task.findingId, sourceOrder);
+      makeOpenDecision({linkedFindings: [count], field: 'imageCount', subject: count.subject,
+        possibleFeeChange: true, release: count.release, sourceOrder});
+      continue;
+    }
     const linkedFindings = [...competing.map((entry) => entry.finding), finding];
     hasOpenImageDecision = true;
     makeOpenDecision({
@@ -2366,6 +2405,31 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
   // -------------------------------------------------------------------------
   // 8. Missing fields (AT04): ONLY on genuine website requests, evidence: []
   // -------------------------------------------------------------------------
+  if (!isGenuineWebsiteRequest && !hasLicenceAnswer && !hasOpenImageDecision &&
+      findings.some(f => f.field === 'imageSupply' && f.kind === 'deliverable')) {
+    const fee = makeFinding({field:'licences', subject:'Image licences', kind:'fact', value:'Not stated in request',
+      owner:'unknown',release:'unknown',evidenceStatus:'Missing',evidence:[]});
+    makeOpenDecision({linkedFindings:[fee],field:'licences',subject:fee.subject,release:'unknown',
+      possibleFeeChange:true,sourceOrder:null});
+  }
+  // Offer project-level gaps only when an actual brief is present. A greeting, a
+  // past project or an isolated instruction is not a website discovery checklist.
+  if (!isGenuineWebsiteRequest && findings.some(f => f.kind === 'deliverable') &&
+      /\b(?:videos?|reels?|films?|trailers?|podcasts?|brochures?|reports?|booklets?|presentations?|campaigns?|dashboards?|apps?|applications?|logos?|branding|illustrations?|catalogues?|prototypes?|animations?|flyers?|automation|newsletters?|articles?|posters?|recordings?|spreadsheets?|translations?|packaging|dashboards?|ebooks?)\b/i.test(source.originalText)) {
+    const gap = (field: QuestionField, subject: string, kind: FindingKind) => {
+      const item = makeFinding({field,subject,kind,value:'Not stated in request',owner:'unknown',
+        release:'unknown',evidenceStatus:'Missing',evidence:[]});
+      makeOpenDecision({linkedFindings:[item],field,subject,release:'unknown',sourceOrder:null});
+    };
+    if (!hasLaunchDateFinding) gap('launchDate','Delivery deadline','date');
+    if (!hasClientBudgetFinding && !hasOpenBudgetDecision) gap('budget','Project budget','budget');
+    if (!hasApproverAnswer && !hasOpenApproverDecision) gap('approver','Project approval','fact');
+    if (/\b(?:video|reel|film|trailer|podcast|animation)s?\b/i.test(source.originalText) &&
+        !/\b(?:\d+\s*[- ]?(?:min(?:ute)?s?|sec(?:ond)?s?|hours?)|duration|runtime)\b/i.test(source.originalText)) {
+      gap('featureScope','Running time','constraint');
+    }
+  }
+
   if (isGenuineWebsiteRequest) {
     if (!hasPurposeAnswer) {
       const f = makeFinding({

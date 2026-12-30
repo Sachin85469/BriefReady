@@ -9,6 +9,14 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true,
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        // Cache the framework separately from evolving extraction rules.
+        manualChunks(id) {
+          if (id.includes('/node_modules/')) return 'vendor';
+        },
+      },
+    },
   },
 });

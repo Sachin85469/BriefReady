@@ -1,3 +1,4 @@
+import { replyOptions } from '../state/replyResolution';
 import { useRef, useState, type FormEvent } from 'react';
 import { Lock, Plus } from 'lucide-react';
 import type { ReplyChangeItem } from '../../contracts';
@@ -48,7 +49,7 @@ interface ReplyPanelProps {
   readonly onAddManualChange: (item: ReplyChangeItem) => void;
   readonly onResolveChange: (
     changeId: string,
-    resolution: 'open' | 'resolved' | 'deferred'
+    resolution: 'open' | 'resolved' | 'deferred', choice?: 'original' | 'reply'
   ) => void;
 }
 
@@ -272,6 +273,7 @@ export function ReplyPanel({
               </thead>
               <tbody>
                 {state.replyChanges.map((item) => {
+                  const options = replyOptions(state.project, item);
                   const rowDiffClass =
                     item.kind === 'conflict'
                       ? 'diff-row--conflict'
@@ -320,18 +322,29 @@ export function ReplyPanel({
                                 : tx.openStatus
                           }
                         />
-                        {item.resolution !== 'resolved' && (
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() =>
-                              onResolveChange(item.changeId, 'resolved')
-                            }
-                          >
-                            {tx.resolveBtn}
-                          </button>
+                        {item.choice && <small>{item.choice === 'original' ? 'Original kept' : 'Reply used'}</small>}
+                        {item.resolution !== 'resolved' && options && (
+                          <>
+                            <button type="button" className="btn btn-secondary btn-sm"
+                              onClick={() => onResolveChange(item.changeId, 'resolved', 'original')}>
+                              Keep original
+                            </button>
+                            {options.canUse && <button type="button" className="btn btn-secondary btn-sm"
+                              onClick={() => onResolveChange(item.changeId, 'resolved', 'reply')}>
+                              Use reply in draft
+                            </button>}
+                            <small>Tasks still need your acceptance.</small>
+                          </>
                         )}
-                        {item.resolution !== 'deferred' && (
+                        {item.resolution !== 'resolved' && !options && (
+                          item.kind === 'conflict' && item.evidence
+                            ? <small>Review the linked wording before choosing.</small>
+                            : <button type="button" className="btn btn-secondary btn-sm"
+                                onClick={() => onResolveChange(item.changeId, 'resolved')}>
+                                {item.evidence ? 'Mark reviewed' : tx.resolveBtn}
+                              </button>
+                        )}
+                        {item.resolution === 'open' && (
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"

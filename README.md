@@ -30,9 +30,9 @@ No account, login, or server call is required.
 
 ## Architecture & Repository Layout
 
-BriefReady runs 100% locally in the browser as a static React + TypeScript SPA hosted on Firebase Hosting (`firebase.json` excludes `**/*.map` source maps and enforces security headers). An optional Python boundary (`api/`) is implemented and unit-tested with a 12-mode simulated provider.
+The core workflow runs in the browser as a React and TypeScript app. The optional Python service checks selected excerpts. The ordinary request, review, edit, reply, export and copy steps require no API. Tab recovery is opt-in for reviewed work. It excludes private notes, permissions and typing that has not yet been reviewed.
 
-> **AI status:** Live Gemini API calls are **disabled** in the Round 2 deployment (`reviewApi.available = false`). All extraction, conflict checks, question ranking, output formatting, and JSON recovery run deterministically in the browser with zero network requests.
+> **Optional Gemini review** The Firebase app connects to a separate FastAPI service on Vercel. Open **Privacy → Check availability** after reviewing a request. Choose one passage, check the masked preview and grant permission for that review. Suggestions require human approval. If the service is unavailable, the rest of the app still works locally.
 
 ```text
 web/src/
@@ -48,8 +48,9 @@ web/src/
   app/         Single-reducer React 19 workspace, EN/HI/MR UI localization
                (client text stays verbatim), clipboard fallback & privacy panel
 
-api/           Optional Python stdlib validation & zero-body-logging boundary
-               (/healthz, /review) with 12-mode simulated provider tests
+api/           FastAPI /healthz and /review, request and evidence validation,
+               optional Gemini transport, simulated and offline HTTP tests
+web/e2e/       Local browser checks with desktop and mobile layouts
 ```
 
 ---
@@ -63,15 +64,31 @@ cd web
 npm ci
 npm run dev        # local dev server (http://localhost:5173)
 npm run typecheck  # tsc --noEmit
-npm test           # Vitest suite (679 tests across 30 files)
+npm test           # Vitest suite
 npm run build      # production bundle in web/dist/
 ```
 
-### Optional Python API Boundary Tests (`Python >= 3.11`, stdlib only)
+### Optional review server and browser checks
+
+Use Python 3.12 from the repository root. In a clean virtual environment, install the dependencies declared in `pyproject.toml`. The HTTP tests intercept the provider transport locally.
 
 ```bash
-python -m unittest discover -s api/tests -t . -v   # 44 tests (simulated provider)
+python -m pip install "fastapi>=0.115,<1" "httpx>=0.28,<1" "uvicorn>=0.32,<1"
+python -m unittest discover -s api/tests -t . -v
+python -m uvicorn api.server:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
+
+In another terminal start Vite from `web` with `npm run dev -- --host 127.0.0.1 --strictPort`. With both servers running, use `npm run test:browser` in `web` in a third terminal. This opens headless Chrome, uses synthetic cases, exercises the system clipboard and intercepts the Gemini success and stale-response scenarios. It does not send requests to Google. Use a test desktop session if clipboard contents matter.
+
+### Server configuration
+
+- FastAPI entry point for Vercel at the repository root is `api.server:app` in `pyproject.toml`. Configure `BRIEFREADY_ALLOWED_ORIGINS` with exact comma-separated HTTPS origins. Local development defaults to localhost and 127.0.0.1 on port 5173.
+- Supply `GEMINI_API_KEY` or `GEMINI_API_KEYS` **in the backend environment only**. The latter is an ordered JSON array of 1–6 keys for the same authorised Google project. It takes precedence. A malformed array disables review. Never use a Vite variable, frontend configuration or repository file for secrets.
+- `BRIEFREADY_AI_ENABLED=1` is a separate switch. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`. Do not enable public calls until the provider plan, data terms, spending limits and deployment-level rate limits have been checked. Origin filtering and per-process limits alone cannot enforce a global spending cap.
+- The backend advances to a backup only on an explicit invalid or expired key response. Timeouts, permission errors and ambiguous failures do not replay the passage. A 429 pauses all credentials on that process for the provider's retry interval, or 60 seconds if unavailable. The user can continue locally and request a fresh review later. [Gemini quotas apply per project](https://ai.google.dev/gemini-api/docs/rate-limits). Restart the service after replacing keys.
+- Set only `VITE_REVIEW_API_URL` to the service origin when building the frontend. Development uses http://127.0.0.1:8000 by default. A production build with no URL keeps review disabled.
+- Check `GET /healthz` for configuration status. This sends no prompt and does not verify credentials. In **Privacy**, check availability, select one passage, hide remaining sensitive details, verify permission and request a review. Only a human can add an evidence-checked suggestion as unclear. The service requests `store: false`. Users should still follow the applicable provider data policies.
+- Local extraction is strongest for English requests. A missing signal, unusual wording or a multi-message condition needs human review. Only the current reply is compared. Save a project file before replacing it.
 
 ---
 
@@ -91,5 +108,5 @@ python -m unittest discover -s api/tests -t . -v   # 44 tests (simulated provide
 ## Disclosures
 
 - **Open-source libraries:** React, React DOM, TypeScript, Vite, Vitest, Testing Library (`@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`), `jsdom`, and `lucide-react` (MIT / Apache-2.0 licences). Google Fonts (`Caveat`, `DM Sans`, `IBM Plex Mono`, `IBM Plex Sans`, `Noto Sans Devanagari`, `Plus Jakarta Sans`, `Source Serif 4`) are loaded in `web/index.html`.
-- **Hosting & services:** Static frontend deployed on Firebase Hosting. No user accounts, analytics trackers, or cloud databases are used. Live Gemini API integration is disabled in this Round 2 release; backend tests use simulated provider responses only.
-- **AI tool assistance:** In accordance with CodeOfDuty General Rules 5–7, AI assistants (including ChatGPT/Codex, Claude, and Antigravity) were used during planning, drafting, code generation/refactoring, review, and test authoring. All code and tests were verified locally and against the deployed production build.
+- **Hosting and services** The frontend uses Firebase Hosting. The optional API uses FastAPI and httpx on Vercel, with Uvicorn for local development. Its automated integration tests use simulated Gemini responses. Browser tests use Playwright.
+- **AI tool assistance:** In accordance with CodeOfDuty General Rules 5–7, AI assistants (including ChatGPT/Codex, Claude, and Antigravity) were used during planning, drafting, code generation/refactoring, review, and test authoring. Local test results apply to the tested working copy. Hosting and provider access require separate verification.

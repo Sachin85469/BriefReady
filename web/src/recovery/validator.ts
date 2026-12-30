@@ -15,6 +15,7 @@ import {
   type OpenDecision,
   type OwnerParty,
   type Project,
+  type ReplyChangeItem,
   type Question,
   type ReleaseScope,
   type ReviewDecision,
@@ -587,6 +588,13 @@ export function serializePublicProject(
     questions: project.questions.map(cloneQuestionPublic),
     lastCopy: project.lastCopy ? cloneSnapshotPublic(project.lastCopy) : null,
     sentCopy: project.sentCopy ? cloneSnapshotPublic(project.sentCopy) : null,
+    ...(project.replyChanges?.length ? { replyChanges: project.replyChanges.map(row => ({
+      changeId: row.changeId, field: row.field, subject: row.subject, kind: row.kind,
+      sentValue: row.sentValue, currentDraftValue: row.currentDraftValue, replyQuote: row.replyQuote,
+      evidence: row.evidence ? cloneEvidencePublic(row.evidence) : null,
+      linkedFindingId: row.linkedFindingId, resolution: row.resolution,
+      ...(row.choice ? { choice: row.choice } : {}),
+    })) } : {}),
   };
 
   const history: RecoveryHistoryEntry[] = [];
@@ -2873,6 +2881,43 @@ export function validateAndParseImportDetailed(
         )
       : null;
 
+  // Older v1 saves have no rows. Never trust imported quotes, links or private fields.
+  const replyChanges: ReplyChangeItem[] = [];
+  const changeIds = new Set<string>();
+  const rawRows = rawProject['replyChanges'] ?? [];
+  if (!Array.isArray(rawRows) || rawRows.length > MAX_REQUEST_LENGTH) {
+    addIssue(issues, '$.project.replyChanges', 'invalid_project', 'Invalid comparison rows.');
+  } else {
+    for (const [i, row] of rawRows.entries()) {
+      const path = '$.project.replyChanges[' + i + ']';
+      const keys = ['changeId', 'field', 'subject', 'kind', 'sentValue', 'currentDraftValue',
+        'replyQuote', 'evidence', 'linkedFindingId', 'resolution', 'choice'];
+      if (!isPlainObject(row) || Object.keys(row).some(k => !keys.includes(k)) ||
+          !isSafeIdString(row.changeId) || changeIds.has(row.changeId) ||
+          !isBoundedNonEmptyString(row.field, 512) || !isBoundedNonEmptyString(row.subject, MAX_REQUEST_LENGTH) ||
+          typeof row.kind !== 'string' || typeof row.resolution !== 'string' ||
+          !['added','changed','removed','conflict','unresolved'].includes(row.kind) ||
+          !['open','deferred','resolved'].includes(row.resolution) ||
+          (row.choice !== undefined && (row.resolution !== 'resolved' ||
+            (row.choice !== 'original' && row.choice !== 'reply'))) ||
+          (row.linkedFindingId !== null && (!isSafeIdString(row.linkedFindingId) || !findingIdSet.has(row.linkedFindingId))) ||
+          [row.sentValue, row.currentDraftValue, row.replyQuote].some(v =>
+            v !== null && !isBoundedNonEmptyString(v, MAX_REQUEST_LENGTH))) {
+        addIssue(issues, path, 'invalid_project', 'Invalid comparison item.');
+        break;
+      }
+      const evidence = row.evidence === null ? null :
+        validateEvidence(row.evidence, path + '.evidence', sourceMap, clauseMap, issues);
+      if ((evidence && (evidence.sourceId !== reply?.sourceId || evidence.quote !== row.replyQuote)) ||
+          (!evidence && !row.changeId.startsWith('manual-rc-') && row.replyQuote !== null)) {
+        addIssue(issues, path, 'invalid_evidence', 'Comparison must reference the saved reply.');
+        break;
+      }
+      changeIds.add(row.changeId);
+      replyChanges.push({ ...row, evidence } as ReplyChangeItem);
+    }
+  }
+
   if (issues.length > 0) {
     return fail(issues);
   }
@@ -2887,6 +2932,7 @@ export function validateAndParseImportDetailed(
     openDecisions,
     decisions,
     questions,
+    ...(replyChanges.length ? { replyChanges } : {}),
     lastCopy,
     sentCopy,
   };
