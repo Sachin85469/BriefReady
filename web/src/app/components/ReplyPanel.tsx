@@ -1,3 +1,5 @@
+import { EvidenceQuote } from './EvidenceQuote';
+import { ScopeChangeAssistant } from './ScopeChangeAssistant';
 import { replyOptions } from '../state/replyResolution';
 import { useRef, useState, type FormEvent } from 'react';
 import { Lock, Plus } from 'lucide-react';
@@ -302,7 +304,7 @@ export function ReplyPanel({
                       {item.currentDraftValue ?? '—'}
                     </td>
                     <td data-label={tx.colReply}>
-                      {item.replyQuote ? `“${item.replyQuote}”` : '—'}
+                      {item.replyQuote ? <EvidenceQuote text={item.replyQuote}/> : '—'}
                     </td>
                     <td data-label={tx.statusLabel}>
                       <div className="decision-actions">
@@ -365,6 +367,7 @@ export function ReplyPanel({
           </div>
         )}
       </section>
+      <ScopeChangeAssistant state={state}/>
     </div>
   );
 }

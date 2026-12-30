@@ -1,3 +1,4 @@
+import { estimates } from '../../analysis/uncertainty';
 import type { Finding, Project, ReplyChangeItem, ReviewDecision } from '../../contracts';
 
 function links(project: Project, change: ReplyChangeItem) {
@@ -28,6 +29,7 @@ export function replyOptions(project: Project, row: ReplyChangeItem) {
   const canUse = (!pair.candidate.priorSupportedValue || (pair.quantity &&
     pair.candidate.findingRevision === 2 && pair.candidate.value.endsWith('(pending confirmation)'))) &&
     !pair.candidate.condition && pair.candidate.kind !== 'constraint' &&
+    !estimates(row.replyQuote ?? '').length &&
     !/\b(?:maybe|possibly|if|unless|provided|pending|subject to|only after|depending on)\b|\?/i.test(row.replyQuote ?? '');
   return {canUse};
 }

@@ -9,7 +9,7 @@ import {
 } from './integration/liveAdapters';
 import { LanguageProvider, useLanguage, type TranslationDict } from './i18n';
 import { WORKSPACE_EXTRA } from './i18n/workspaceExtra';
-import { useEntranceAnimation } from './hooks/useMotion';
+import { scrollBehavior, useEntranceAnimation } from './hooks/useMotion';
 import {
   appReducer,
   createInitialState,
@@ -129,7 +129,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
       window.requestAnimationFrame(() => {
         document
           .getElementById(targetId)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          ?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
       });
       previousView.current = state.activeView;
       return;
@@ -149,7 +149,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
     }
     document
       .getElementById(sectionId)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      ?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
   };
 
   // Keep Kalpak's controlled QuestionPanel reconciled after edits, acceptances, or replies.

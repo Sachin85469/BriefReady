@@ -9,6 +9,7 @@ import {
   parseQuantityNumber,
 } from '../../analysis/quantity';
 import { sanitizePublicLine } from '../../outputs/publicFields';
+import { estimates } from '../../analysis/uncertainty';
 import type { AppState } from './reducer';
 
 export function hasUnreviewedTextEdits(state: AppState): boolean {
@@ -72,6 +73,10 @@ export function canAcceptDeliverableInUi(
   finding: Finding,
   decision: ReviewDecision | undefined
 ): boolean {
+  // A matching number in an approximate reply does not support a firm quantity.
+  if (finding.evidenceStatus === 'Unclear' && finding.evidence.some(e => estimates(e.quote).length)) {
+    return false;
+  }
   if (isDeliverableChecklistEligible(finding, decision)) {
     return true;
   }

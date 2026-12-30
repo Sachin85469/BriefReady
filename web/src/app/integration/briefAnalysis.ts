@@ -1,5 +1,6 @@
 import type { Clause, Evidence, Finding, OpenDecision, Project } from '../../contracts';
 import { isQuestionField } from '../../analysis/types';
+import { estimateForRange, estimateQuestion } from '../../analysis/uncertainty';
 import { isPromptInjection } from '../../analysis/extractors';
 import { UNSAFE_NOTE_PATTERN } from '../../analysis/suggestionValidator';
 import { maskContact, safePreview } from './reviewApi';
@@ -85,9 +86,18 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
     const key = JSON.stringify([id,quote,note.toLowerCase()]);
     if (seen.has(key)) continue;
     seen.add(key);
-    const start = c.start + original;
+    const estimate = estimateForRange(c.text, original, original + quote.length);
+    // Re-anchor only when the whole span is also visible in the approved preview.
+    const left = estimate ? Math.min(original, estimate.start) : original;
+    const right = estimate ? Math.max(original + quote.length, estimate.end) : original + quote.length;
+    const complete = c.text.slice(left, right);
+    if (complete !== quote && (complete.length > 500 || unsafe.test(complete) ||
+        UNSAFE_NOTE_PATTERN.test(complete) ||
+        masked.slice(offset - (original - left), offset + right - original) !== complete ||
+        !safePreview(complete, 500, false))) continue;
+    const start = c.start + left;
     const anchor = {sourceId:c.sourceId, sourceRevision:c.sourceRevision, clauseId:c.clauseId,
-      start, end:start + quote.length, quote};
+      start, end:start + complete.length, quote:complete};
     const missing = status === 'missing';
     const excluded = status === 'excluded' && !/\b(?:if|unless|but|except|have no|has no)\b/i.test(c.text);
     let context = c.text;
@@ -96,7 +106,7 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
       if (prefix.includes(quote) && !/\b(?:if|unless|except|pending|provided|subject to)\b|[?？]/i.test(context))
         context = prefix;
     }
-    const explicit = status === 'explicit' && !qualifying.test(context);
+    const explicit = status === 'explicit' && !estimate && !qualifying.test(context);
     const open = !explicit && !excluded;
     if ((!open && question) || (['conditional','conflict','missing'].includes(status) && !question)) continue;
     // A quote from one side of a contradiction cannot settle the other side.
@@ -108,7 +118,7 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
     const finding: Finding = {
       findingId, findingRevision:1, field, subject:note,
       // The client wording is the value. A generated label or question is never evidence.
-      value:missing ? 'Not specified' : quote, unit:null,
+      value:missing ? 'Not specified' : complete, unit:null,
       kind:excluded ? 'exclusion' : open && kind === 'deliverable' ? 'constraint' : kind as Finding['kind'],
       owner:open || excluded ? 'unknown' : owner, release, condition:null,
       evidenceStatus:missing ? 'Missing' : open ? 'Unclear' : 'Confirmed',
@@ -117,8 +127,10 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
     const decision: OpenDecision | undefined = open ? {
       decisionId:'d-' + findingId, affectedFindingIds:[findingId],
       affectedFindingRevisions:{[findingId]:1}, field, subject:note,
-      release, hasConflict:status === 'conflict', possibleFeeChange:kind === 'budget',
-      sourceOrder:start, suggestedQuestion:question || ('Could you clarify “' + note + '” for this project?'),
+      release, hasConflict:status === 'conflict',
+      possibleFeeChange:kind === 'budget' || (estimate !== undefined && estimate.type !== 'timing'),
+      sourceOrder:start, suggestedQuestion:question || (estimate ? estimateQuestion(estimate, complete)
+        : 'Could you clarify “' + note + '” for this project?'),
     } : undefined;
     result.push({finding, decision, anchor, status: open && (status === 'explicit' || status === 'excluded') ? 'unclear' : status});
   }

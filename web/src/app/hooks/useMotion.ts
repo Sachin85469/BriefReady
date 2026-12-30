@@ -11,8 +11,12 @@ function hasReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+export function scrollBehavior(): ScrollBehavior {
+  return hasReducedMotion() ? 'instant' : 'smooth';
+}
+
 /**
- * Plays the coordinated ~3.9s homepage entrance on EVERY fresh page load and browser refresh,
+ * Plays the coordinated 2.5s homepage entrance on EVERY fresh page load and browser refresh,
  * and skips it on ordinary rerenders, language changes, form interactions, or returning
  * from the workspace. Respects prefers-reduced-motion strictly.
  *
@@ -32,12 +36,12 @@ export function useEntranceAnimation(isLandingActive: boolean): {
   const [runId, setRunId] = useState(0);
   const hasLeftLandingRef = useRef(false);
 
-  // Settle after the ~3.9s entrance completes so animations never re-fire on later rerenders.
+  // Settle after the entrance completes so animations never re-fire on later rerenders.
   useEffect(() => {
     if (phase !== 'play') return;
     const timer = window.setTimeout(() => {
       setPhase('done');
-    }, 4050);
+    }, 2550);
     return () => window.clearTimeout(timer);
   }, [phase, runId]);
 

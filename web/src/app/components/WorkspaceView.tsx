@@ -1,3 +1,5 @@
+import { EvidenceQuote } from './EvidenceQuote';
+import { scrollBehavior } from '../hooks/useMotion';
 import type { TabBackup } from '../hooks/useTabBackup';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
@@ -217,6 +219,20 @@ export function WorkspaceView({
   const findingRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const pendingFocusFindingIdRef = useRef<string | null>(null);
   const prevAnalysisMode = useRef(state.analysisMode);
+  const previousStep = useRef(step);
+
+  // A transition from the bottom of a long review should land at the next heading.
+  // Leave focus on the navigation when it was used, or on a requested finding.
+  useEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    if (pendingFocusFindingIdRef.current || document.activeElement?.closest('.stepper')) return;
+    const heading = document.getElementById('main-heading');
+    heading?.focus({preventScroll:true});
+    if (heading && heading.getBoundingClientRect().top < 72) {
+      document.querySelector('.stepper-bar')?.scrollIntoView?.({block:'start', behavior:'instant'});
+    }
+  }, [step]);
 
   useEffect(() => {
     const pendingId = pendingFocusFindingIdRef.current;
@@ -396,11 +412,11 @@ export function WorkspaceView({
     }
     const target = findingRefs.current[findingId];
     if (target) {
-      target.scrollIntoView({
-        behavior: 'instant',
+      target.scrollIntoView?.({
+        behavior: scrollBehavior(),
         block: 'nearest',
       });
-      target.focus();
+      target.focus({preventScroll:true});
     } else {
       pendingFocusFindingIdRef.current = findingId;
     }
@@ -409,7 +425,7 @@ export function WorkspaceView({
   const handleJumpToSource = (findingId: string) => {
     onSelectFinding(findingId);
     sourcePanelRef.current?.scrollIntoView({
-      behavior: 'instant',
+      behavior: scrollBehavior(),
       block: 'nearest',
     });
   };
@@ -692,6 +708,25 @@ export function WorkspaceView({
               <span className="mono-tag">Draft rev {state.project.draftRevision}</span>
             </div>
 
+            {state.project.findings.length > 0 && (
+              <div className="review-index" role="group" aria-label={t.workspace.reviewHeading}>
+                {(['confirmed', 'unclear', 'missing', 'excluded'] as const).map(status => {
+                  const items = state.project.findings.filter(f =>
+                    (f.kind === 'exclusion' ? 'excluded' : f.evidenceStatus.toLowerCase()) === status);
+                  const first = items[0];
+                  if (!first) return null;
+                  return (
+                    <button key={status} type="button" onClick={() => handleJumpToFinding(first.findingId)}
+                      aria-controls={`point-title-${first.findingId}`}>
+                      <StatusBadge variant={status} label={t.status[status]} />
+                      <strong>{items.length}</strong>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {onApplyBrief && !isDirtySinceReview && (
               <FullRequestReview
                 key={JSON.stringify([state.project.projectId,state.project.draftRevision,state.nextRequestCounter,
@@ -705,7 +740,7 @@ export function WorkspaceView({
                 className="btn btn-secondary btn-sm"
                 onClick={() =>
                   findingsPanelRef.current?.scrollIntoView({
-                    behavior: 'instant',
+                    behavior: scrollBehavior(),
                     block: 'start',
                   })
                 }
@@ -717,7 +752,7 @@ export function WorkspaceView({
                 className="btn btn-secondary btn-sm"
                 onClick={() =>
                   sourcePanelRef.current?.scrollIntoView({
-                    behavior: 'instant',
+                    behavior: scrollBehavior(),
                     block: 'start',
                   })
                 }
@@ -729,7 +764,7 @@ export function WorkspaceView({
                 className="btn btn-secondary btn-sm"
                 onClick={() =>
                   document.getElementById('review-questions')?.scrollIntoView({
-                    behavior: 'smooth',
+                    behavior: scrollBehavior(),
                     block: 'start',
                   })
                 }
@@ -1197,7 +1232,7 @@ export function WorkspaceView({
 
                           {primaryEvidence ? (
                             <blockquote className="decision-card__quote">
-                              “{primaryEvidence.quote}”
+                              {finding.evidenceStatus === 'Unclear' ? <EvidenceQuote text={primaryEvidence.quote}/> : <>“{primaryEvidence.quote}”</>}
                             </blockquote>
                           ) : (
                             <p className="decision-card__no-quote">

@@ -100,6 +100,23 @@ describe('Minimalist Cinematic Reveal motion system', () => {
     );
   });
 
+  it('jumps to the first missing item by keyboard without hiding evidence or animating reduced motion', async () => {
+    mockMatchMedia(true);
+    const user = userEvent.setup();
+    const {container} = render(<App />);
+    await user.click(screen.getAllByRole('button', {name:/create a brief/i})[0]!);
+    await user.click(screen.getAllByRole('button', {name:/general website inquiry/i})[0]!);
+    const missing = container.querySelector<HTMLElement>('.decision-card--missing')!;
+    const jump = vi.fn();
+    missing.scrollIntoView = jump;
+    const index = container.querySelector<HTMLElement>('.review-index')!;
+    within(index).getByRole('button', {name:/missing/i}).focus();
+    await user.keyboard('{Enter}');
+    expect(missing).toHaveFocus();
+    expect(jump).toHaveBeenCalledWith({behavior:'instant',block:'nearest'});
+    expect(container.querySelector('.decision-card--exclusion')).toBeVisible();
+  });
+
   it('reveals below-the-fold sections immediately when IntersectionObserver is unavailable', () => {
     const { container } = render(<App />);
     expect(container.querySelector('#how-it-works')).toHaveAttribute(
@@ -162,14 +179,28 @@ describe('Minimalist Cinematic Reveal motion system', () => {
     expect(within(demo).getByRole('button', { name: /^play$/i })).toBeInTheDocument();
   });
 
-  it('settles entrance phase cleanly to done after the ~3.9s sequence completes', () => {
+  it('moves through the demo stages by keyboard and wraps without leaving the tabs', async () => {
+    const user = userEvent.setup();
+    const {container} = render(<App />);
+    const tabs = within(container.querySelector<HTMLElement>('#product-demo')!).getAllByRole('tab');
+    expect(tabs.map(tab => tab.tabIndex)).toEqual([-1, -1, 0]);
+    tabs[2]!.focus();
+    for (const [key, index] of [['ArrowRight',0],['ArrowLeft',2],['Home',0],['ArrowRight',1],['End',2]] as const) {
+      await user.keyboard('{' + key + '}');
+      expect(tabs[index]).toHaveFocus();
+      expect(tabs[index]).toHaveAttribute('aria-selected','true');
+      expect(tabs.filter(tab => tab.tabIndex === 0)).toEqual([tabs[index]]);
+    }
+  });
+
+  it('settles the entrance after the last finding appears', () => {
     vi.useFakeTimers();
     const { container } = render(<App />);
     const shell = container.querySelector('.app-shell')!;
     expect(shell).toHaveAttribute('data-entrance', 'play');
 
     act(() => {
-      vi.advanceTimersByTime(4100);
+      vi.advanceTimersByTime(2600);
     });
     expect(shell).toHaveAttribute('data-entrance', 'done');
   });

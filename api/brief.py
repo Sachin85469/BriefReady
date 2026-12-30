@@ -26,6 +26,9 @@ questions, you/your refer to the client. Preserve who offered or requested each 
 an offer of an input as a client fact, not a promise of delivery or a task for the freelancer.
 Use owner freelancer only for clearly assigned work. Classify each item as follows:
 explicit = stated and unconditional. excluded = expressly out of scope, including "No" and "do not".
+Approximate quantities, budgets, target dates and vague timing are unclear. Include the
+modifier (e.g. "around", "~", "ideally", "ASAP") and ask for a firm quantity, limit or date.
+Separate independent fixed requirements from estimates.
 For both, question is "". Use the subject label for the item, not its status.
 conditional = uncertain, optional or dependent. unclear = ambiguous. conflict = directly inconsistent
 (mark BOTH sides as conflict). missing = an important unstated decision, anchored to a relevant
@@ -62,6 +65,44 @@ _QUALIFIER = re.compile(
 )
 _NUMBERS = re.compile(r"\d+(?:[.,]\d+)*")
 _SEPARATE_SHORTAGE = re.compile(r"\s+but\s+(?:(?:we|i|they)\s+)?(?:have|has)\s+no\b", re.I)
+
+
+_ESTIMATE = re.compile(
+    r"\b(?:quickly|asap|soon|urgently|as soon as possible)\b|"
+    r"(?:\b(?:somewhere\s+around|approximately|approx|roughly|around|about|circa|preferably|ideally|tentatively)\b\.?|[~≈])"
+    r"\s*(?:(?:by|on|before|in|within|for)\s+)?(?:(?:this|next|early|late)\s+)?"
+    r"(?:(?:[$₹€£¥]|(?:rs\.?|inr|usd|eur|gbp|cad|aud))?\s*\d[\d.,]*(?:\s*(?:k|m|lakhs?|crores?)\b)?|"
+    r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|"
+    r"today|tomorrow|weekend|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|jun(?:e)?|jul(?:y)?|"
+    r"aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b)",
+    re.I)
+# Case-sensitive month guard: bare lowercase "may" after a modifier is a modal verb ("ideally may help").
+_MAY_DATE_RE = re.compile(
+    r"(?:\b(?:[Ss]omewhere\s+around|[Aa]pproximately|[Aa]pprox|[Rr]oughly|[Aa]round|[Aa]bout|[Cc]irca|[Pp]referably|[Ii]deally|[Tt]entatively)\b\.?)"
+    r"\s+(?:(?:by|on|before|in|within|for)\s+(?:(?:early|late)\s+)?May\b|(?:early|late)\s+May\b|May\s+\d{1,2}\b)",
+)
+_TOPIC = re.compile(r"\b(?:article|post|story|presentation|video|book|guide|blog|write|talk|learn|"
+                    r"information|report|documentary|page|content|infographic|details|film|essay|podcast)s?\s*$", re.I)
+
+
+def _estimated(text: str, quote: str) -> bool:
+    # Provider offsets use UTF-16. Work entirely in Python indices for this check.
+    start = text.index(quote)
+    end = start + len(quote)
+    for match in _ESTIMATE.finditer(text):
+        if match.start() >= end or match.end() <= start:
+            continue
+        if match[0].rstrip(".").lower().startswith("about") and _TOPIC.search(text[:match.start()]):
+            continue
+        return True
+    for match in _MAY_DATE_RE.finditer(text):
+        if match.start() >= end or match.end() <= start:
+            continue
+        return True
+    return False
 
 
 def brief_fields() -> dict:
@@ -115,7 +156,7 @@ def validate_brief(rows: tuple, request: ReviewRequest, config: ServiceConfig
                 context = prefix
         if status == "explicit" and negative and not re.search(r"\b(?:if|unless|but|except)\b", text, re.I):
             status = "excluded"
-        elif (status == "explicit" and _QUALIFIER.search(context)) or (
+        elif (status == "explicit" and (_QUALIFIER.search(context) or _estimated(text, item.quote))) or (
             status == "excluded" and re.search(r"\b(?:if|unless|but|except|have no|has no)\b",text,re.I)
         ):
             status = "unclear"

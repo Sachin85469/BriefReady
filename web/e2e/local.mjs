@@ -80,6 +80,25 @@ async function journey(mobile) {
   await saveReply(reply);
   await fit();
   await p.locator('tbody').getByText('Conflict',{exact:true}).first().waitFor();
+  await p.getByText('Scope Change Assistant', {exact:true}).click();
+  const draft = p.locator('#scope-message');
+  const message = await draft.inputValue();
+  assert.match(message, /Excluded from launch: “Login/);
+  assert.match(message, /keeping these items as listed: Booking form/);
+  assert.equal(message.split(reply).length, 2);
+  assert.ok(!message.includes(marker));
+  assert.match(message, /Client agreement: Unverified/);
+  await p.locator('.scope-change select').selectOption('separate');
+  assert.match(await draft.inputValue(), /separate estimate/);
+  const review = p.locator('.scope-change input[type="checkbox"]');
+  await review.check();
+  await draft.fill(message + '\nThanks!');
+  assert.equal(await p.getByRole('button',{name:'Copy message'}).isDisabled(),true);
+  await review.check();
+  await click('Copy message');
+  await p.getByText('Message copied. Nothing was sent.').waitFor();
+  assert.equal(await p.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r\n/g,'\n')), message + '\nThanks!');
+  await fit();
   await step('Outputs');
   const before = [];
   for (const tab of tabs) before.push(await preview(tab));
@@ -94,6 +113,7 @@ async function journey(mobile) {
   const [download] = await Promise.all([p.waitForEvent('download'),click('Save project file')]);
   const buffer = await readFile(await download.path());
   assert.ok(!buffer.includes(marker));
+  assert.ok(!buffer.includes('Thanks!'));
   assert.ok(JSON.parse(buffer.toString()).project.replyChanges.length >= 2);
   p.once('dialog',d=>d.accept());
   await p.reload();
@@ -106,6 +126,7 @@ async function journey(mobile) {
   await step('Reply');
   assert.equal(await p.locator('#private-notes-input').inputValue(),'');
   assert.equal(await p.locator('#client-reply-input').inputValue(),reply);
+  assert.equal(await draft.inputValue(),message);
   await click(mobile ? 'Use reply in draft' : 'Keep original');
   await step('Outputs');
   const after = await preview(tabs[0]);
@@ -308,7 +329,37 @@ async function mockReview() {
   console.log('PASS simulated Gemini only: masking, opt-in, stale response rejection and human review');
 }
 
+async function estimatesAndChanges() {
+  const {p,context,step,click,preview,saveReply,fit} =
+    await workspace('We need around 5 pages for our website. Budget roughly $800. No login at launch.',true);
+  await p.locator('mark.estimate-trigger').first().waitFor();
+  await step('Outputs');
+  const brief = await preview('Client brief');
+  assert.doesNotMatch(brief.split('Open items to confirm:')[0], /5 pages|800/);
+  assert.match(brief,/around 5 pages/);
+  assert.match(await preview('Clarification questions'),/exact quantity/);
+  await saveReply('Actually, please add Google login and user profiles.');
+  await p.getByText('Scope Change Assistant', {exact:true}).click();
+  const draft = p.locator('#scope-message');
+  assert.doesNotMatch(await draft.inputValue(),/brief I sent|Excluded from/);
+  await p.locator('.scope-change select').selectOption('later');
+  assert.match(await draft.inputValue(),/later phase/);
+  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:undefined}));
+  await p.locator('.scope-change input').check();
+  await click('Copy message');
+  await p.getByText(/Clipboard unavailable. Use your device/).waitFor();
+  assert.ok(await draft.evaluate(el=>el.selectionStart===0 && el.selectionEnd===el.value.length));
+  await p.locator('#client-reply-input').fill('OK');
+  assert.equal(await draft.count(),0);
+  await click('Save reply for review');
+  assert.equal(await draft.count(),0);
+  await fit();
+  await context.close();
+  console.log('PASS estimates, no false sent baseline, clipboard fallback, stale edits and acknowledgement');
+}
+
 try {
+  await estimatesAndChanges();
   await journey(false);
   await journey(true);
   await edits();
