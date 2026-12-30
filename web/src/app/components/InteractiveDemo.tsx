@@ -2,7 +2,7 @@ import { SAMPLE_SOURCE } from '../../contracts';
 import { analyzeRequest } from '../../analysis/extractors';
 import { toQuestionDecisions } from '../../questions/adapter';
 import { rankQuestions } from '../../questions/rankQuestions';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react';
 import { useLanguage } from '../i18n';
 
@@ -25,12 +25,64 @@ const rows = analysis.findings.filter(f => f.evidence.length > 0).map(f => {
   const evidence = f.evidence[0]!;
   return {id:f.findingId, evidence, status, tone, title:f.subject,
     note:question?.wording ?? f.value, handNote:status,
-    arrowStartX:Math.round(35 + (evidence.start / DEMO_TYPING_TEXT.length) * 290)};
+    fallbackRatio: Math.max(0.08, Math.min(0.92, (evidence.start + evidence.end) / 2 / DEMO_TYPING_TEXT.length))};
 });
 const initial = rows.find(r => r.status === 'Unclear') ?? rows[0] ?? {
-  id:'', arrowStartX:180, handNote:'', note:'',
+  id:'', evidence:null, tone:'unclear' as const, fallbackRatio:0.5, handNote:'', note:'',
 };
 type PhraseKey = string;
+
+const TONE_INK: Record<string, string> = {
+  confirmed: '#1B4D3E',
+  unclear: '#3048D8',
+  excluded: '#667085',
+};
+
+interface ArrowGeometry {
+  readonly width: number;
+  readonly height: number;
+  readonly sx: number;
+  readonly sy: number;
+  readonly d: string;
+  readonly head: string;
+}
+
+function buildArrowGeometry(width: number, sx: number, ex: number): ArrowGeometry {
+  const height = 38;
+  const sy = 4;
+  const ey = 31;
+  const clamp = (v: number) => Math.max(14, Math.min(width - 14, v));
+  const x0 = clamp(sx);
+  const x1 = clamp(ex);
+  const dx = x1 - x0;
+  // Graceful S-curve that starts straight down from the phrase and sweeps cleanly into the label.
+  const cx1 = x0;
+  const cy1 = 20;
+  const cx2 = x1 - Math.sign(dx) * Math.min(18, Math.abs(dx) * 0.22);
+  const cy2 = 17;
+  // Compute tangent-aligned arrowhead from final control point -> tip.
+  const vx = x1 - cx2;
+  const vy = ey - cy2;
+  const mag = Math.hypot(vx, vy) || 1;
+  const ux = vx / mag;
+  const uy = vy / mag;
+  const px = -uy;
+  const py = ux;
+  const len = 6.2;
+  const wing = 4.6;
+  const ax = x1 - ux * len + px * wing;
+  const ay = ey - uy * len + py * wing;
+  const bx = x1 - ux * len - px * wing;
+  const by = ey - uy * len - py * wing;
+  return {
+    width,
+    height,
+    sx: x0,
+    sy,
+    d: `M${x0.toFixed(1)} ${sy} C${cx1.toFixed(1)} ${cy1}, ${cx2.toFixed(1)} ${cy2}, ${x1.toFixed(1)} ${ey}`,
+    head: `M${ax.toFixed(1)} ${ay.toFixed(1)} L${x1.toFixed(1)} ${ey} L${bx.toFixed(1)} ${by.toFixed(1)}`,
+  };
+}
 
 function prefersReducedMotion(): boolean {
   if (typeof window === 'undefined' || !window.matchMedia) {
@@ -54,6 +106,46 @@ export function InteractiveDemo({
   const [isPausedMidRun, setIsPausedMidRun] = useState<boolean>(false);
   const [typedCount, setTypedCount] = useState<number>(DEMO_TYPING_TEXT.length);
   const [activePhrase, setActivePhrase] = useState<PhraseKey>(initial.id);
+  const [selectionTick, setSelectionTick] = useState<number>(0);
+  const [arrow, setArrow] = useState<ArrowGeometry>(() =>
+    buildArrowGeometry(420, 420 * initial.fallbackRatio, 210)
+  );
+  const connectorRef = useRef<HTMLDivElement | null>(null);
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const noteRef = useRef<HTMLSpanElement | null>(null);
+  const phraseBtnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const detail = rows.find(r => r.id === activePhrase) ?? initial;
+  const activeClauseId = detail.evidence?.clauseId ?? null;
+
+  const measureArrow = useCallback(() => {
+    const svg = svgRef.current ?? connectorRef.current;
+    if (!svg) return;
+    const sRect = svg.getBoundingClientRect();
+    const width = Math.max(180, Math.round(sRect.width));
+    let sx = width * detail.fallbackRatio;
+    const phraseBtn = activeClauseId ? phraseBtnRefs.current[activeClauseId] : null;
+    if (phraseBtn) {
+      const rects = typeof phraseBtn.getClientRects === 'function' ? phraseBtn.getClientRects() : [];
+      const bRect = rects.length > 0 ? rects[rects.length - 1]! : phraseBtn.getBoundingClientRect();
+      if (bRect.width > 0) {
+        sx = bRect.left - sRect.left + bRect.width / 2;
+      }
+    }
+    let ex = width / 2;
+    const noteEl = noteRef.current;
+    if (noteEl) {
+      const nRect = noteEl.getBoundingClientRect();
+      if (nRect.width > 0) {
+        ex = nRect.left - sRect.left + nRect.width / 2;
+      }
+    }
+    setArrow((prev) => {
+      const next = buildArrowGeometry(width, sx, ex);
+      if (prev.width === next.width && prev.d === next.d) return prev;
+      return next;
+    });
+  }, [activeClauseId, detail.fallbackRatio]);
 
   useEffect(() => {
     onPlayingChange?.(isPlaying);
@@ -111,6 +203,7 @@ export function InteractiveDemo({
     setIsPlaying(false);
     setIsPausedMidRun(false);
     setActivePhrase(phrase);
+    setSelectionTick((n) => n + 1);
   };
 
   const handleTogglePlayback = () => {
@@ -149,18 +242,30 @@ export function InteractiveDemo({
     setIsPlaying(true);
   };
 
-  const detail = rows.find(r => r.id === activePhrase) ?? initial;
   const isTyping =
     (isPlaying || (isPausedMidRun && stage === 1)) &&
     stage === 1 &&
     typedCount < DEMO_TYPING_TEXT.length;
   const showHighlights = stage >= 2;
   const showBrief = stage === 3;
+  const inkColor = TONE_INK[detail.tone] ?? '#3048D8';
   const playbackLabel = isPlaying
     ? t.demo.pause
     : isPausedMidRun
       ? t.demo.resume
       : t.demo.play;
+
+  useLayoutEffect(() => {
+    if (isTyping) return;
+    measureArrow();
+  }, [isTyping, stage, activePhrase, measureArrow]);
+
+  useEffect(() => {
+    if (typeof ResizeObserver === 'undefined' || !connectorRef.current) return;
+    const ro = new ResizeObserver(() => measureArrow());
+    ro.observe(connectorRef.current);
+    return () => ro.disconnect();
+  }, [measureArrow]);
 
   return (
     <div id="product-demo" className="ed-doc" aria-label={t.demo.ariaLabel}>
@@ -248,6 +353,7 @@ export function InteractiveDemo({
                   row.tone === 'unclear' ? 'wavy-amber' : 'marker-yellow marker-yellow--anim';
                 return <span key={c.clauseId}>
                   <button type="button"
+                    ref={(el) => { phraseBtnRefs.current[c.clauseId] = el; }}
                     className={'phrase-btn' + (row.id === activePhrase && showHighlights ? ' is-active' : '')}
                     onClick={() => handleSelectPhrase(row.id)}>
                     <span className={showHighlights ? marker : undefined}>{c.text}</span>
@@ -259,38 +365,58 @@ export function InteractiveDemo({
         )}
       </div>
 
-      {/* Connected Ink Arrow Bridge (zero negative margins, clean flow) */}
+      {/* Connected Ink Arrow Bridge (measured directly from active phrase to label) */}
       <div
-        className={`ed-doc__connector${showHighlights ? ' is-visible' : ''}`}
+        ref={connectorRef}
+        className={`ed-doc__connector${showHighlights ? ' is-visible' : ''}${selectionTick > 0 ? ' has-selection' : ''}`}
+        data-tone={detail.tone}
         aria-live="polite"
       >
         <svg
+          ref={svgRef}
           className="ed-doc__arrow-svg"
-          viewBox="0 0 360 32"
+          viewBox={`0 0 ${arrow.width} ${arrow.height}`}
           fill="none"
           aria-hidden="true"
         >
-          <path
-            key={`${activePhrase}-${stage}`}
-            className="ink-draw"
-            d={`M${detail.arrowStartX} 2 C${detail.arrowStartX} 18, 178 14, 178 26`}
-            stroke="#3048D8"
-            strokeWidth="1.75"
-            strokeLinecap="round"
-            strokeDasharray="4 3"
+          <circle
+            key={`dot-${activePhrase}-${stage}-${selectionTick}`}
+            className="ink-dot"
+            cx={arrow.sx}
+            cy={arrow.sy}
+            r="3"
+            fill={inkColor}
           />
           <path
-            key={`head-${activePhrase}-${stage}`}
+            key={`line-${activePhrase}-${stage}-${selectionTick}`}
             className="ink-draw"
-            d="M173 22 L178 28 L183 22"
-            stroke="#3048D8"
-            strokeWidth="1.75"
+            pathLength={1}
+            d={arrow.d}
+            stroke={inkColor}
+            strokeWidth="1.85"
+            strokeLinecap="round"
+          />
+          <path
+            key={`head-${activePhrase}-${stage}-${selectionTick}`}
+            className="ink-head-draw"
+            pathLength={1}
+            d={arrow.head}
+            stroke={inkColor}
+            strokeWidth="1.85"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
         </svg>
-        <div className="ed-doc__connector-copy">
-          <span className="ed-hand-note">{detail.handNote}</span>
+        <div
+          key={`copy-${activePhrase}-${stage}`}
+          className="ed-doc__connector-copy"
+        >
+          <span
+            ref={noteRef}
+            className={`ed-hand-note ed-txt-${detail.tone}`}
+          >
+            {detail.handNote}
+          </span>
           <span className="ed-doc__trace">{detail.note}</span>
         </div>
       </div>

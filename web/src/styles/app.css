@@ -443,6 +443,7 @@ html:lang(mr) .ed-hero__eyebrow-note {
 .phrase-btn.is-active .excl-mark {
   outline: 2px solid var(--color-blue);
   outline-offset: 2px;
+  border-radius: 3px;
 }
 
 /* Connected Inline Arrow Bridge */
@@ -452,7 +453,7 @@ html:lang(mr) .ed-hero__eyebrow-note {
   background-color: var(--color-bg-secondary);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   gap: 2px;
   opacity: 0.25;
   transition: opacity 220ms var(--ease);
@@ -464,8 +465,9 @@ html:lang(mr) .ed-hero__eyebrow-note {
 
 .ed-doc__arrow-svg {
   inline-size: 100%;
-  max-inline-size: 360px;
-  block-size: 1.85rem;
+  block-size: 2.35rem;
+  display: block;
+  overflow: visible;
 }
 
 .ed-doc__connector-copy {
@@ -485,10 +487,34 @@ html:lang(mr) .ed-hero__eyebrow-note {
 
 @keyframes drawInk {
   from {
-    stroke-dashoffset: 280;
+    stroke-dashoffset: 1;
+    opacity: 0.35;
   }
   to {
     stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes drawArrowHead {
+  0%, 62% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes inkDotPop {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
   }
 }
 
@@ -504,8 +530,18 @@ html:lang(mr) .ed-hero__eyebrow-note {
 }
 
 .ink-draw {
-  stroke-dasharray: 280;
+  stroke-dasharray: 1;
   stroke-dashoffset: 0;
+}
+
+.ink-head-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.ink-dot {
+  transform-box: fill-box;
+  transform-origin: center;
 }
 
 .check-draw {

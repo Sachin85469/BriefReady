@@ -230,26 +230,40 @@
     animation: cmMarkerSweep calc(800ms * var(--motion-scale)) var(--ease-cinematic) calc(2000ms * var(--motion-scale)) backwards;
   }
 
-  /* 2500–3300ms: Handwritten dashed blue arrow draws progressively */
+  /* 2500–3300ms: Origin dot pops and ink arrow draws cleanly phrase -> label */
+  .app-shell[data-entrance='play'] .ink-dot {
+    animation: inkDotPop calc(280ms * var(--motion-scale)) var(--ease-cinematic) calc(2450ms * var(--motion-scale)) backwards;
+  }
+
   .app-shell[data-entrance='play'] .ink-draw {
-    animation: drawInk calc(800ms * var(--motion-scale)) var(--ease-cinematic) calc(2500ms * var(--motion-scale)) backwards;
+    animation: drawInk calc(760ms * var(--motion-scale)) var(--ease-cinematic) calc(2500ms * var(--motion-scale)) backwards;
   }
 
-  /* 2800–3900ms: Individual findings slide sequentially into place & checkmarks draw */
+  .app-shell[data-entrance='play'] .ink-head-draw {
+    animation: drawArrowHead calc(760ms * var(--motion-scale)) var(--ease-cinematic) calc(2500ms * var(--motion-scale)) backwards;
+  }
+
+  /* 2800–4000ms: All 7 findings slide sequentially into place & checkmarks draw */
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(1) {
-    animation: cmFadeLeft calc(480ms * var(--motion-scale)) var(--ease-cinematic) calc(2800ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(2720ms * var(--motion-scale)) backwards;
   }
-
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(2) {
-    animation: cmFadeLeft calc(480ms * var(--motion-scale)) var(--ease-cinematic) calc(3000ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(2860ms * var(--motion-scale)) backwards;
   }
-
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(3) {
-    animation: cmFadeLeft calc(480ms * var(--motion-scale)) var(--ease-cinematic) calc(3200ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(3000ms * var(--motion-scale)) backwards;
   }
-
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(4) {
-    animation: cmFadeLeft calc(500ms * var(--motion-scale)) var(--ease-cinematic) calc(3400ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(3140ms * var(--motion-scale)) backwards;
+  }
+  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(5) {
+    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(3280ms * var(--motion-scale)) backwards;
+  }
+  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(6) {
+    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(3420ms * var(--motion-scale)) backwards;
+  }
+  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(7) {
+    animation: cmFadeLeft calc(460ms * var(--motion-scale)) var(--ease-cinematic) calc(3560ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .check-draw {
@@ -268,28 +282,56 @@
     animation: cmMarkerSweep calc(580ms * var(--motion-scale)) var(--ease-cinematic) calc(350ms * var(--motion-scale)) backwards;
   }
 
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ink-dot {
+    animation: inkDotPop calc(220ms * var(--motion-scale)) var(--ease-cinematic) calc(700ms * var(--motion-scale)) backwards;
+  }
+
   .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ink-draw {
     animation: drawInk calc(600ms * var(--motion-scale)) var(--ease-cinematic) calc(750ms * var(--motion-scale)) backwards;
   }
 
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ink-head-draw {
+    animation: drawArrowHead calc(600ms * var(--motion-scale)) var(--ease-cinematic) calc(750ms * var(--motion-scale)) backwards;
+  }
+
   .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(1) {
-    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1050ms * var(--motion-scale)) backwards;
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(960ms * var(--motion-scale)) backwards;
   }
-
   .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(2) {
-    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1160ms * var(--motion-scale)) backwards;
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1040ms * var(--motion-scale)) backwards;
   }
-
   .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(3) {
-    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1270ms * var(--motion-scale)) backwards;
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1120ms * var(--motion-scale)) backwards;
   }
-
   .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(4) {
-    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1380ms * var(--motion-scale)) backwards;
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1200ms * var(--motion-scale)) backwards;
+  }
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(5) {
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1280ms * var(--motion-scale)) backwards;
+  }
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(6) {
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1360ms * var(--motion-scale)) backwards;
+  }
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(7) {
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1440ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .check-draw {
     animation: checkDraw calc(460ms * var(--motion-scale)) var(--ease-cinematic) calc(1220ms * var(--motion-scale)) backwards;
+  }
+
+  /* Clicking any phrase or row smoothly re-draws the ink arrow & note */
+  .app-shell[data-entrance='done'] .ed-doc__connector.has-selection .ink-dot {
+    animation: inkDotPop 200ms var(--ease-cinematic) backwards;
+  }
+  .app-shell[data-entrance='done'] .ed-doc__connector.has-selection .ink-draw {
+    animation: drawInk 440ms var(--ease-cinematic) backwards;
+  }
+  .app-shell[data-entrance='done'] .ed-doc__connector.has-selection .ink-head-draw {
+    animation: drawArrowHead 440ms var(--ease-cinematic) backwards;
+  }
+  .app-shell[data-entrance='done'] .ed-doc__connector.has-selection .ed-doc__connector-copy {
+    animation: cmFadeUp 260ms var(--ease-cinematic) 110ms backwards;
   }
 }
 
@@ -331,14 +373,91 @@
 
 /* -------------------- 3. Interactive Demo & Subtle Selection -------------------- */
 
+.ed-doc {
+  transition: box-shadow 260ms var(--ease-cinematic), transform 260ms var(--ease-cinematic);
+}
+
 .ed-doc__row {
-  transition: background-color 160ms var(--ease-cinematic), box-shadow 160ms var(--ease-cinematic);
+  transition:
+    background-color 180ms var(--ease-cinematic),
+    box-shadow 180ms var(--ease-cinematic),
+    transform 180ms var(--ease-cinematic);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ed-doc__stage-swap {
-    animation: cmFadeUp 200ms var(--ease-cinematic);
+  .ed-doc:hover {
+    box-shadow: 0 18px 42px -28px rgba(16, 24, 40, 0.28);
   }
+
+  .ed-doc__row:hover {
+    transform: translateX(3px);
+  }
+
+  .ed-doc__stage-swap {
+    animation: cmFadeUp 220ms var(--ease-cinematic);
+  }
+
+  /* Tactile press & arrow slide on primary / quick actions */
+  .btn,
+  .ed-stage-pill,
+  .ed-quick-ex,
+  .icon-ctrl {
+    transition:
+      background-color 180ms var(--ease-cinematic),
+      border-color 180ms var(--ease-cinematic),
+      color 180ms var(--ease-cinematic),
+      box-shadow 180ms var(--ease-cinematic),
+      transform 180ms var(--ease-cinematic);
+  }
+
+  .btn:hover:not(:disabled),
+  .ed-quick-ex:hover {
+    transform: translateY(-1px);
+  }
+
+  .btn:active:not(:disabled),
+  .ed-stage-pill:active,
+  .ed-quick-ex:active,
+  .icon-ctrl:active {
+    transform: translateY(0) scale(0.985);
+  }
+
+  .btn svg:last-child,
+  .ed-text-link svg {
+    transition: transform 200ms var(--ease-cinematic);
+  }
+
+  .btn:hover:not(:disabled) svg:last-child,
+  .ed-text-link:hover svg {
+    transform: translateX(3px);
+  }
+
+  /* Editorial hairline reading progress bar (pure CSS scroll-driven, 60fps) */
+  @supports (animation-timeline: scroll()) {
+    .site-header {
+      position: sticky;
+      top: 0;
+    }
+
+    .site-header::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: -1px;
+      block-size: 2px;
+      background: linear-gradient(90deg, var(--color-blue) 0%, #5b72f2 100%);
+      transform-origin: left center;
+      transform: scaleX(0);
+      pointer-events: none;
+      animation: cmReadingProgress linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+}
+
+@keyframes cmReadingProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 /* -------------------- 4. Examples Section Hover Elevation & Preview Swap -------------------- */
@@ -470,6 +589,67 @@
   }
   .ed-ba-grid[data-reveal='reenter'] .ed-ba-card--after {
     animation-delay: calc(85ms * var(--motion-scale));
+  }
+
+  /* Card hover elevation for Before & After + Privacy cards */
+  .ed-ba-card,
+  .ed-info-card {
+    transition: transform 240ms var(--ease-cinematic), box-shadow 240ms var(--ease-cinematic), border-color 240ms var(--ease-cinematic);
+  }
+  .ed-ba-card:hover,
+  .ed-info-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px -20px rgba(16, 24, 40, 0.22);
+  }
+
+  /* Privacy split viewport reveal */
+  .ed-privacy-split[data-reveal='pending'] .ed-privacy-split__copy,
+  .ed-privacy-split[data-reveal='pending'] .ed-info-card {
+    opacity: 0.01;
+    transform: translateY(12px);
+  }
+  .ed-privacy-split[data-reveal='visible'] .ed-privacy-split__copy {
+    transition: opacity 400ms var(--ease-cinematic), transform 400ms var(--ease-cinematic);
+  }
+  .ed-privacy-split[data-reveal='visible'] .ed-info-card {
+    transition: opacity 380ms var(--ease-cinematic), transform 380ms var(--ease-cinematic);
+  }
+  .ed-privacy-split[data-reveal='visible'] .ed-info-card:nth-child(1) {
+    transition-delay: 110ms;
+  }
+  .ed-privacy-split[data-reveal='visible'] .ed-info-card:nth-child(2) {
+    transition-delay: 220ms;
+  }
+  .ed-privacy-split[data-reveal='reenter'] .ed-privacy-split__copy,
+  .ed-privacy-split[data-reveal='reenter'] .ed-info-card {
+    animation: cmReenterUp calc(300ms * var(--motion-scale)) var(--ease-cinematic) backwards;
+  }
+  .ed-privacy-split[data-reveal='reenter'] .ed-info-card:nth-child(2) {
+    animation-delay: calc(80ms * var(--motion-scale));
+  }
+
+  /* FAQ split viewport reveal */
+  .ed-faq-split[data-reveal='pending'] .ed-faq-item {
+    opacity: 0.01;
+    transform: translateY(10px);
+  }
+  .ed-faq-split[data-reveal='visible'] .ed-faq-item {
+    transition: opacity 340ms var(--ease-cinematic), transform 340ms var(--ease-cinematic);
+  }
+  .ed-faq-split[data-reveal='visible'] .ed-faq-item:nth-child(2) {
+    transition-delay: 70ms;
+  }
+  .ed-faq-split[data-reveal='visible'] .ed-faq-item:nth-child(3) {
+    transition-delay: 140ms;
+  }
+  .ed-faq-split[data-reveal='visible'] .ed-faq-item:nth-child(4) {
+    transition-delay: 210ms;
+  }
+  .ed-faq-split[data-reveal='visible'] .ed-faq-item:nth-child(5) {
+    transition-delay: 280ms;
+  }
+  .ed-faq-split[data-reveal='reenter'] .ed-faq-item {
+    animation: cmReenterUp calc(260ms * var(--motion-scale)) var(--ease-cinematic) backwards;
   }
 }
 
