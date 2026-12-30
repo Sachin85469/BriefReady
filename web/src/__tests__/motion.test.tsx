@@ -110,6 +110,31 @@ describe('Minimalist Cinematic Reveal motion system', () => {
       'data-reveal',
       'visible'
     );
+    expect(container.querySelector('.ed-privacy-split')).toHaveAttribute(
+      'data-reveal',
+      'visible'
+    );
+    expect(container.querySelector('.ed-faq-split')).toHaveAttribute(
+      'data-reveal',
+      'visible'
+    );
+  });
+
+  it('tracks active tone and draws origin dot + tangent arrowhead when switching demo rows', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const demo = screen.getByLabelText(/interactive product walkthrough/i);
+    const connector = demo.querySelector('.ed-doc__connector')!;
+    expect(connector).toHaveAttribute('data-tone', 'unclear');
+    expect(connector.querySelector('circle.ink-dot')).not.toBeNull();
+    expect(connector.querySelector('path.ink-head-draw')).not.toBeNull();
+
+    await user.click(within(demo).getByRole('button', { name: /website build/i }));
+    expect(connector).toHaveAttribute('data-tone', 'confirmed');
+    expect(connector).toHaveClass('has-selection');
+
+    await user.click(within(demo).getByRole('button', { name: /login \/ user accounts/i }));
+    expect(connector).toHaveAttribute('data-tone', 'excluded');
   });
 
   it('supports Play, Pause, Resume and Replay controls on the continuous demo panel', async () => {

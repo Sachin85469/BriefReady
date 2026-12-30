@@ -143,6 +143,8 @@ export function LandingView({
   ).filter((item): item is ExampleRequestItem => Boolean(item));
   const howReveal = useRevealOnView<HTMLDivElement>();
   const baReveal = useRevealOnView<HTMLDivElement>();
+  const privacyReveal = useRevealOnView<HTMLDivElement>();
+  const faqReveal = useRevealOnView<HTMLDivElement>();
 
   const handleWatchItWork = () => {
     setPlayTrigger((n) => n + 1);
@@ -368,7 +370,11 @@ export function LandingView({
 
       {/* PRIVACY & LOCAL PROCESSING (Clean light split matching HomeFinal.html) */}
       <section id="privacy" className="ed-section" aria-labelledby="privacy-heading">
-        <div className="container ed-privacy-split">
+        <div
+          ref={privacyReveal.ref}
+          className="container ed-privacy-split"
+          data-reveal={privacyReveal.revealState}
+        >
           <div className="ed-privacy-split__copy">
             <span className="ed-eyebrow">{tx.stepPrivacy} &amp; Local Processing</span>
             <h2 id="privacy-heading" className="ed-h2">
@@ -402,7 +408,11 @@ export function LandingView({
 
       {/* FAQ */}
       <section id="faq" className="ed-section ed-section--subtle" aria-labelledby="faq-heading">
-        <div className="container ed-faq-split">
+        <div
+          ref={faqReveal.ref}
+          className="container ed-faq-split"
+          data-reveal={faqReveal.revealState}
+        >
           <div>
             <span className="ed-eyebrow">FAQ</span>
             <h2 id="faq-heading" className="ed-h2">
