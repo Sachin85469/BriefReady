@@ -63,7 +63,7 @@ cd web
 npm ci
 npm run dev        # local dev server (http://localhost:5173)
 npm run typecheck  # tsc --noEmit
-npm test           # Vitest suite (600 tests across 27 files)
+npm test           # Vitest suite (679 tests across 30 files)
 npm run build      # production bundle in web/dist/
 ```
 
@@ -90,6 +90,6 @@ python -m unittest discover -s api/tests -t . -v   # 44 tests (simulated provide
 
 ## Disclosures
 
-- **Open-source libraries:** React, React DOM, TypeScript, Vite, Vitest, Testing Library (`@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`), `jsdom`, and `lucide-react` (MIT / Apache-2.0 licences). Google Fonts (`Plus Jakarta Sans`, `DM Sans`, `Caveat`, `Noto Sans Devanagari`) are loaded in `web/index.html`.
+- **Open-source libraries:** React, React DOM, TypeScript, Vite, Vitest, Testing Library (`@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`), `jsdom`, and `lucide-react` (MIT / Apache-2.0 licences). Google Fonts (`Caveat`, `DM Sans`, `IBM Plex Mono`, `IBM Plex Sans`, `Noto Sans Devanagari`, `Plus Jakarta Sans`, `Source Serif 4`) are loaded in `web/index.html`.
 - **Hosting & services:** Static frontend deployed on Firebase Hosting. No user accounts, analytics trackers, or cloud databases are used. Live Gemini API integration is disabled in this Round 2 release; backend tests use simulated provider responses only.
 - **AI tool assistance:** In accordance with CodeOfDuty General Rules 5–7, AI assistants (including ChatGPT/Codex, Claude, and Antigravity) were used during planning, drafting, code generation/refactoring, review, and test authoring. All code and tests were verified locally and against the deployed production build.
