@@ -539,3 +539,130 @@
 .output-tab {
   transition: color 160ms var(--ease-cinematic), border-color 160ms var(--ease-cinematic);
 }
+
+/* -------------------- 8. Design 2 — Animated Ink Examples Section -------------------- */
+
+@keyframes ex2InkDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ex2GroundDraw {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0.4;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes ex2TextRise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ex2HighlightSweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+.ex2-tab-indicator {
+  transition:
+    transform 350ms var(--ease-cinematic),
+    width 350ms var(--ease-cinematic),
+    opacity 180ms var(--ease-cinematic);
+}
+
+.ex2-tab {
+  transition: color 180ms var(--ease-cinematic);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Outgoing fade during quick tab swap */
+  .ex2-preview {
+    transition: opacity 160ms var(--ease-cinematic);
+  }
+
+  .ex2-preview.is-exiting {
+    opacity: 0;
+  }
+
+  /* Initial hidden stroke state strictly before viewport entry */
+  .ex2-illus-svg[data-anim='pending'] .ex2-stroke,
+  .ex2-illus-svg[data-anim='pending'] .ex2-ground {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+
+  /* Progressive ink draw on entry, tab switch, or scroll-back replay */
+  .ex2-illus-svg[data-anim='draw'] .ex2-stroke {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: ex2InkDraw var(--ink-dur, 480ms) var(--ease-cinematic) var(--ink-delay, 0ms) forwards;
+  }
+
+  .ex2-illus-svg[data-anim='draw'] .ex2-ground {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: ex2GroundDraw var(--ink-dur, 340ms) var(--ease-cinematic) var(--ink-delay, 1000ms) forwards;
+  }
+
+  /* Settled state keeps paths fully drawn with zero double-firing */
+  .ex2-illus-svg[data-anim='settled'] .ex2-stroke,
+  .ex2-illus-svg[data-anim='settled'] .ex2-ground {
+    stroke-dashoffset: 0;
+  }
+
+  /* Request text rises 8px while fading in over 450ms */
+  .ex2-preview__content[data-anim='draw'] {
+    animation: ex2TextRise 450ms var(--ease-cinematic) 0ms both;
+  }
+
+  /* Meaningful source phrase receives a crisp yellow marker sweep */
+  .ex2-highlight[data-anim='pending'] {
+    background-size: 0% 100%;
+  }
+
+  .ex2-highlight[data-anim='draw'] {
+    background-size: 0% 100%;
+    animation: ex2HighlightSweep 680ms var(--ease-cinematic) 360ms forwards;
+  }
+
+  .ex2-highlight[data-anim='settled'] {
+    background-size: 100% 100%;
+  }
+}
+
+/* Reduced motion: instant switches, zero stroke-hide, full readable state */
+@media (prefers-reduced-motion: reduce) {
+  .ex2-tab-indicator,
+  .ex2-tab,
+  .ex2-preview {
+    transition: none;
+  }
+
+  .ex2-illus-svg .ex2-stroke,
+  .ex2-illus-svg .ex2-ground {
+    stroke-dashoffset: 0;
+  }
+
+  .ex2-highlight {
+    background-size: 100% 100%;
+  }
+}

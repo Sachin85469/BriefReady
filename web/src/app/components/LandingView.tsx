@@ -17,6 +17,7 @@ import { useLanguage } from '../i18n';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 import { useHeroScrollReplay, useRevealOnView } from '../hooks/useMotion';
 import { InteractiveDemo } from './InteractiveDemo';
+import { InteractiveExamplesSection } from './InteractiveExamplesSection';
 
 interface LandingViewProps {
   readonly onCreateBrief: () => void;
@@ -140,13 +141,8 @@ export function LandingView({
   const homeExamples = HOME_EXAMPLE_IDS.map((id) =>
     EXAMPLE_LIBRARY.find((item) => item.id === id)
   ).filter((item): item is ExampleRequestItem => Boolean(item));
-  const [selectedExample, setSelectedExample] = useState<ExampleRequestItem>(
-    homeExamples[0] ?? EXAMPLE_LIBRARY[0]!
-  );
   const howReveal = useRevealOnView<HTMLDivElement>();
   const baReveal = useRevealOnView<HTMLDivElement>();
-
-  const selectedCopy = t.examples[selectedExample.id];
 
   const handleWatchItWork = () => {
     setPlayTrigger((n) => n + 1);
@@ -254,68 +250,12 @@ export function LandingView({
         </div>
       </section>
 
-      {/* COMPACT INTERACTIVE EXAMPLES (8 Project Types with Original Line Icons) */}
-      <section id="examples" className="ed-section ed-section--subtle" aria-labelledby="examples-heading">
-        <div className="container ed-stack-xl">
-          <div className="ed-section-row">
-            <div>
-              <span className="ed-eyebrow">Interactive Examples</span>
-              <h2 id="examples-heading" className="ed-h2">
-                {t.landing.examplesHeading}
-              </h2>
-            </div>
-            <p className="ed-section-lead">{t.landing.examplesLead}</p>
-          </div>
-
-          <div className="ed-example-grid" role="tablist" aria-label="Client brief examples">
-            {homeExamples.map((item) => {
-              const copy = t.examples[item.id];
-              const isActive = selectedExample.id === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  className={`ed-ex-pill${isActive ? ' is-active' : ''}`}
-                  onClick={() => setSelectedExample(item)}
-                >
-                  <ExampleLineIcon id={item.id} />
-                  <span>{copy?.title ?? item.id}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div key={selectedExample.id} className="ed-example-preview ed-example-preview__anim">
-            <div className="ed-example-preview__copy">
-              <div className="ed-example-preview__meta">
-                <span className="mono-meta ed-txt-primary">
-                  {(selectedCopy?.title ?? selectedExample.id).toUpperCase()}
-                </span>
-                <span className="ed-dot-sep" aria-hidden="true">·</span>
-                <span className="ed-txt-confirmed ed-label-sm">
-                  {selectedExample.hasSampleAnalysis
-                    ? t.landing.sampleAnalysisBadge
-                    : t.landing.editableOnlyBadge}
-                </span>
-              </div>
-              <p className="ed-example-preview__quote">
-                &ldquo;{selectedExample.text}&rdquo;
-              </p>
-              <p className="ed-example-preview__note">{selectedCopy?.description}</p>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary ed-btn-outline-blue"
-              onClick={() => onSelectExample(selectedExample)}
-            >
-              <span>Load in workspace</span>
-              <ArrowRight size={17} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </section>
+      {/* INTERACTIVE EXAMPLES (Design 2 — Animated Ink Illustrations) */}
+      <InteractiveExamplesSection
+        examples={homeExamples}
+        renderIcon={(id) => <ExampleLineIcon id={id} />}
+        onSelectExample={onSelectExample}
+      />
 
       {/* HOW IT WORKS: 3 EDITORIAL STEPS */}
       <section id="how-it-works" className="ed-section" aria-labelledby="how-heading">
