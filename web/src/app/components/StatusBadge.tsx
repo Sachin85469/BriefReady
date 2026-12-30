@@ -26,7 +26,11 @@ export function StatusBadge({ variant, label }: StatusBadgeProps) {
   const icon = (() => {
     switch (variant) {
       case 'confirmed':
-        return <CheckCircle2 size={13} aria-hidden="true" />;
+        return (
+          <span className="check-pop">
+            <CheckCircle2 size={13} aria-hidden="true" />
+          </span>
+        );
       case 'excluded':
         return <Ban size={13} aria-hidden="true" />;
       case 'unclear':
@@ -34,7 +38,11 @@ export function StatusBadge({ variant, label }: StatusBadgeProps) {
       case 'missing':
         return <AlertCircle size={13} aria-hidden="true" />;
       case 'accepted':
-        return <Check size={13} aria-hidden="true" />;
+        return (
+          <span className="check-pop">
+            <Check size={13} aria-hidden="true" />
+          </span>
+        );
       case 'declined':
         return <X size={13} aria-hidden="true" />;
       case 'pending':

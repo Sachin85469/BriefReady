@@ -1,53 +1,147 @@
 import { useState } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  FileEdit,
+  Lock,
+  PlayCircle,
+  ShieldCheck,
+} from 'lucide-react';
 import {
   EXAMPLE_LIBRARY,
+  type ExampleId,
   type ExampleRequestItem,
 } from '../data/exampleLibrary';
 import { useLanguage } from '../i18n';
-import { ExampleLibrary } from './ExampleLibrary';
+import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 import { InteractiveDemo } from './InteractiveDemo';
-import { StatusBadge } from './StatusBadge';
 
 interface LandingViewProps {
   readonly onCreateBrief: () => void;
   readonly onSelectExample: (item: ExampleRequestItem) => void;
 }
 
+const HOME_EXAMPLE_IDS: readonly ExampleId[] = [
+  'bakery',
+  'clothing',
+  'portfolio',
+  'restaurant',
+  'photography',
+  'travel',
+  'appointment',
+  'conflicting',
+];
+
+function ExampleLineIcon({ id }: { readonly id: ExampleId }) {
+  switch (id) {
+    case 'bakery':
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 13c0-3.5 3-6 7-6s7 2.5 7 6v2H3v-2z" />
+          <path d="M6 10.5l1.5 2M10 9.5v3M14 10.5l-1.5 2" />
+        </svg>
+      );
+    case 'clothing':
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6.5 4L10 6l3.5-2L17 6.5l-2 3-1.5-1V16h-7V8.5L5 9.5l-2-3L6.5 4z" />
+        </svg>
+      );
+    case 'portfolio':
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="14" height="12" rx="1.5" />
+          <path d="M3 9h14M9 9v7" />
+        </svg>
+      );
+    case 'restaurant':
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 14h12a6 6 0 0 0-12 0z" />
+          <path d="M10 6v2M2.5 16h15" />
+        </svg>
+      );
+    case 'photography':
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="6" width="14" height="10" rx="1.5" />
+          <path d="M7 6l1.2-2h3.6L13 6" />
+          <circle cx="10" cy="11" r="2.5" />
+        </svg>
+      );
+    case 'travel':
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="10" cy="10" r="7" />
+          <path d="M12.5 7.5l-1.5 4-4 1.5 1.5-4 4-1.5z" />
+        </svg>
+      );
+    case 'appointment':
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="14" height="12" rx="1.5" />
+          <path d="M7 3v3M13 3v3M3 9h14M10 11.5v2l1.5 1" />
+        </svg>
+      );
+    case 'conflicting':
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 7h5l3 6h4" />
+          <path d="M4 13h5l1.5-3" />
+          <path d="M14 5l2 2-2 2" />
+        </svg>
+      );
+    default:
+      return (
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="4" y="3" width="12" height="14" rx="1.5" />
+          <path d="M7 7h6M7 11h6M7 14h4" />
+        </svg>
+      );
+  }
+}
+
 export function LandingView({
   onCreateBrief,
   onSelectExample,
 }: LandingViewProps) {
-  const { t } = useLanguage();
-  const [playTrigger] = useState(0);
-  const [demoAccepted, setDemoAccepted] = useState(false);
+  const { language, t } = useLanguage();
+  const tx = WORKSPACE_EXTRA[language];
+  const [playTrigger, setPlayTrigger] = useState(0);
+  const homeExamples = HOME_EXAMPLE_IDS.map((id) =>
+    EXAMPLE_LIBRARY.find((item) => item.id === id)
+  ).filter((item): item is ExampleRequestItem => Boolean(item));
   const [selectedExample, setSelectedExample] = useState<ExampleRequestItem>(
-    EXAMPLE_LIBRARY[0]!
+    homeExamples[0] ?? EXAMPLE_LIBRARY[0]!
   );
 
   const selectedCopy = t.examples[selectedExample.id];
 
-  const handleExploreExamples = () => {
+  const handleWatchItWork = () => {
+    setPlayTrigger((n) => n + 1);
     document
-      .getElementById('examples')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      .getElementById('product-demo')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   return (
     <main className="landing-main">
-      {/* Hero */}
-      <section className="hero-section" aria-labelledby="main-heading">
-        <div className="container hero-grid">
-          <div className="hero-copy">
-            <h1 id="main-heading" className="hero-title" tabIndex={-1}>
+      {/* HERO + OVERLAPPING TWO-SHEET PROOFREADING DEMO */}
+      <section className="ed-hero" aria-labelledby="main-heading">
+        <div className="container ed-hero__grid">
+          <div className="ed-hero__copy">
+            <h1 id="main-heading" className="ed-hero__title" tabIndex={-1}>
               <span>{t.hero.titleLine1}</span>
-              <span className="hero-title__accent">{t.hero.titleLine2}</span>
+              <span className="ed-hero__accent">{t.hero.titleLine2}</span>
             </h1>
-            <p className="hero-subtitle">{t.hero.subtitle}</p>
-            <div className="hero-actions">
+
+            <p className="ed-hero__sub">{t.hero.subtitle}</p>
+
+            <div className="ed-hero__actions">
               <button
                 type="button"
-                className="btn btn-primary btn-lg"
+                className="btn btn-primary btn-lg ed-btn-jakarta"
                 onClick={onCreateBrief}
               >
                 <span>{t.hero.primaryCta}</span>
@@ -55,17 +149,24 @@ export function LandingView({
               </button>
               <button
                 type="button"
-                className="btn btn-secondary btn-lg"
-                onClick={handleExploreExamples}
+                className="btn btn-secondary btn-lg ed-btn-jakarta"
+                onClick={handleWatchItWork}
               >
-                <span>{t.hero.secondaryCta}</span>
+                <PlayCircle size={18} className="ed-icon-primary" aria-hidden="true" />
+                <span>Watch it work</span>
               </button>
             </div>
-            <p className="hero-meta">
-              <span>{t.hero.note1}</span>
-              <span aria-hidden="true">·</span>
-              <span>{t.hero.note2}</span>
-            </p>
+
+            <div className="ed-hero__trust">
+              <span>
+                <CheckCircle2 size={16} className="ed-icon-confirmed" aria-hidden="true" />
+                {t.hero.note1}
+              </span>
+              <span>
+                <Lock size={15} className="ed-icon-primary" aria-hidden="true" />
+                {t.hero.note2}
+              </span>
+            </div>
           </div>
 
           <InteractiveDemo
@@ -75,244 +176,224 @@ export function LandingView({
         </div>
       </section>
 
-      {/* How BriefReady works */}
-      <section
-        id="how-it-works"
-        className="section section--secondary"
-        aria-labelledby="how-heading"
-      >
-        <div className="container">
-          <div className="section-header">
-            <h2 id="how-heading" className="section-title">
-              {t.landing.howHeading}
-            </h2>
-            <p className="section-lead">{t.landing.howLead}</p>
-          </div>
-
-          <ol className="steps-grid">
-            <li className="step-col">
-              <span className="step-col__num">01</span>
-              <h3 className="step-col__title">{t.landing.step1Title}</h3>
-              <p className="step-col__text">{t.landing.step1Text}</p>
-            </li>
-            <li className="step-col">
-              <span className="step-col__num">02</span>
-              <h3 className="step-col__title">{t.landing.step2Title}</h3>
-              <p className="step-col__text">{t.landing.step2Text}</p>
-            </li>
-            <li className="step-col">
-              <span className="step-col__num">03</span>
-              <h3 className="step-col__title">{t.landing.step3Title}</h3>
-              <p className="step-col__text">{t.landing.step3Text}</p>
-            </li>
-            <li className="step-col">
-              <span className="step-col__num">04</span>
-              <h3 className="step-col__title">{t.landing.step4Title}</h3>
-              <p className="step-col__text">{t.landing.step4Text}</p>
-            </li>
-            <li className="step-col">
-              <span className="step-col__num">05</span>
-              <h3 className="step-col__title">{t.landing.step5Title}</h3>
-              <p className="step-col__text">{t.landing.step5Text}</p>
-            </li>
-          </ol>
-        </div>
-      </section>
-
-      {/* Core clarity sections (clean hairlines, no nested card boxes) */}
-      <section className="section" aria-labelledby="clarity-heading">
-        <div className="container clarity-stack">
-          <div className="clarity-row">
-            <div className="clarity-row__copy">
-              <h2 id="clarity-heading" className="clarity-row__title">
-                {t.landing.clarityHeading}
+      {/* COMPACT INTERACTIVE EXAMPLES (8 Project Types with Original Line Icons) */}
+      <section id="examples" className="ed-section ed-section--subtle" aria-labelledby="examples-heading">
+        <div className="container ed-stack-xl">
+          <div className="ed-section-row">
+            <div>
+              <span className="ed-eyebrow">Interactive Examples</span>
+              <h2 id="examples-heading" className="ed-h2">
+                {t.landing.examplesHeading}
               </h2>
-              <p className="clarity-row__desc">{t.landing.clarityLead}</p>
             </div>
-            <div className="clarity-list">
-              <div className="clarity-item">
-                <div className="clarity-item__text">
-                  <strong>{t.landing.acceptPreviewTitle}</strong>
-                  <span>
-                    {demoAccepted
-                      ? t.landing.acceptPreviewAccepted
-                      : t.landing.acceptPreviewPending}
-                  </span>
-                </div>
+            <p className="ed-section-lead">{t.landing.examplesLead}</p>
+          </div>
+
+          <div className="ed-example-grid" role="tablist" aria-label="Client brief examples">
+            {homeExamples.map((item) => {
+              const copy = t.examples[item.id];
+              const isActive = selectedExample.id === item.id;
+              return (
                 <button
+                  key={item.id}
                   type="button"
-                  className={`btn btn-sm${demoAccepted ? ' btn-primary' : ' btn-secondary'}`}
-                  aria-pressed={demoAccepted}
-                  onClick={() => setDemoAccepted((v) => !v)}
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`ed-ex-pill${isActive ? ' is-active' : ''}`}
+                  onClick={() => setSelectedExample(item)}
                 >
-                  {demoAccepted && <Check size={14} aria-hidden="true" />}
-                  <span>
-                    {demoAccepted
-                      ? t.landing.acceptedLabel
-                      : t.landing.acceptTask}
-                  </span>
+                  <ExampleLineIcon id={item.id} />
+                  <span>{copy?.title ?? item.id}</span>
                 </button>
-              </div>
-              <div className="clarity-item">
-                <div className="clarity-item__text">
-                  <strong>{t.landing.excludedPreviewTitle}</strong>
-                  <span>{t.landing.excludedPreviewNote}</span>
-                </div>
-                <StatusBadge variant="excluded" label={t.status.excluded} />
-              </div>
-            </div>
+              );
+            })}
           </div>
 
-          <div className="clarity-row clarity-row--flip">
-            <div className="clarity-row__copy">
-              <h2 className="clarity-row__title">{t.landing.missingHeading}</h2>
-              <p className="clarity-row__desc">{t.landing.missingLead}</p>
-            </div>
-            <div className="clarity-list">
-              <div className="clarity-item">
-                <div className="clarity-item__text">
-                  <strong>{t.demo.decisionBudgetTitle}</strong>
-                  <span>{t.landing.missingBudgetNote}</span>
-                </div>
-                <StatusBadge variant="missing" label={t.status.missing} />
-              </div>
-              <div className="clarity-item">
-                <div className="clarity-item__text">
-                  <strong>{t.demo.decisionDateTitle}</strong>
-                  <span>{t.landing.unclearDateNote}</span>
-                </div>
-                <StatusBadge variant="unclear" label={t.status.unclear} />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Privacy section */}
-      <section className="section section--ink" aria-labelledby="privacy-heading">
-        <div className="container">
-          <div className="section-header">
-            <h2 id="privacy-heading" className="section-title">
-              {t.landing.privacyHeading}
-            </h2>
-            <p className="section-lead">{t.landing.privacyLead}</p>
-          </div>
-          <ul className="privacy-grid">
-            <li className="privacy-col">
-              <strong>{t.landing.privacyPoint1Title}</strong>
-              <p>{t.landing.privacyPoint1Text}</p>
-            </li>
-            <li className="privacy-col">
-              <strong>{t.landing.privacyPoint2Title}</strong>
-              <p>{t.landing.privacyPoint2Text}</p>
-            </li>
-            <li className="privacy-col">
-              <strong>{t.landing.privacyPoint3Title}</strong>
-              <p>{t.landing.privacyPoint3Text}</p>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      {/* Organised Example Library */}
-      <section
-        id="examples"
-        className="section section--secondary"
-        aria-labelledby="examples-heading"
-      >
-        <div className="container">
-          <div className="section-header">
-            <h2 id="examples-heading" className="section-title">
-              {t.landing.examplesHeading}
-            </h2>
-            <p className="section-lead">{t.landing.examplesLead}</p>
-          </div>
-
-          <div className="examples-split">
-            <ExampleLibrary
-              selectedId={selectedExample.id}
-              onSelect={setSelectedExample}
-            />
-
-            <div className="example-preview-pane">
-              <div className="example-preview-meta">
-                <h3 className="example-preview-title">
-                  {selectedCopy?.title ?? selectedExample.id}
-                </h3>
-                <span
-                  className={`example-badge-soft${selectedExample.hasSampleAnalysis ? ' example-badge-soft--sample' : ''}`}
-                >
+          <div className="ed-example-preview">
+            <div className="ed-example-preview__copy">
+              <div className="ed-example-preview__meta">
+                <span className="mono-meta ed-txt-primary">
+                  {(selectedCopy?.title ?? selectedExample.id).toUpperCase()}
+                </span>
+                <span className="ed-dot-sep" aria-hidden="true">·</span>
+                <span className="ed-txt-confirmed ed-label-sm">
                   {selectedExample.hasSampleAnalysis
                     ? t.landing.sampleAnalysisBadge
                     : t.landing.editableOnlyBadge}
                 </span>
               </div>
-              <p className="example-preview-quote">“{selectedExample.text}”</p>
-              <p className="section-lead" style={{ fontSize: '0.9rem' }}>
-                {selectedCopy?.description}
+              <p className="ed-example-preview__quote">
+                &ldquo;{selectedExample.text}&rdquo;
               </p>
-              <div>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => onSelectExample(selectedExample)}
-                >
-                  <span>{t.landing.openSelectedExample}</span>
-                  <ArrowRight size={16} aria-hidden="true" />
-                </button>
+              <p className="ed-example-preview__note">{selectedCopy?.description}</p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary ed-btn-outline-blue"
+              onClick={() => onSelectExample(selectedExample)}
+            >
+              <span>Load in workspace</span>
+              <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* HOW IT WORKS: 3 EDITORIAL STEPS */}
+      <section id="how-it-works" className="ed-section" aria-labelledby="how-heading">
+        <div className="container ed-stack-xl">
+          <div className="ed-heading-narrow">
+            <span className="ed-eyebrow">How it works</span>
+            <h2 id="how-heading" className="ed-h2">
+              {t.landing.howHeading}
+            </h2>
+          </div>
+
+          <div className="ed-how-grid">
+            <div className="ed-how-step ed-how-step--primary">
+              <div className="ed-how-step__head">
+                <span className="mono-meta ed-txt-primary">01 · PASTE</span>
+                <span className="ed-hand-note ed-txt-primary" aria-hidden="true">keep original</span>
               </div>
+              <h3 className="ed-h3">{t.landing.step1Title}</h3>
+              <p className="ed-body-sm">{t.landing.step1Text}</p>
+            </div>
+
+            <div className="ed-how-step">
+              <div className="ed-how-step__head">
+                <span className="mono-meta">02 · PROOFREAD</span>
+                <span className="ed-hand-note ed-txt-unclear" aria-hidden="true">link evidence</span>
+              </div>
+              <h3 className="ed-h3">{t.landing.step2Title}</h3>
+              <p className="ed-body-sm">{t.landing.step2Text}</p>
+            </div>
+
+            <div className="ed-how-step">
+              <div className="ed-how-step__head">
+                <span className="mono-meta">03 · AGREE</span>
+                <span className="ed-hand-note ed-txt-confirmed" aria-hidden="true">ready to quote</span>
+              </div>
+              <h3 className="ed-h3">{t.landing.step5Title}</h3>
+              <p className="ed-body-sm">{t.landing.step5Text}</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* BEFORE & AFTER COMPARISON */}
+      <section className="ed-section ed-section--subtle" aria-labelledby="ba-heading">
+        <div className="container ed-stack-xl">
+          <div className="ed-heading-narrow">
+            <span className="ed-eyebrow">Before &amp; After</span>
+            <h2 id="ba-heading" className="ed-h2">
+              See what changes before you send a quote
+            </h2>
+          </div>
+
+          <div className="ed-ba-grid">
+            <div className="ed-ba-card">
+              <div>
+                <div className="ed-sheet__meta">
+                  <span className="mono-meta">BEFORE · UNSTRUCTURED EMAIL</span>
+                  <span className="ed-hand-note ed-txt-unclear" aria-hidden="true">3 hidden risks</span>
+                </div>
+                <p className="ed-ba-quote">
+                  &ldquo;Hey, we want a clean 5-page clinic website with online appointment requests. Needs to feel modern and go live soon. Also maybe add patient portal login later, though not for launch. Let us know cost!&rdquo;
+                </p>
+              </div>
+              <p className="ed-ba-foot">
+                Easy to misread timeline, form vs. calendar integration, and Phase 2 boundaries.
+              </p>
+            </div>
+
+            <div className="ed-ba-card ed-ba-card--after">
+              <div>
+                <div className="ed-sheet__meta">
+                  <span className="mono-meta ed-txt-confirmed">AFTER · BRIEFREADY SUMMARY</span>
+                  <span className="ed-hand-note ed-txt-primary" aria-hidden="true">evidence-linked</span>
+                </div>
+                <ul className="ed-ba-list">
+                  <li className="ed-ba-row ed-ba-row--confirmed">
+                    <span>✓ 5-page clinic website + request form</span>
+                    <span className="mono-meta ed-txt-confirmed">Accepted</span>
+                  </li>
+                  <li className="ed-ba-row ed-ba-row--unclear">
+                    <span>? Q1: Target launch date &amp; live calendar vs. email form?</span>
+                    <span className="mono-meta ed-txt-unclear">Clarify</span>
+                  </li>
+                  <li className="ed-ba-row ed-ba-row--excluded">
+                    <span>— Patient portal login deferred from launch</span>
+                    <span className="mono-meta ed-txt-excluded">Excluded</span>
+                  </li>
+                </ul>
+              </div>
+              <button
+                type="button"
+                className="ed-text-link ed-ba-foot"
+                onClick={onCreateBrief}
+              >
+                <span>Open brief workspace</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* PRIVACY & LOCAL PROCESSING (Clean light split matching HomeFinal.html) */}
+      <section id="privacy" className="ed-section" aria-labelledby="privacy-heading">
+        <div className="container ed-privacy-split">
+          <div className="ed-privacy-split__copy">
+            <span className="ed-eyebrow">{tx.stepPrivacy} &amp; Local Processing</span>
+            <h2 id="privacy-heading" className="ed-h2">
+              {t.landing.privacyHeading}
+            </h2>
+            <p className="ed-section-lead">{t.landing.privacyLead}</p>
+            <button
+              type="button"
+              className="ed-text-link"
+              onClick={onCreateBrief}
+            >
+              <span>See privacy &amp; masking controls</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="ed-privacy-cards">
+            <div className="ed-info-card">
+              <ShieldCheck size={20} className="ed-icon-primary" aria-hidden="true" />
+              <h3 className="ed-h3">{t.landing.privacyPoint1Title}</h3>
+              <p className="ed-body-sm">{t.landing.privacyPoint1Text}</p>
+            </div>
+            <div className="ed-info-card">
+              <FileEdit size={20} className="ed-icon-primary" aria-hidden="true" />
+              <h3 className="ed-h3">{t.landing.privacyPoint2Title}</h3>
+              <p className="ed-body-sm">{t.landing.privacyPoint2Text}</p>
             </div>
           </div>
         </div>
       </section>
 
       {/* FAQ */}
-      <section id="faq" className="section" aria-labelledby="faq-heading">
-        <div className="container">
-          <div className="section-header">
-            <h2 id="faq-heading" className="section-title">
+      <section id="faq" className="ed-section ed-section--subtle" aria-labelledby="faq-heading">
+        <div className="container ed-faq-split">
+          <div>
+            <span className="ed-eyebrow">FAQ</span>
+            <h2 id="faq-heading" className="ed-h2">
               {t.landing.faqHeading}
             </h2>
           </div>
 
-          <div className="faq-list">
-            {t.landing.faq.map((item) => (
-              <details key={item.q} className="faq-item">
-                <summary>{item.q}</summary>
-                <p className="faq-answer">{item.a}</p>
+          <div className="ed-faq-card">
+            {t.landing.faq.map((item, idx) => (
+              <details key={item.q} className="ed-faq-item" open={idx === 0}>
+                <summary>
+                  <span>{item.q}</span>
+                  <ChevronDown size={19} className="ed-faq-chevron" aria-hidden="true" />
+                </summary>
+                <p className="ed-faq-answer">{item.a}</p>
               </details>
             ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Closing CTA */}
-      <section className="cta-section" aria-labelledby="cta-heading">
-        <div className="container">
-          <div className="cta-box">
-            <div className="cta-box__copy">
-              <h2 id="cta-heading" className="cta-box__title">
-                {t.landing.ctaHeading}
-              </h2>
-              <p className="cta-box__lead">{t.landing.ctaLead}</p>
-            </div>
-            <div className="cta-box__actions">
-              <button
-                type="button"
-                className="btn btn-primary btn-lg"
-                onClick={onCreateBrief}
-              >
-                <span>{t.hero.primaryCta}</span>
-                <ArrowRight size={17} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-lg"
-                onClick={() => onSelectExample(EXAMPLE_LIBRARY[0]!)}
-              >
-                {t.demo.openInEditor}
-              </button>
-            </div>
           </div>
         </div>
       </section>

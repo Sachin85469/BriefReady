@@ -203,6 +203,7 @@ export function WorkspaceView({
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const sourcePanelRef = useRef<HTMLDivElement | null>(null);
+  const findingsPanelRef = useRef<HTMLDivElement | null>(null);
   const findingRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const prevAnalysisMode = useRef(state.analysisMode);
 
@@ -453,7 +454,7 @@ export function WorkspaceView({
 
         {/* Step 1: Request editor + categorised example library */}
         {step === 'request' && (
-          <div className="ws-request-layout">
+          <div className="ws-request-layout ws-step-enter">
             <section className="ws-surface" aria-labelledby="main-heading">
               <div className="ws-heading">
                 <h1 id="main-heading" className="ws-title" tabIndex={-1}>
@@ -579,12 +580,42 @@ export function WorkspaceView({
 
         {/* Step 2: Interactive Review Editor (UI2) */}
         {step === 'review' && (
-          <section className="workspace-stack" aria-labelledby="main-heading">
-            <div className="ws-heading">
-              <h1 id="main-heading" className="ws-title" tabIndex={-1}>
-                {t.workspace.reviewHeading}
-              </h1>
-              <p className="ws-subtitle">{t.workspace.reviewSubtitle}</p>
+          <section className="workspace-stack ws-step-enter" aria-labelledby="main-heading">
+            <div className="ws-heading ws-heading--row">
+              <div>
+                <h1 id="main-heading" className="ws-title" tabIndex={-1}>
+                  {t.workspace.reviewHeading}
+                </h1>
+                <p className="ws-subtitle">{t.workspace.reviewSubtitle}</p>
+              </div>
+              <span className="mono-tag">Draft rev {state.project.draftRevision}</span>
+            </div>
+
+            <div className="mobile-review-jumps">
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  findingsPanelRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start',
+                  })
+                }
+              >
+                {t.workspace.keyPointsTitle} ({state.project.findings.length})
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  sourcePanelRef.current?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'start',
+                  })
+                }
+              >
+                {t.workspace.clientMessageTitle}
+              </button>
             </div>
 
             {state.analysisMode === 'sample_fixture' && (
@@ -610,7 +641,7 @@ export function WorkspaceView({
 
             <div className="review-split">
               {/* Left: Original wording with exact UTF-16 highlighting */}
-              <div className="ws-surface" ref={sourcePanelRef}>
+              <div className="ws-surface review-source-panel" ref={sourcePanelRef}>
                 <div className="ws-panel-head">
                   <h2 className="ws-panel-title">
                     {t.workspace.clientMessageTitle}
@@ -661,19 +692,32 @@ export function WorkspaceView({
                               key={clause.clauseId}
                               className={`clause-row${activeClass}`}
                             >
-                              <p className="clause-row__text">{clause.text}</p>
-                              {linked && (
-                                <button
-                                  type="button"
-                                  className="clause-row__link"
-                                  onClick={() =>
-                                    handleJumpToFinding(linked.findingId)
-                                  }
-                                >
-                                  {t.workspace.showPointPrefix}{' '}
-                                  {getSubjectLabel(linked.subject)}
-                                </button>
-                              )}
+                              <span
+                                className={`mono-tag${
+                                  isSelected
+                                    ? linked?.kind === 'exclusion'
+                                      ? ' mono-tag--excluded'
+                                      : ' mono-tag--active'
+                                    : ''
+                                }`}
+                              >
+                                {clause.clauseId}
+                              </span>
+                              <div className="clause-row__body">
+                                <p className="clause-row__text">{clause.text}</p>
+                                {linked && (
+                                  <button
+                                    type="button"
+                                    className="clause-row__link"
+                                    onClick={() =>
+                                      handleJumpToFinding(linked.findingId)
+                                    }
+                                  >
+                                    {t.workspace.showPointPrefix}{' '}
+                                    {getSubjectLabel(linked.subject)}
+                                  </button>
+                                )}
+                              </div>
                             </li>
                           );
                         })}
@@ -697,7 +741,7 @@ export function WorkspaceView({
               </div>
 
               {/* Right: Editable requirements, decisions, relinking, and Add item */}
-              <div className="ws-surface">
+              <div className="ws-surface" ref={findingsPanelRef}>
                 <div className="ws-panel-head">
                   <h2 className="ws-panel-title">
                     {t.workspace.keyPointsTitle}
@@ -853,12 +897,27 @@ export function WorkspaceView({
                           aria-labelledby={`point-title-${finding.findingId}`}
                         >
                           <div className="decision-card__head">
-                            <h3
-                              id={`point-title-${finding.findingId}`}
-                              className="decision-card__title"
-                            >
-                              {subjectLabel}
-                            </h3>
+                            <div className="decision-card__title-group">
+                              <h3
+                                id={`point-title-${finding.findingId}`}
+                                className="decision-card__title"
+                              >
+                                {subjectLabel}
+                              </h3>
+                              {primaryEvidence && (
+                                <span
+                                  className={`mono-tag${
+                                    finding.kind === 'exclusion'
+                                      ? ' mono-tag--excluded'
+                                      : isSelected
+                                        ? ' mono-tag--active'
+                                        : ''
+                                  }`}
+                                >
+                                  {primaryEvidence.clauseId}
+                                </span>
+                              )}
+                            </div>
                             <div className="decision-card__badges">
                               {finding.kind === 'exclusion' ? (
                                 <StatusBadge
@@ -1064,7 +1123,7 @@ export function WorkspaceView({
                               <ul className="phrase-picker">
                                 {state.project.clauses.map((clause) => (
                                   <li key={clause.clauseId}>
-                                    <button
+                                      <button
                                       type="button"
                                       className="phrase-option"
                                       onClick={() => {
@@ -1079,7 +1138,8 @@ export function WorkspaceView({
                                         setRelinkingId(null);
                                       }}
                                     >
-                                      “{clause.text}”
+                                      <span className="mono-tag">{clause.clauseId}</span>
+                                      <span>“{clause.text}”</span>
                                     </button>
                                   </li>
                                 ))}
@@ -1122,7 +1182,13 @@ export function WorkspaceView({
                                     );
                                   }}
                                 >
-                                  <Check size={14} aria-hidden="true" />
+                                  {acceptState === 'Accepted' ? (
+                                    <span className="check-pop">
+                                      <Check size={14} aria-hidden="true" />
+                                    </span>
+                                  ) : (
+                                    <Check size={14} aria-hidden="true" />
+                                  )}
                                   <span>
                                     {acceptState === 'Accepted'
                                       ? `${t.workspace.acceptedPrefix} ${subjectLabel}`
@@ -1288,7 +1354,7 @@ export function WorkspaceView({
         {/* Step 3: Brief Summary */}
         {step === 'brief' && (
           <section
-            className="ws-surface brief-sheet"
+            className="ws-surface brief-sheet ws-step-enter"
             aria-labelledby="main-heading"
           >
             <div className="ws-heading">
@@ -1419,39 +1485,45 @@ export function WorkspaceView({
 
         {/* Step 4: Output previews & clipboard (UI3) */}
         {step === 'outputs' && (
-          <OutputPreviewPanel
-            project={state.project}
-            bundle={outputBundle}
-            questionsBlockReason={questionsBlockReason}
-            lastCopyStatus={state.lastCopyStatus}
-            onRecordBriefCopySuccess={onRecordBriefCopySuccess}
-            onSetCopyStatus={onSetCopyStatus}
-            onRequestMarkSent={onRequestMarkSent}
-          />
+          <div className="ws-step-enter">
+            <OutputPreviewPanel
+              project={state.project}
+              bundle={outputBundle}
+              questionsBlockReason={questionsBlockReason}
+              lastCopyStatus={state.lastCopyStatus}
+              onRecordBriefCopySuccess={onRecordBriefCopySuccess}
+              onSetCopyStatus={onSetCopyStatus}
+              onRequestMarkSent={onRequestMarkSent}
+            />
+          </div>
         )}
 
         {/* Step 5: Reply, Mark sent baseline & Private notes (UI4) */}
         {step === 'reply' && (
-          <ReplyPanel
-            state={state}
-            onPrivateNotesChange={onPrivateNotesChange}
-            onReplyTextChange={onReplyTextChange}
-            onSubmitReply={onSubmitReply}
-            onAddManualChange={onAddManualChange}
-            onResolveChange={onResolveChange}
-          />
+          <div className="ws-step-enter">
+            <ReplyPanel
+              state={state}
+              onPrivateNotesChange={onPrivateNotesChange}
+              onReplyTextChange={onReplyTextChange}
+              onSubmitReply={onSubmitReply}
+              onAddManualChange={onAddManualChange}
+              onResolveChange={onResolveChange}
+            />
+          </div>
         )}
 
         {/* Step 6: Privacy, masking, API states & gated recovery (UI5) */}
         {step === 'privacy' && (
-          <PrivacyPanel
-            state={state}
-            recoveryAdapter={adapters.recovery}
-            onMaskedTextChange={onMaskedTextChange}
-            onConsentChange={onConsentChange}
-            onDismissSuggestion={onDismissSuggestion}
-            onImportProject={onImportProject}
-          />
+          <div className="ws-step-enter">
+            <PrivacyPanel
+              state={state}
+              recoveryAdapter={adapters.recovery}
+              onMaskedTextChange={onMaskedTextChange}
+              onConsentChange={onConsentChange}
+              onDismissSuggestion={onDismissSuggestion}
+              onImportProject={onImportProject}
+            />
+          </div>
         )}
       </div>
     </main>

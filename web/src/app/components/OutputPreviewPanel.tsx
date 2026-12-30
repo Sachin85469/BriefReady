@@ -274,8 +274,12 @@ export function OutputPreviewPanel({
         </div>
       )}
 
-      {/* Separate snapshot indicators: last copied vs marked sent */}
+      {/* Separate snapshot indicators: current draft vs last copied vs marked sent */}
       <div className="snapshot-strip">
+        <div className="snapshot-card">
+          <strong>Current draft</strong>
+          <span>rev {project.draftRevision}</span>
+        </div>
         <div className="snapshot-card">
           <strong>{tx.lastCopiedLabel}</strong>
           <span>
@@ -335,14 +339,20 @@ export function OutputPreviewPanel({
           <label htmlFor="output-preview-textarea" className="visually-hidden">
             {activeTabLabel}
           </label>
-          <textarea
-            ref={previewTextareaRef}
-            id="output-preview-textarea"
-            className="output-preview-box"
-            readOnly
-            value={currentText}
-            placeholder={textareaPlaceholder}
-          />
+          <div>
+            <div className="output-sheet-meta">
+              <span>{activeTabLabel}</span>
+              <span>Draft rev {bundle?.draftRevision ?? project.draftRevision}</span>
+            </div>
+            <textarea
+              ref={previewTextareaRef}
+              id="output-preview-textarea"
+              className="output-preview-box"
+              readOnly
+              value={currentText}
+              placeholder={textareaPlaceholder}
+            />
+          </div>
 
           {isBundleUnavailable && (
             <div className="inline-feedback" role="alert">
@@ -373,8 +383,10 @@ export function OutputPreviewPanel({
           )}
 
           {showCopied && !showStale && (
-            <div className="inline-info" role="status">
-              <Check size={17} aria-hidden="true" />
+            <div className="inline-info inline-info--success copy-feedback-enter" role="status">
+              <span className="check-pop">
+                <Check size={17} aria-hidden="true" />
+              </span>
               <span>{tx.copiedSuccess}</span>
             </div>
           )}
