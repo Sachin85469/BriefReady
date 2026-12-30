@@ -104,7 +104,8 @@ function formatConfirmedLine(
   const ownerSuffix = formatOwnerSuffix(finding);
   const releaseSuffix = finding.release === 'later' ? ' (later release)' : '';
   const declinedSuffix = isDeclined ? ' (declined by freelancer)' : '';
-  const body = value.length > 0 ? `${subject}: ${value}` : subject;
+  const body = value.length > 0 && subject.toLowerCase() !== value.toLowerCase()
+    ? `${subject}: ${value}` : subject;
   return `- ${body}${ownerSuffix}${releaseSuffix}${declinedSuffix}`;
 }
 
@@ -222,12 +223,13 @@ function formatOpenFindingLine(
   }
 
   const confirmation = formatTaggedConfirmation(tags);
-  const base = value.length > 0 ? `${subject}: ${value}` : subject;
+  const base = value.length > 0 && subject.toLowerCase() !== value.toLowerCase()
+    ? `${subject}: ${value}` : subject;
   if (condition.length > 0) {
     return `- ${base} — condition: ${condition}${confirmation}`;
   }
   if (value.length > 0) {
-    return `- ${subject}: ${value}${confirmation}`;
+    return `- ${base}${confirmation}`;
   }
   if (finding.evidenceStatus === 'Unclear') {
     return `- ${subject}: Unclear${confirmation}`;

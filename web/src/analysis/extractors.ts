@@ -27,6 +27,7 @@ import {
   parseQuantityNumber,
 } from './quantity';
 import { createEvidenceFromRange, indexSource } from './sourceIndex';
+import { isListItem, requestPhrases, startsFeatureList } from './requestPhrases';
 import { ALLOWED_CHECKS, type RequestAnalysisResult } from './types';
 
 export { QUANTITY_TOKEN_PATTERN_STR } from './quantity';
@@ -53,7 +54,7 @@ const CONDITION_PATTERN =
   /\b(only\s+if\s+[^,.;!?]+|unless\s+[^,.;!?]+|subject\s+to\s+[^,.;!?]+|pending\s+approval(?:\s+from\s+[^,.;!?]+)?|depending\s+on\s+[^,.;!?]+|provided\s+(?:that\s+)?[^,.;!?]+|if\s+(?:(?:finance|management|legal|the\s+client|the\s+team|the\s+board|leadership|we|they)\s+)?(?:approves?|approved|confirms?|confirmed|agrees?|delayed|needed|required|budget\s+is\s+approved|possible))\b/i;
 
 const TENTATIVE_PATTERN =
-  /\b(?:maybe|possibly|might|perhaps|could\s+add|nice\s+to\s+have|if\s+we\s+have\s+(?:time|budget))\b/i;
+  /\b(?:maybe|possibly|might|perhaps|could\s+add|nice\s+to\s+have|if\s+we\s+have\s+(?:time|budget)|(?:quotes?|estimates?|pricing)\s+(?:for|on|to)|how\s+much\s+(?:to|would|will|does))\b/i;
 
 const LATER_RELEASE_PATTERN =
   /\b(?:later|phase\s*2|v2|version\s*2|future|eventually|next\s+phase|after\s+launch|post[\s-]?launch)\b/i;
@@ -102,6 +103,11 @@ const PAGE_COUNT_PATTERN = new RegExp(
   'i',
 );
 
+const PAGE_ALTERNATIVES = new RegExp(
+  `\\b${QUANTITY_TOKEN_PATTERN_STR}(?:\\s+pages?)?\\s+(?:or|to)\\s+${QUANTITY_TOKEN_PATTERN_STR}[\\s-]+pages?\\b`,
+  'i',
+);
+
 const PHOTO_POSSESSION_PATTERN = new RegExp(
   `\\b(?:we|i|client|clients|they)(?:'ve\\s+got|\\s+(?:already\\s+|still\\s+|currently\\s+)?(?:have|has|got|own))\\s+(?:some\\s+|a\\s+few\\s+|several\\s+|existing\\s+|our\\s+own\\s+|the\\s+|all\\s+)?(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(product\\s+shots?|product\\s+photos?|product\\s+images?|banner\\s+images?|banners?|hero\\s+images?|stock\\s+photos?|stock\\s+images?|photos?|images?|pictures?|photography)\\b`,
   'i',
@@ -131,8 +137,11 @@ const LOCAL_UNAVAILABLE_STATUS_PATTERN =
 const NON_FEATURE_EXCLUSION_TARGET_PATTERN =
   /\b(?:hosting|approver|copy|budget|deadline|launch\s+date|licen[cs]es?|revisions?)\b/i;
 
+const IMAGE_NOUN = '(?:(?:(?:stock|product|hero|banner|team|event|service|staff|food|brand)\\s+)?(?:photos?|photography|images?|pictures?|shots?)|banners?)';
+const IMAGE_NOUN_PATTERN = new RegExp('^' + IMAGE_NOUN + '$', 'i');
+
 const CLIENT_SUPPLY_PATTERN = new RegExp(
-  `\\b(?:we|i|client|clients|they|our\\s+team|the\\s+client|the\\s+photographer|our\\s+photographer|photographer)(?:'ll|\\s+will|\\s+shall|\\s+are\\s+going\\s+to|\\s+can|\\s+need(?:s)?\\s+to|\\s+want(?:s)?\\s+to|\\s+plan(?:s)?\\s+to|\\s+intend(?:s)?\\s+to|\\s+has\\s+to)?\\s+(?:also\\s+)?(?:send|supply|provide|share|deliver|furnish|give)(?:\\s+over)?\\s+(?:the\\s+|all\\s+|our\\s+|some\\s+|final\\s+|updated\\s+)?(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(product\\s+shots?|product\\s+photos?|product\\s+images?|banner\\s+images?|banners?|hero\\s+images?|stock\\s+photos?|stock\\s+images?|photos?|images?|pictures?|recipes?|copy|text|content|assets?)\\b`,
+  `\\b(?:we|i|client|clients|they|our\\s+team|the\\s+client|the\\s+photographer|our\\s+photographer|photographer)(?:['’]ll|\\s+will|\\s+shall|\\s+are\\s+going\\s+to|\\s+can|\\s+need(?:s)?\\s+to|\\s+want(?:s)?\\s+to|\\s+plan(?:s)?\\s+to|\\s+intend(?:s)?\\s+to|\\s+has\\s+to)?\\s+(?:also\\s+)?(?:send|supply|provide|share|deliver|furnish|give|source|find)(?:\\s+over)?\\s+(?:the\\s+|all\\s+|our\\s+|some\\s+|final\\s+|updated\\s+)?(?:(${QUANTITY_TOKEN_PATTERN_STR})\\s+)?(${IMAGE_NOUN}|recipes?|copy|text|content|assets?)\\b`,
   'gi',
 );
 
@@ -140,9 +149,22 @@ const UNRESOLVED_IMAGE_PATTERN =
   /\b(?:can\s+you|could\s+you|will\s+you|would\s+you|should\s+you|please)?\s*(?:handle|help\s+with|sort\s+out|take\s+care\s+of|manage|arrange)\s+(?:the\s+|our\s+|all\s+)?(images?|photos?|photography|pictures?)\b|\bwhat\s+about\s+(?:the\s+)?(images?|photos?)\b/i;
 
 const FREELANCER_ASSET_SOURCING_PATTERN = new RegExp(
-  `\\b(?:please\\s+)?(?:also\\s+)?(?:find|source|create|design|supply|provide|add|include|includes|make|need|want|get|has|features?|requires?|try)\\s+(?:us\\s+)?(?:another\\s+|more\\s+)?(${QUANTITY_TOKEN_PATTERN_STR})\\s+(?:new\\s+|custom\\s+|hero\\s+|additional\\s+)?(banner\\s+images?|banners?|hero\\s+images?|stock\\s+photos?|stock\\s+images?|images?|photos?)\\b`,
+  `\\b(?:please\\s+)?(?:also\\s+)?(?:find|source|select|choose|create|design|supply|provide|add|include|includes|make|need|want|get|has|features?|requires?|try)\\s+(?:us\\s+)?(?:another\\s+|more\\s+)?(${QUANTITY_TOKEN_PATTERN_STR})\\s+(?:new\\s+|custom\\s+|other\\s+|additional\\s+)?(${IMAGE_NOUN})\\b`,
   'gi',
 );
+
+// A sourcing instruction does not require a count. Keep the instruction
+// separate from possession, file supply and the price of a licence.
+const SOURCE_UNCOUNTED = new RegExp(
+  `\\b(?:please\\s+|(?:can|could|would|will)\\s+you\\s+|you\\s+(?:must|should|will)\\s+)?(?:find|source|provide|supply|select|obtain|choose)\\s+(?:(?:the|our|some|all|any)\\s+)?(${IMAGE_NOUN})\\b`,
+  'gi',
+);
+
+function assetGroup(noun: string): string {
+  const lower = noun.toLowerCase();
+  if (lower.includes('banner')) return 'banner';
+  return lower.split(/\s+/).length > 1 ? lower.split(/\s+/)[0]! : 'general';
+}
 
 const LICENCE_PATTERN =
   /\b(?:(?:we|i|client|clients|they|you|freelancer|agency)(?:'ll|\s+will|\s+can)?\s+)?(?:covers?|pays?\s+for|arranges?|handles?|includes?|buys?)?\s*(?:the\s+|all\s+|any\s+|stock\s+)?(?:royalty[\s-]?free\s+)?(?:licen[cs]es?|licensed)\b|\bstock\s+(?:photo|image)\s+budget\b|\bpublic\s+domain\b|\bcc0\b|\bown\s+the\s+rights\b/i;
@@ -166,7 +188,7 @@ const NEGATION_TRIGGER_PATTERN =
   /\b(?:don['’]?t|do\s+not)\s+(?:build|include|add|create|implement|do|want|need)\b|\b(?:exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
 
 const POSITIVE_REQUIREMENT_PATTERN =
-  /\b(?:must|need(?:s)?(?:\s+to)?|require(?:s|d)?|should|want(?:s)?(?:\s+to)?|include|add|build|allow|enable|support)\b/i;
+  /\b(?:must|need(?:s)?(?:\s+to)?|require(?:s|d)?|should|want(?:s)?(?:\s+to)?|include|add|build|design|create|develop|implement|allow|enable|support)\b/i;
 
 const EXCLUDED_NON_SCOPE_WORDS = new Set([
   'problem',
@@ -412,27 +434,37 @@ function buildExclusionItems(text: string): Array<{
     }
   };
 
-  if (canonicalizeAccessTerm(text)) {
+  // Only examine the negative part. "Include payments but no login"
+  // must not turn payments into an exclusion too.
+  const negativeParts = text.split(/\b(?:but|however|whereas|while)\b|;|(?:,|\band\b)\s*(?=(?:(?:and|please|also)\s+)*(?:include|add|build|implement|enable|support|allow|we|i|you|please|the site|customers?|users?|visitors?)\b)/i)
+    .map((part) => {
+      const trigger = NEGATION_TRIGGER_PATTERN.exec(part);
+      return trigger ? part.slice(trigger.index) : '';
+    })
+    .filter(Boolean);
+  const negativeText = negativeParts.join('; ');
+  if (canonicalizeAccessTerm(negativeText)) {
     pushUnique('access', 'accessTiming', 'Login / user accounts', 'login/accounts');
   }
-  if (PAYMENT_TERM_PATTERN.test(text)) {
+  if (PAYMENT_TERM_PATTERN.test(negativeText)) {
     pushUnique('payments', 'featureScope', 'Payments', 'payments');
   }
 
   const extraFeatureRegex =
-    /\b(?:no|without|exclude|skip|omit|leave\s+out|(?:don['’]?t|do\s+not)\s+(?:build|include|add|create))\s+([a-z][a-z\s-]{1,36}?)(?=\s+(?:at\s+launch|for\s+launch|in\s+v1|unless|only\s+if|if\s+|subject\s+to|pending\s+|depending\s+|and\s+no\b)|[.,;!?]|$)/gi;
+    /\b(?:no|without|exclude|skip|omit|leave\s+out|(?:don['’]?t|do\s+not)\s+(?:build|include|add|create|want|need|implement))\s+([\p{L}\d][\p{L}\d\s,-]{0,140}?)(?=\s+(?:at\s+launch|for\s+launch|in\s+v1|yet|unless|only\s+if|if\s+|subject\s+to|pending\s+|depending\s+|and\s+no\b)|[.;!?]|$)/giu;
 
   let m: RegExpExecArray | null;
-  while ((m = extraFeatureRegex.exec(text)) !== null) {
+  while ((m = extraFeatureRegex.exec(negativeText)) !== null) {
     const rawTarget = m[1]?.trim();
     if (!rawTarget) {
       continue;
     }
-    const parts = rawTarget.split(/\s+(?:or|and)\s+/i);
+    const parts = rawTarget.split(/,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+/i);
     for (const part of parts) {
-      const cleaned = part.trim().toLowerCase();
+      const cleaned = part.trim().toLowerCase().replace(/^no\s+/, '').replace(/\s+after all$/, '');
       if (
         cleaned.length === 0 ||
+        /^(?:more than|later than|need to|problem|worries|rush|doubt|idea|preference|design reference)\b/i.test(cleaned) ||
         EXCLUDED_NON_SCOPE_WORDS.has(cleaned) ||
         canonicalizeAccessTerm(cleaned) ||
         PAYMENT_TERM_PATTERN.test(cleaned) ||
@@ -445,10 +477,11 @@ function buildExclusionItems(text: string): Array<{
       if (/^(?:a|an|the|any|some)$/.test(cleaned)) {
         continue;
       }
+      const subject = cleaned.replace(/^(?:a|an|the)\s+/, '');
       pushUnique(
-        `feature:${cleaned}`,
+        `feature:${subject}`,
         'featureScope',
-        capitalizeFirst(cleaned),
+        capitalizeFirst(subject),
         cleaned,
       );
     }
@@ -704,6 +737,9 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
   let hasOpenImageDecision = false;
   const styleFindingsToOpen: Array<{ finding: Finding; sourceOrder: number }> = [];
   const findingSourceOrder = new Map<string, number>();
+  const imageInstructions: Array<{ finding: Finding; group: string; byClient: boolean }> = [];
+  const seenFeatures = new Set<string>();
+  let inFeatureList = false;
 
   // First pass: detect source-level prompt-injection context and positive design references
   const hasInjectionContext = clauses.some((c) => isPromptInjection(c.text));
@@ -738,6 +774,8 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     }
 
     const beforeCount = findings.length;
+    const listed: boolean = inFeatureList && isListItem(text);
+    inFeatureList = startsFeatureList(text) || listed;
     const clauseRelease = detectRelease(text);
     const clauseCondition = extractCondition(text);
     const clauseTentative = extractTentativePhrase(text);
@@ -746,10 +784,10 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // 1. check_conflict: Exclusions & conditional/ambiguous negations
     // -----------------------------------------------------------------------
     const hasNegation = NEGATION_TRIGGER_PATTERN.test(text);
+    const exclusionItems = hasNegation ? buildExclusionItems(text) : [];
     let handledByExclusionOrNegation = false;
 
     if (hasNegation) {
-      const exclusionItems = buildExclusionItems(text);
       const isConditionalNegation =
         clauseCondition !== null &&
         /\b(?:unless|only\s+if|if\s+(?:delayed|approved|confirmed|needed|required|possible|\w+\s+(?:approves?|confirms?|agrees?|delays?))|subject\s+to|pending\s+approval|depending\s+on)\b/i.test(
@@ -806,7 +844,25 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // -----------------------------------------------------------------------
     // 2. check_domain: Website deliverables, page counts, style, dates, budget, revisions
     // -----------------------------------------------------------------------
-    const pageMatch = PAGE_COUNT_PATTERN.exec(text);
+    const alternatives = PAGE_ALTERNATIVES.exec(text);
+    const pageMatch = alternatives ? null : PAGE_COUNT_PATTERN.exec(text);
+    if (alternatives) {
+      const ev = findClauseEvidence(source, clause, alternatives.index, alternatives.index + alternatives[0].length);
+      if (ev) {
+        isGenuineWebsiteRequest = true;
+        const finding = makeFinding({
+          field: 'launchScope', subject: 'Website pages', kind: 'constraint',
+          value: alternatives[0], unit: 'pages', owner: 'unknown',
+          release: clauseRelease, condition: clauseCondition ?? clauseTentative,
+          evidenceStatus: 'Unclear', evidence: [ev],
+        });
+        findingSourceOrder.set(finding.findingId, sourceOrder);
+        makeOpenDecision({
+          linkedFindings: [finding], field: 'launchScope', subject: finding.subject,
+          release: clauseRelease, possibleFeeChange: true, sourceOrder,
+        });
+      }
+    }
     const pageIsNegated =
       pageMatch !== null &&
       (isLocallyNegated(text, pageMatch.index) || isPurelyNegativeWebsiteClause(text));
@@ -862,6 +918,12 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
             evidence: ev !== null ? [ev] : [],
           });
           findingSourceOrder.set(f.findingId, sourceOrder);
+          if (isConditional && clauseRelease !== 'later') {
+            makeOpenDecision({
+              linkedFindings: [f], field: 'launchScope', subject: f.subject,
+              release: f.release, possibleFeeChange: true, sourceOrder,
+            });
+          }
         }
       }
     }
@@ -884,6 +946,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
         }
         return (
           /\b(?:existing|current|old|legacy|live)\s+$/i.test(beforeSite) ||
+          /\b(?:budget|hosting|deadline|cost|price)\s+(?:for|of)\s+(?:the |our )?$/i.test(beforeSite) ||
           /^\s+(?:currently\s+)?(?:has|have|features?|includes?|contains?)\b/i.test(afterSite)
         );
       })();
@@ -918,8 +981,9 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
           }
           handledByExclusionOrNegation = true;
         }
-      } else {
+      } else if (!seenFeatures.has('website') || clauseCondition || clauseTentative) {
         isGenuineWebsiteRequest = true;
+        if (!clauseCondition && !clauseTentative) seenFeatures.add('website');
         const ev = findClauseEvidence(
           source,
           clause,
@@ -1248,11 +1312,9 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       const lowerNoun = rawNoun.toLowerCase();
       const ev = findClauseEvidence(source, clause, spanStart, spanEnd);
       const isCopyNoun = /^(?:copy|text|content|recipes?)$/.test(lowerNoun);
-      const isImageNoun = /^(?:product\s+shots?|product\s+photos?|product\s+images?|banner\s+images?|banners?|hero\s+images?|stock\s+photos?|stock\s+images?|photos?|images?|pictures?)$/.test(
-        lowerNoun,
-      );
+      const isImageNoun = IMAGE_NOUN_PATTERN.test(lowerNoun);
       const qty = rawQty !== undefined ? parseQuantity(rawQty) : null;
-      const isCond = clauseCondition !== null;
+      const isCond = clauseCondition !== null || /\b(?:can|may|might|could)\s+(?:also\s+)?(?:send|supply|provide|share|deliver|give)\b/i.test(supplyMatch[0]);
 
       if (isImageNoun) {
         hasAnyImageFinding = true;
@@ -1273,6 +1335,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
           evidence: ev !== null ? [ev] : [],
         });
         findingSourceOrder.set(f.findingId, sourceOrder);
+        imageInstructions.push({ finding: f, group: assetGroup(rawNoun), byClient: true });
       } else if (isCopyNoun) {
         if (/^(?:copy|text|content)$/.test(lowerNoun) && !isCond) {
           hasCopyAnswer = true;
@@ -1306,7 +1369,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     }
 
     const unresolvedImgMatch = UNRESOLVED_IMAGE_PATTERN.exec(text);
-    if (unresolvedImgMatch !== null && clientSupplySpans.length === 0) {
+    if (unresolvedImgMatch !== null && !isLocallyNegated(text, unresolvedImgMatch.index)) {
       hasAnyImageFinding = true;
       hasOpenImageDecision = true;
       const ev = findFullClauseEvidence(source, clause);
@@ -1418,6 +1481,38 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
         evidence: ev !== null ? [ev] : [],
       });
       findingSourceOrder.set(f.findingId, sourceOrder);
+      if (!/\b(?:other|another|additional|extra|more)\b/i.test(assetMatch[0])) {
+        imageInstructions.push({ finding: f, group: assetGroup(lowerNoun), byClient: false });
+      }
+    }
+
+    for (const match of text.matchAll(SOURCE_UNCOUNTED)) {
+      const start = match.index;
+      const end = start + match[0].length;
+      if (clientSupplySpans.some((s) => spansOverlap(start, end, s.start, s.end)) ||
+          isLocallyNegated(text, start) || isExistingSiteDescriptivePhrase(text, start)) continue;
+      const prefix = text.slice(0, start);
+      // "Our team will source ..." is not an instruction to the freelancer.
+      if (prefix.trim() && !/(?:[,;:]|\b(?:but|and|also|please|to|you|kindly))\s*$/i.test(prefix)
+          && !/^(?:please|you|can you|could you|would you|will you)\b/i.test(match[0])) continue;
+      if (/\b(?:we|i|they|client|our team)\s+(?:will|can|shall|need to|want to|plan to)\s*$/i.test(prefix)) continue;
+      const ev = findClauseEvidence(source, clause, start, end);
+      if (!ev) continue;
+      const noun = match[1]!;
+      const f = makeFinding({
+        field: 'imageSupply',
+        subject: 'Sourcing ' + noun.toLowerCase(),
+        kind: 'asset',
+        value: 'Confirm who sources these images and how many are needed',
+        owner: 'unknown',
+        release: clauseRelease,
+        condition: clauseCondition ?? clauseTentative,
+        evidenceStatus: 'Unclear',
+        evidence: [ev],
+      });
+      hasAnyImageFinding = true;
+      findingSourceOrder.set(f.findingId, sourceOrder);
+      imageInstructions.push({ finding: f, group: assetGroup(noun), byClient: false });
     }
 
     // Image licences — scope ownership to the local sub-clause/conjunct so earlier
@@ -1481,14 +1576,14 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // -----------------------------------------------------------------------
     // 4. check_scope: Conditional/tentative work, order history, positive access/payments
     // -----------------------------------------------------------------------
-    if (!handledByExclusionOrNegation) {
-      const hasPayments = PAYMENT_TERM_PATTERN.test(text);
-      const hasAccess = canonicalizeAccessTerm(text);
+    {
+      const hasPayments = PAYMENT_TERM_PATTERN.test(text) && !exclusionItems.some((item) => item.topic === 'payments');
+      const hasAccess = canonicalizeAccessTerm(text) && !exclusionItems.some((item) => item.topic === 'access');
       const isQuestion = /\?\s*$/.test(text);
 
       // Ambiguous order history phrasing
       const orderMatch = ORDER_SCOPE_PATTERN.exec(text);
-      if (orderMatch !== null) {
+      if (orderMatch !== null && !handledByExclusionOrNegation) {
         const ev = findClauseEvidence(
           source,
           clause,
@@ -1612,6 +1707,46 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
         }
       }
 
+    }
+
+    // A recognised site or date does not cover the rest of its sentence.
+    // Keep a separate, reviewable finding for each explicit request object.
+    for (const phrase of requestPhrases(text, listed)) {
+      const name = phrase.text;
+      if (WEBSITE_NOUN_PATTERN.test(name) || PAGE_COUNT_PATTERN.test(name) ||
+          REVISION_COUNT_PATTERN.test(name) || PAYMENT_TERM_PATTERN.test(name) ||
+          canonicalizeAccessTerm(name) || ORDER_SCOPE_PATTERN.test(name) ||
+          COPY_PATTERN.test(name) || HOSTING_PATTERN.test(name) ||
+          VAGUE_URGENCY_PATTERN.test(name) || RELATIVE_DATE_PATTERN.test(name) ||
+          EXPLICIT_DATE_PATTERNS.some((pattern) => pattern.test(name)) ||
+          findPositiveDesignReference(name) || /^(?:modern|fresh|simple|clean|premium|fast|sleek|professional)$/i.test(name)) continue;
+      const condition = clauseCondition ?? clauseTentative;
+      const uncertain = phrase.tentative || condition !== null || clauseRelease === 'later';
+      const key = JSON.stringify([name.toLowerCase(), clauseRelease, uncertain, condition]);
+      if (seenFeatures.has(key)) continue;
+      const ev = findClauseEvidence(source, clause, phrase.start, phrase.end);
+      if (!ev) continue;
+      seenFeatures.add(key);
+      const subject = capitalizeFirst(name);
+      const finding = makeFinding({
+        field: 'featureScope',
+        subject,
+        kind: uncertain ? 'constraint' : 'deliverable',
+        value: name,
+        owner: uncertain ? 'unknown' : 'freelancer',
+        release: clauseRelease,
+        condition,
+        evidenceStatus: uncertain ? 'Unclear' : 'Confirmed',
+        evidence: [ev],
+      });
+      findingSourceOrder.set(finding.findingId, sourceOrder);
+      if (uncertain && clauseRelease !== 'later') {
+        makeOpenDecision({ linkedFindings: [finding], field: 'featureScope',
+          subject, release: clauseRelease, sourceOrder });
+      }
+    }
+
+    if (!handledByExclusionOrNegation) {
       // Generic conditional/tentative clause that wasn't already handled by budget/pages/assets/payments/access/order
       if (
         (clauseCondition !== null || clauseTentative !== null) &&
@@ -1886,6 +2021,27 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
   // -------------------------------------------------------------------------
   // 7. Internal contradiction check within the same request (check_conflict)
   // -------------------------------------------------------------------------
+  // Link both instructions regardless of their order. Having files does not
+  // itself promise supply, and different asset groups may have different owners.
+  const clientInstructions = imageInstructions.filter((item) => item.byClient);
+  for (const { finding, group, byClient } of imageInstructions) {
+    if (byClient) continue;
+    const competing = clientInstructions.filter((client) =>
+      client.group === group && releasesOverlap(client.finding.release, finding.release));
+    if (competing.length === 0 && finding.field !== 'imageSupply') continue;
+    const linkedFindings = [...competing.map((entry) => entry.finding), finding];
+    hasOpenImageDecision = true;
+    makeOpenDecision({
+      linkedFindings,
+      field: 'images',
+      subject: 'Images sourcing and licences',
+      hasConflict: competing.length > 0,
+      possibleFeeChange: true,
+      release: finding.release,
+      sourceOrder: findingSourceOrder.get(finding.findingId) ?? null,
+    });
+  }
+
   const confirmedExclusions = findings.filter(
     (f) => f.kind === 'exclusion' && f.evidenceStatus === 'Confirmed',
   );

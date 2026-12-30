@@ -101,11 +101,11 @@ interface WorkspaceViewProps {
   readonly onQuestionPanelEvent: (event: QuestionPanelEvent) => void;
 }
 
-function getLinkedFindingForClause(
+function getLinkedFindingsForClause(
   clause: Clause,
   findings: readonly Finding[]
-): Finding | undefined {
-  return findings.find((finding) =>
+): Finding[] {
+  return findings.filter((finding) =>
     finding.evidence.some(
       (ev) =>
         ev.sourceId === clause.sourceId &&
@@ -184,6 +184,8 @@ export function WorkspaceView({
   );
   const [pasteNote, setPasteNote] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [manualClause, setManualClause] = useState<Clause | null>(null);
+  const addSubjectRef = useRef<HTMLInputElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [relinkingId, setRelinkingId] = useState<string | null>(null);
 
@@ -205,6 +207,19 @@ export function WorkspaceView({
   const sourcePanelRef = useRef<HTMLDivElement | null>(null);
   const findingRefs = useRef<Record<string, HTMLLIElement | null>>({});
   const prevAnalysisMode = useRef(state.analysisMode);
+
+  useEffect(() => {
+    if (!manualClause) return;
+    if (!state.project.clauses.includes(manualClause)) {
+      // Never move a prefilled quotation into another request or revision.
+      setShowAddForm(false);
+      setManualClause(null);
+      setNewSubject('');
+      setNewValue('');
+    } else if (showAddForm) {
+      addSubjectRef.current?.focus();
+    }
+  }, [manualClause, showAddForm, state.project.clauses]);
 
   useEffect(() => {
     if (
@@ -382,9 +397,35 @@ export function WorkspaceView({
     setEditingId(null);
   };
 
+  const openAddForm = (clause: Clause | null) => {
+    setManualClause(clause);
+    setNewSubject('');
+    setNewValue(clause?.text ?? '');
+    setNewKind(clause ? 'fact' : 'deliverable');
+    setNewStatus('Unclear');
+    setNewRelease(clause ? 'unknown' : 'launch');
+    setShowAddForm(true);
+  };
+
   const handleAddSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!newSubject.trim() || !newValue.trim()) return;
+    const source = state.project.activeRequest;
+    const evidence = manualClause && source &&
+      state.project.clauses.includes(manualClause) &&
+      manualClause.sourceId === source.sourceId &&
+      manualClause.sourceRevision === source.sourceRevision &&
+      newValue === manualClause.text &&
+      source.originalText.slice(manualClause.start, manualClause.end) === newValue
+      ? {
+          sourceId: source.sourceId,
+          sourceRevision: source.sourceRevision,
+          clauseId: manualClause.clauseId,
+          start: manualClause.start,
+          end: manualClause.end,
+          quote: newValue,
+        }
+      : null;
     onAddFinding({
       subject: newSubject,
       field: newKind === 'budget' ? 'budget' : newKind === 'date' ? 'date' : 'scope',
@@ -393,8 +434,9 @@ export function WorkspaceView({
       owner: newKind === 'deliverable' ? 'freelancer' : 'unknown',
       release: newRelease,
       evidenceStatus: newStatus,
-      evidence: null,
+      evidence,
     });
+    setManualClause(null);
     setNewSubject('');
     setNewValue('');
     setShowAddForm(false);
@@ -643,15 +685,13 @@ export function WorkspaceView({
                     {state.project.clauses.length > 0 && (
                       <ol className="clause-stack">
                         {state.project.clauses.map((clause) => {
-                          const linked = getLinkedFindingForClause(
+                          const linked = getLinkedFindingsForClause(
                             clause,
                             state.project.findings
                           );
-                          const isSelected =
-                            linked !== undefined &&
-                            linked.findingId === state.selectedFindingId;
-                          const activeClass = isSelected
-                            ? linked.kind === 'exclusion'
+                          const selected = linked.find((item) => item.findingId === state.selectedFindingId);
+                          const activeClass = selected
+                            ? selected.kind === 'exclusion'
                               ? ' clause-row--active-exclusion'
                               : ' clause-row--active-deliverable'
                             : '';
@@ -662,16 +702,27 @@ export function WorkspaceView({
                               className={`clause-row${activeClass}`}
                             >
                               <p className="clause-row__text">{clause.text}</p>
-                              {linked && (
+                              {linked.map((item) => (
                                 <button
+                                  key={item.findingId}
                                   type="button"
                                   className="clause-row__link"
                                   onClick={() =>
-                                    handleJumpToFinding(linked.findingId)
+                                    handleJumpToFinding(item.findingId)
                                   }
                                 >
                                   {t.workspace.showPointPrefix}{' '}
-                                  {getSubjectLabel(linked.subject)}
+                                  {getSubjectLabel(item.subject)}
+                                </button>
+                              ))}
+                              {linked.length === 0 && (
+                                <button
+                                  type="button"
+                                  className="clause-row__link"
+                                  disabled={showAddForm || isDirtySinceReview}
+                                  onClick={() => openAddForm(clause)}
+                                >
+                                  {tx.reviewUnmatched}
                                 </button>
                               )}
                             </li>
@@ -710,7 +761,7 @@ export function WorkspaceView({
                     <button
                       type="button"
                       className="btn btn-secondary btn-sm"
-                      onClick={() => setShowAddForm((prev) => !prev)}
+                      onClick={() => showAddForm ? setShowAddForm(false) : openAddForm(null)}
                     >
                       <Plus size={14} aria-hidden="true" />
                       <span>{tx.addRequirement}</span>
@@ -729,6 +780,7 @@ export function WorkspaceView({
                         <label htmlFor="add-subject">{tx.subjectLabel}</label>
                         <input
                           id="add-subject"
+                          ref={addSubjectRef}
                           className="field-input"
                           value={newSubject}
                           onChange={(e) => setNewSubject(e.target.value)}
