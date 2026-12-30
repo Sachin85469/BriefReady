@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -15,11 +15,13 @@ import {
 } from '../data/exampleLibrary';
 import { useLanguage } from '../i18n';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
+import { useHeroScrollReplay, useRevealOnView } from '../hooks/useMotion';
 import { InteractiveDemo } from './InteractiveDemo';
 
 interface LandingViewProps {
   readonly onCreateBrief: () => void;
   readonly onSelectExample: (item: ExampleRequestItem) => void;
+  readonly isEntranceActive?: boolean;
 }
 
 const HOME_EXAMPLE_IDS: readonly ExampleId[] = [
@@ -102,19 +104,47 @@ function ExampleLineIcon({ id }: { readonly id: ExampleId }) {
   }
 }
 
+const HERO_EXAMPLE_IDS: readonly {
+  readonly id: ExampleId;
+  readonly labels: Readonly<Record<'en' | 'hi' | 'mr', string>>;
+}[] = [
+  {
+    id: 'bakery',
+    labels: { en: 'Bakery', hi: 'बेकरी', mr: 'बेकरी' },
+  },
+  {
+    id: 'portfolio',
+    labels: { en: 'Portfolio', hi: 'पोर्टफ़ोलियो', mr: 'पोर्टफोलिओ' },
+  },
+  {
+    id: 'clothing',
+    labels: { en: 'Online store', hi: 'ऑनलाइन स्टोर', mr: 'ऑनलाइन स्टोअर' },
+  },
+];
+
 export function LandingView({
   onCreateBrief,
   onSelectExample,
+  isEntranceActive = false,
 }: LandingViewProps) {
   const { language, t } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
   const [playTrigger, setPlayTrigger] = useState(0);
+  const [isDemoPlaying, setIsDemoPlaying] = useState(false);
+  const heroRef = useRef<HTMLElement | null>(null);
+  const heroReplay = useHeroScrollReplay({
+    ref: heroRef,
+    isFullEntranceActive: isEntranceActive,
+    isDemoPlaying,
+  });
   const homeExamples = HOME_EXAMPLE_IDS.map((id) =>
     EXAMPLE_LIBRARY.find((item) => item.id === id)
   ).filter((item): item is ExampleRequestItem => Boolean(item));
   const [selectedExample, setSelectedExample] = useState<ExampleRequestItem>(
     homeExamples[0] ?? EXAMPLE_LIBRARY[0]!
   );
+  const howReveal = useRevealOnView<HTMLDivElement>();
+  const baReveal = useRevealOnView<HTMLDivElement>();
 
   const selectedCopy = t.examples[selectedExample.id];
 
@@ -127,13 +157,37 @@ export function LandingView({
 
   return (
     <main className="landing-main">
-      {/* HERO + OVERLAPPING TWO-SHEET PROOFREADING DEMO */}
-      <section className="ed-hero" aria-labelledby="main-heading">
+      {/* HERO + UNIFIED EDITORIAL DOCUMENT PANEL (46% / 54%) */}
+      <section
+        ref={heroRef}
+        className="ed-hero"
+        data-hero-replay={heroReplay}
+        aria-labelledby="main-heading"
+      >
         <div className="container ed-hero__grid">
           <div className="ed-hero__copy">
+            <span className="ed-hero__eyebrow-note">{t.hero.eyebrowNote}</span>
+
             <h1 id="main-heading" className="ed-hero__title" tabIndex={-1}>
-              <span>{t.hero.titleLine1}</span>
-              <span className="ed-hero__accent">{t.hero.titleLine2}</span>
+              <span className="ed-hero__line1">{t.hero.titleLine1}</span>
+              <span className="ed-hero__line2">
+                {t.hero.titleLine2}
+                <svg
+                  className="ed-hero__underline"
+                  viewBox="0 0 280 14"
+                  fill="none"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    className="hero-underline-draw"
+                    d="M2 10.5C68 3.5 182 2.5 278 9"
+                    stroke="#3048D8"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
             </h1>
 
             <p className="ed-hero__sub">{t.hero.subtitle}</p>
@@ -141,29 +195,52 @@ export function LandingView({
             <div className="ed-hero__actions">
               <button
                 type="button"
-                className="btn btn-primary btn-lg ed-btn-jakarta"
+                className="btn btn-primary ed-btn-jakarta"
                 onClick={onCreateBrief}
               >
                 <span>{t.hero.primaryCta}</span>
-                <ArrowRight size={18} aria-hidden="true" />
+                <ArrowRight size={17} aria-hidden="true" />
               </button>
               <button
                 type="button"
-                className="btn btn-secondary btn-lg ed-btn-jakarta"
+                className="btn btn-secondary ed-btn-jakarta"
                 onClick={handleWatchItWork}
               >
-                <PlayCircle size={18} className="ed-icon-primary" aria-hidden="true" />
-                <span>Watch it work</span>
+                <PlayCircle size={17} className="ed-icon-primary" aria-hidden="true" />
+                <span>{t.hero.secondaryCta}</span>
               </button>
+            </div>
+
+            <div className="ed-hero__examples">
+              <span className="ed-hero__examples-label">
+                {t.hero.tryExampleLabel}
+              </span>
+              <div className="ed-hero__examples-list">
+                {HERO_EXAMPLE_IDS.map(({ id, labels }) => {
+                  const exItem = EXAMPLE_LIBRARY.find((e) => e.id === id);
+                  if (!exItem) return null;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className="ed-quick-ex"
+                      onClick={() => onSelectExample(exItem)}
+                    >
+                      <ExampleLineIcon id={id} />
+                      <span>{labels[language]}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="ed-hero__trust">
               <span>
-                <CheckCircle2 size={16} className="ed-icon-confirmed" aria-hidden="true" />
+                <CheckCircle2 size={14} className="ed-icon-confirmed" aria-hidden="true" />
                 {t.hero.note1}
               </span>
               <span>
-                <Lock size={15} className="ed-icon-primary" aria-hidden="true" />
+                <Lock size={14} className="ed-icon-primary" aria-hidden="true" />
                 {t.hero.note2}
               </span>
             </div>
@@ -172,6 +249,7 @@ export function LandingView({
           <InteractiveDemo
             playTrigger={playTrigger}
             onOpenExample={() => onSelectExample(EXAMPLE_LIBRARY[0]!)}
+            onPlayingChange={setIsDemoPlaying}
           />
         </div>
       </section>
@@ -209,7 +287,7 @@ export function LandingView({
             })}
           </div>
 
-          <div className="ed-example-preview">
+          <div key={selectedExample.id} className="ed-example-preview ed-example-preview__anim">
             <div className="ed-example-preview__copy">
               <div className="ed-example-preview__meta">
                 <span className="mono-meta ed-txt-primary">
@@ -249,7 +327,11 @@ export function LandingView({
             </h2>
           </div>
 
-          <div className="ed-how-grid">
+          <div
+            ref={howReveal.ref}
+            className="ed-how-grid"
+            data-reveal={howReveal.revealState}
+          >
             <div className="ed-how-step ed-how-step--primary">
               <div className="ed-how-step__head">
                 <span className="mono-meta ed-txt-primary">01 · PASTE</span>
@@ -290,7 +372,11 @@ export function LandingView({
             </h2>
           </div>
 
-          <div className="ed-ba-grid">
+          <div
+            ref={baReveal.ref}
+            className="ed-ba-grid"
+            data-reveal={baReveal.revealState}
+          >
             <div className="ed-ba-card">
               <div>
                 <div className="ed-sheet__meta">

@@ -331,10 +331,11 @@ export function OutputPreviewPanel({
         </div>
 
         <div
+          key={activeTab}
           id="output-preview-panel"
           role="tabpanel"
           aria-label={localCopy.previewPanelLabel}
-          className="workspace-stack"
+          className="workspace-stack output-panel-anim"
         >
           <label htmlFor="output-preview-textarea" className="visually-hidden">
             {activeTabLabel}

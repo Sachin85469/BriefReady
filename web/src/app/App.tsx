@@ -8,6 +8,7 @@ import {
 } from './integration/liveAdapters';
 import { LanguageProvider, useLanguage, type TranslationDict } from './i18n';
 import { WORKSPACE_EXTRA } from './i18n/workspaceExtra';
+import { useEntranceAnimation } from './hooks/useMotion';
 import {
   appReducer,
   createInitialState,
@@ -76,6 +77,29 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
     undefined,
     createInitialState
   );
+  const { entrancePhase, entranceRunId, replayEntrance } =
+    useEntranceAnimation(state.activeView === 'landing');
+
+  // Dev-only shortcut: Ctrl+Shift+L replays the homepage entrance for visual QA.
+  useEffect(() => {
+    const isDev = Boolean(
+      (import.meta as unknown as { readonly env?: { readonly DEV?: boolean } })
+        .env?.DEV
+    );
+    if (!isDev) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        event.shiftKey &&
+        event.key.toLowerCase() === 'l'
+      ) {
+        event.preventDefault();
+        replayEntrance();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [replayEntrance]);
   const previousView = useRef(state.activeView);
   const pendingSectionRef = useRef<string | null>(null);
 
@@ -256,7 +280,11 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
   };
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      data-entrance={entrancePhase}
+      data-entrance-run={entranceRunId}
+    >
       <a href="#main-heading" className="skip-link visually-hidden">
         {t.skipToMain}
       </a>
@@ -269,6 +297,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
 
       {state.activeView === 'landing' ? (
         <LandingView
+          isEntranceActive={entrancePhase === 'play'}
           onCreateBrief={() =>
             dispatch({ type: 'NAVIGATE_VIEW', view: 'workspace' })
           }

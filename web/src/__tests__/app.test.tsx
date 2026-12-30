@@ -24,7 +24,7 @@ describe('BriefReady refined UI1 frontend', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /understand the request\.\s*define the scope\./i,
+        name: /know what to build\s*before you quote\./i,
       })
     ).toBeInTheDocument();
 
@@ -62,7 +62,7 @@ describe('BriefReady refined UI1 frontend', () => {
     expect(document.documentElement.lang).toBe('hi');
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('hi');
     expect(
-      screen.getByRole('heading', { level: 1, name: /काम को समझें/i })
+      screen.getByRole('heading', { level: 1, name: /कोट देने से पहले जानें/i })
     ).toBeInTheDocument();
 
     // Switch to Marathi
@@ -72,7 +72,7 @@ describe('BriefReady refined UI1 frontend', () => {
     expect(document.documentElement.lang).toBe('mr');
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('mr');
     expect(
-      screen.getByRole('heading', { level: 1, name: /विनंती समजून घ्या/i })
+      screen.getByRole('heading', { level: 1, name: /कोट देण्यापूर्वी जाणून घ्या/i })
     ).toBeInTheDocument();
 
     // Remount and verify saved language persists
@@ -80,7 +80,7 @@ describe('BriefReady refined UI1 frontend', () => {
     render(<App />);
     expect(document.documentElement.lang).toBe('mr');
     expect(
-      screen.getByRole('heading', { level: 1, name: /विनंती समजून घ्या/i })
+      screen.getByRole('heading', { level: 1, name: /कोट देण्यापूर्वी जाणून घ्या/i })
     ).toBeInTheDocument();
   });
 

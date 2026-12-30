@@ -1,0 +1,541 @@
+/* ============================================================
+   BriefReady — Minimalist Cinematic Reveal Motion System
+   2.5-second coordinated entrance on every fresh load / refresh
+   Native CSS + SVG + IntersectionObserver (zero extra libraries)
+   Respects prefers-reduced-motion strictly & never hides controls
+   ============================================================ */
+
+:root {
+  --ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-scale: 1;
+}
+
+/* Shorten durations naturally on mobile (~3.0s total entrance) */
+@media (max-width: 720px) {
+  :root {
+    --motion-scale: 0.77;
+  }
+}
+
+/* -------------------- Compositor-Friendly Keyframes -------------------- */
+
+@keyframes cmFadeDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cmFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cmFadeLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cmClipRevealUp {
+  from {
+    opacity: 0;
+    clip-path: inset(100% 0 -32% 0);
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 -32% 0);
+    transform: translateY(0);
+  }
+}
+
+@keyframes cmDocWipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.96;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+@keyframes cmRevealEdge {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  6% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes cmLineScaleX {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes cmMarkerSweep {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@keyframes cmConflictOnce {
+  0% {
+    background-color: rgba(253, 236, 233, 0.95);
+  }
+  100% {
+    background-color: rgba(253, 236, 233, 0.42);
+  }
+}
+
+@keyframes cmFindingEmphasize {
+  0% {
+    opacity: 0.72;
+    transform: translateX(-6px);
+    background-color: rgba(238, 243, 255, 0.72);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cmReenterUp {
+  from {
+    opacity: 0.52;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cmLineReenter {
+  from {
+    transform: scaleX(0.35);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* -------------------- 1. Homepage Entrance Sequence (0–3900ms) -------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 0–500ms: Logo and navigation gently fade into position */
+  .app-shell[data-entrance='play'] .site-header {
+    animation: cmFadeDown calc(480ms * var(--motion-scale)) var(--ease-cinematic) 0ms backwards;
+  }
+
+  .app-shell[data-entrance='play'] .brand-wordmark-svg {
+    animation: cmFadeDown calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(60ms * var(--motion-scale)) backwards;
+  }
+
+  /* 200–1100ms: Headline rises cleanly line by line */
+  .app-shell[data-entrance='play'] .ed-hero__eyebrow-note {
+    animation: cmFadeUp calc(480ms * var(--motion-scale)) var(--ease-cinematic) calc(180ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-hero__line1 {
+    animation: cmClipRevealUp calc(680ms * var(--motion-scale)) var(--ease-cinematic) calc(200ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-hero__line2 {
+    animation: cmClipRevealUp calc(680ms * var(--motion-scale)) var(--ease-cinematic) calc(420ms * var(--motion-scale)) backwards;
+  }
+
+  /* 700–1400ms: Supporting text */
+  .app-shell[data-entrance='play'] .ed-hero__sub {
+    animation: cmFadeUp calc(700ms * var(--motion-scale)) var(--ease-cinematic) calc(700ms * var(--motion-scale)) backwards;
+  }
+
+  /* 1000–1700ms: Buttons, example shortcuts, trust indicators */
+  .app-shell[data-entrance='play'] .ed-hero__actions > :nth-child(1) {
+    animation: cmFadeUp calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(1000ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-hero__actions > :nth-child(2) {
+    animation: cmFadeUp calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(1120ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-hero__examples {
+    animation: cmFadeUp calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1240ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-hero__trust {
+    animation: cmFadeUp calc(380ms * var(--motion-scale)) var(--ease-cinematic) calc(1320ms * var(--motion-scale)) backwards;
+  }
+
+  /* 1100–2000ms: Handwritten royal-blue underline draws visibly left to right */
+  .app-shell[data-entrance='play'] .hero-underline-draw {
+    animation: underlineDraw calc(900ms * var(--motion-scale)) var(--ease-cinematic) calc(1100ms * var(--motion-scale)) backwards;
+  }
+
+  /* 1200–2400ms: Document panel wipes horizontally with a moving 3px royal-blue edge */
+  .app-shell[data-entrance='play'] .ed-doc {
+    position: relative;
+    overflow: hidden;
+    animation: cmDocWipe calc(1200ms * var(--motion-scale)) var(--ease-cinematic) calc(1200ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-doc::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: 100%;
+    border-inline-start: 3px solid var(--color-blue);
+    box-shadow: inset 12px 0 24px -16px rgba(48, 72, 216, 0.35);
+    pointer-events: none;
+    z-index: 5;
+    animation: cmRevealEdge calc(1200ms * var(--motion-scale)) var(--ease-cinematic) calc(1200ms * var(--motion-scale)) both;
+  }
+
+  /* 2000–2800ms: Yellow highlighter strokes sweep smoothly across important words */
+  .app-shell[data-entrance='play'] .marker-yellow--anim {
+    background-color: transparent;
+    animation: cmMarkerSweep calc(800ms * var(--motion-scale)) var(--ease-cinematic) calc(2000ms * var(--motion-scale)) backwards;
+  }
+
+  /* 2500–3300ms: Handwritten dashed blue arrow draws progressively */
+  .app-shell[data-entrance='play'] .ink-draw {
+    animation: drawInk calc(800ms * var(--motion-scale)) var(--ease-cinematic) calc(2500ms * var(--motion-scale)) backwards;
+  }
+
+  /* 2800–3900ms: Individual findings slide sequentially into place & checkmarks draw */
+  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(1) {
+    animation: cmFadeLeft calc(480ms * var(--motion-scale)) var(--ease-cinematic) calc(2800ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(2) {
+    animation: cmFadeLeft calc(480ms * var(--motion-scale)) var(--ease-cinematic) calc(3000ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(3) {
+    animation: cmFadeLeft calc(480ms * var(--motion-scale)) var(--ease-cinematic) calc(3200ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(4) {
+    animation: cmFadeLeft calc(500ms * var(--motion-scale)) var(--ease-cinematic) calc(3400ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='play'] .check-draw {
+    animation: checkDraw calc(650ms * var(--motion-scale)) var(--ease-cinematic) calc(3150ms * var(--motion-scale)) backwards;
+  }
+
+  /* -------------------- 1b. Hero Scroll-Back Replay (1.5–1.9s, accents only) -------------------- */
+  /* Keeps headline, navigation, buttons, supporting text, examples & trust line 100% visible. */
+
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .hero-underline-draw {
+    animation: underlineDraw calc(680ms * var(--motion-scale)) var(--ease-cinematic) 0ms backwards;
+  }
+
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .marker-yellow--anim {
+    background-color: transparent;
+    animation: cmMarkerSweep calc(580ms * var(--motion-scale)) var(--ease-cinematic) calc(350ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ink-draw {
+    animation: drawInk calc(600ms * var(--motion-scale)) var(--ease-cinematic) calc(750ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(1) {
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1050ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(2) {
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1160ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(3) {
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1270ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .ed-doc__row:nth-child(4) {
+    animation: cmFindingEmphasize calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1380ms * var(--motion-scale)) backwards;
+  }
+
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .check-draw {
+    animation: checkDraw calc(460ms * var(--motion-scale)) var(--ease-cinematic) calc(1220ms * var(--motion-scale)) backwards;
+  }
+}
+
+/* -------------------- 2. Navigation Active Underline & Hover -------------------- */
+
+.nav-link {
+  border-block-end: 0;
+}
+
+.nav-link::after {
+  content: '';
+  position: absolute;
+  inset-inline: var(--sp-1);
+  inset-block-end: 0;
+  block-size: 2px;
+  background-color: var(--color-blue);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+}
+
+.nav-link:hover::after {
+  background-color: var(--color-border-strong);
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.nav-link[aria-current='page']::after {
+  background-color: var(--color-blue);
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-link::after {
+    transition: transform 200ms var(--ease-cinematic), opacity 180ms var(--ease-cinematic), background-color 180ms var(--ease-cinematic);
+  }
+}
+
+/* -------------------- 3. Interactive Demo & Subtle Selection -------------------- */
+
+.ed-doc__row {
+  transition: background-color 160ms var(--ease-cinematic), box-shadow 160ms var(--ease-cinematic);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ed-doc__stage-swap {
+    animation: cmFadeUp 200ms var(--ease-cinematic);
+  }
+}
+
+/* -------------------- 4. Examples Section Hover Elevation & Preview Swap -------------------- */
+
+.ed-ex-pill {
+  transition:
+    border-color 160ms var(--ease-cinematic),
+    background-color 160ms var(--ease-cinematic),
+    color 160ms var(--ease-cinematic),
+    transform 160ms var(--ease-cinematic);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ed-ex-pill:hover {
+    transform: translateY(-2px);
+  }
+
+  .ed-example-preview__anim {
+    animation: cmFadeUp 210ms var(--ease-cinematic);
+  }
+}
+
+/* -------------------- 5. How It Works Viewport Reveal (IntersectionObserver) -------------------- */
+
+.ed-how-step {
+  position: relative;
+  border-block-start-color: transparent;
+}
+
+.ed-how-step::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline: 0;
+  block-size: 2px;
+  background-color: var(--color-border-strong);
+  transform-origin: left center;
+}
+
+.ed-how-step--primary::before {
+  background-color: var(--color-blue);
+}
+
+@media (max-width: 720px) {
+  .ed-how-step::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ed-how-grid[data-reveal='pending'] .ed-how-step {
+    opacity: 0.01;
+    transform: translateY(10px);
+  }
+
+  .ed-how-grid[data-reveal='pending'] .ed-how-step::before {
+    transform: scaleX(0);
+  }
+
+  .ed-how-grid[data-reveal='visible'] .ed-how-step {
+    transition: opacity 380ms var(--ease-cinematic), transform 380ms var(--ease-cinematic);
+  }
+
+  .ed-how-grid[data-reveal='visible'] .ed-how-step::before {
+    transition: transform 480ms var(--ease-cinematic);
+  }
+
+  .ed-how-grid[data-reveal='visible'] .ed-how-step:nth-child(2),
+  .ed-how-grid[data-reveal='visible'] .ed-how-step:nth-child(2)::before {
+    transition-delay: 110ms;
+  }
+
+  .ed-how-grid[data-reveal='visible'] .ed-how-step:nth-child(3),
+  .ed-how-grid[data-reveal='visible'] .ed-how-step:nth-child(3)::before {
+    transition-delay: 220ms;
+  }
+
+  /* Shorter, gentler section re-entry after full exit + 5s cooldown */
+  .ed-how-grid[data-reveal='reenter'] .ed-how-step {
+    animation: cmReenterUp calc(280ms * var(--motion-scale)) var(--ease-cinematic) backwards;
+  }
+  .ed-how-grid[data-reveal='reenter'] .ed-how-step:nth-child(2) {
+    animation-delay: calc(65ms * var(--motion-scale));
+  }
+  .ed-how-grid[data-reveal='reenter'] .ed-how-step:nth-child(3) {
+    animation-delay: calc(130ms * var(--motion-scale));
+  }
+  .ed-how-grid[data-reveal='reenter'] .ed-how-step::before {
+    animation: cmLineReenter calc(320ms * var(--motion-scale)) var(--ease-cinematic) backwards;
+  }
+}
+
+/* -------------------- 6. Before & After Viewport Reveal -------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .ed-ba-grid[data-reveal='pending'] .ed-ba-card,
+  .ed-ba-grid[data-reveal='pending'] .ed-ba-row {
+    opacity: 0.01;
+    transform: translateY(10px);
+  }
+
+  .ed-ba-grid[data-reveal='visible'] .ed-ba-card {
+    transition: opacity 380ms var(--ease-cinematic), transform 380ms var(--ease-cinematic);
+  }
+
+  .ed-ba-grid[data-reveal='visible'] .ed-ba-card--after {
+    transition-delay: 140ms;
+  }
+
+  .ed-ba-grid[data-reveal='visible'] .ed-ba-row {
+    transition: opacity 300ms var(--ease-cinematic), transform 300ms var(--ease-cinematic);
+  }
+
+  .ed-ba-grid[data-reveal='visible'] .ed-ba-row:nth-child(1) {
+    transition-delay: 260ms;
+  }
+
+  .ed-ba-grid[data-reveal='visible'] .ed-ba-row:nth-child(2) {
+    transition-delay: 350ms;
+  }
+
+  .ed-ba-grid[data-reveal='visible'] .ed-ba-row:nth-child(3) {
+    transition-delay: 440ms;
+  }
+
+  /* Shorter, gentler section re-entry after full exit + 5s cooldown */
+  .ed-ba-grid[data-reveal='reenter'] .ed-ba-card {
+    animation: cmReenterUp calc(280ms * var(--motion-scale)) var(--ease-cinematic) backwards;
+  }
+  .ed-ba-grid[data-reveal='reenter'] .ed-ba-card--after {
+    animation-delay: calc(85ms * var(--motion-scale));
+  }
+}
+
+/* -------------------- 7. Workspace Short Interactions (150–260ms) -------------------- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .brief-grid .brief-box:nth-child(1) {
+    animation: cmFadeUp 220ms var(--ease-cinematic) 0ms backwards;
+  }
+  .brief-grid .brief-box:nth-child(2) {
+    animation: cmFadeUp 220ms var(--ease-cinematic) 60ms backwards;
+  }
+  .brief-grid .brief-box:nth-child(3) {
+    animation: cmFadeUp 220ms var(--ease-cinematic) 120ms backwards;
+  }
+  .brief-grid .brief-box:nth-child(4) {
+    animation: cmFadeUp 220ms var(--ease-cinematic) 180ms backwards;
+  }
+  .brief-grid .brief-box:nth-child(5) {
+    animation: cmFadeUp 220ms var(--ease-cinematic) 240ms backwards;
+  }
+
+  .output-panel-anim {
+    animation: cmFadeUp 180ms var(--ease-cinematic);
+  }
+
+  .compare-table tbody tr {
+    animation: cmFadeUp 220ms var(--ease-cinematic) backwards;
+  }
+  .compare-table tbody tr:nth-child(2) {
+    animation-delay: 55ms;
+  }
+  .compare-table tbody tr:nth-child(3) {
+    animation-delay: 110ms;
+  }
+  .compare-table tbody tr:nth-child(4) {
+    animation-delay: 165ms;
+  }
+  .compare-table tbody tr.diff-row--conflict {
+    animation: cmFadeUp 220ms var(--ease-cinematic) backwards, cmConflictOnce 900ms var(--ease-cinematic) 220ms 1;
+  }
+
+  .brq-theme-bridge .brq-panel li,
+  .brq-theme-bridge .brq-panel [data-question-id] {
+    transition: background-color 160ms var(--ease-cinematic), border-color 160ms var(--ease-cinematic), transform 160ms var(--ease-cinematic);
+  }
+
+  .ed-faq-item::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition: block-size, content-visibility;
+    transition-duration: 220ms;
+    transition-timing-function: var(--ease-cinematic);
+    transition-behavior: allow-discrete;
+  }
+
+  .ed-faq-item:not([open])::details-content {
+    block-size: 0;
+  }
+}
+
+.decision-card {
+  transition: background-color 160ms var(--ease-cinematic), box-shadow 160ms var(--ease-cinematic);
+}
+
+.output-tab {
+  transition: color 160ms var(--ease-cinematic), border-color 160ms var(--ease-cinematic);
+}
