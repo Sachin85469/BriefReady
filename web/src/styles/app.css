@@ -60,9 +60,11 @@
 }
 
 @media (max-width: 360px) {
-  .brand-wordmark-svg {
-    inline-size: 124px;
-  }
+  .site-header__inner { gap: var(--sp-2); }
+  .site-header .brand-button { flex-shrink: 1; min-inline-size: 0; }
+  .site-header .brand-wordmark-svg { max-inline-size: 100%; }
+  .mobile-controls .lang-select__trigger { padding-inline: var(--sp-2); }
+  .brand-wordmark-svg { inline-size: 124px; }
 }
 
 .site-footer__brand {
@@ -358,8 +360,8 @@ html:lang(mr) .ed-hero__eyebrow-note {
   transition: opacity 220ms var(--ease);
 }
 
-.ed-doc__section--brief.is-dimmed {
-  opacity: 0.42;
+.ed-doc__section--brief.is-dimmed:not(:focus-within) {
+  opacity: 0.72;
 }
 
 .ed-doc__meta {

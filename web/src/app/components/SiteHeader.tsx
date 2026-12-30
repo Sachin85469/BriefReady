@@ -3,6 +3,7 @@ import { Menu, X } from 'lucide-react';
 import type { AppView } from '../state/reducer';
 import { useLanguage } from '../i18n';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
+import { scrollBehavior } from '../hooks/useMotion';
 import { BrandMark } from './BrandMark';
 import { LanguageSelect } from './LanguageSelect';
 
@@ -73,7 +74,7 @@ export function SiteHeader({
           onClick={() => {
             setMenuOpen(false);
             onNavigateView('landing');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: scrollBehavior() });
           }}
         >
           <BrandMark />

@@ -34,11 +34,13 @@ import {
 import type { QuestionField } from '../questions/questionBank';
 import {
   NEGATION_TRIGGER_PATTERN,
+  isPromptInjection,
   extractCondition,
   buildExclusionItems,
   canonicalizeAccessTerm,
 } from './extractors';
 import { requestPhrases } from './requestPhrases';
+import { estimateForRange, estimates, estimateQuestion } from './uncertainty';
 import {
   QUANTITY_TOKEN_PATTERN_STR,
   extractQuantityTokens,
@@ -988,6 +990,15 @@ export function compareReply(params: {
     return matched;
   };
 
+  const withEstimate = (ev: Evidence): Evidence => {
+    const clause = clauses.find(c => c.clauseId === ev.clauseId);
+    if (!clause) return ev;
+    const start = ev.start - clause.start, end = ev.end - clause.start;
+    const estimate = estimateForRange(clause.text, start, end);
+    return estimate ? makeSubEvidence(reply, clause, Math.min(estimate.start, start),
+      Math.max(end, estimate.end)) ?? ev : ev;
+  };
+
   const emitNewFinding = (input: {
     field: string;
     subject: string;
@@ -1001,6 +1012,14 @@ export function compareReply(params: {
     evidence: readonly Evidence[];
     priorSupportedValue?: string | null;
   }): Finding => {
+    if (input.kind !== 'exclusion' && input.evidence.length === 1) {
+      const ev = withEstimate(input.evidence[0]!);
+      if (estimates(ev.quote).length && input.evidenceStatus === 'Confirmed') {
+        input = {...input, evidenceStatus:'Unclear', value:ev.quote, evidence:[ev],
+          kind:input.kind === 'deliverable' ? 'constraint' : input.kind,
+          owner:input.owner === 'freelancer' ? 'unknown' : input.owner};
+      } else input = {...input, evidence:[ev]};
+    }
     const finding: Finding = {
       findingId: nextFindingId(),
       findingRevision: 1,
@@ -1031,6 +1050,10 @@ export function compareReply(params: {
     linkedFindingId: string | null;
     resolution?: ReplyChangeItem['resolution'];
   }): ReplyChangeItem => {
+    if (input.evidence) {
+      const evidence = withEstimate(input.evidence);
+      input = {...input, evidence, replyQuote:evidence.quote};
+    }
     const item: ReplyChangeItem = {
       changeId: nextChangeId(),
       field: input.field,
@@ -1083,7 +1106,8 @@ export function compareReply(params: {
     clauseEv: Evidence;
     sourceOrder: number;
   }): void => {
-    const { existing, newQty, clauseEv, sourceOrder } = params2;
+    const { existing, newQty, sourceOrder } = params2;
+    const clauseEv = withEstimate(params2.clauseEv);
     if (updatedFindingIds.has(existing.findingId)) {
       return;
     }
@@ -1099,7 +1123,7 @@ export function compareReply(params: {
       field: existing.field,
       subject: existing.subject,
       kind: existing.kind,
-      value: `${newQty} ${unitLabel} requested (pending confirmation)`,
+      value: estimates(clauseEv.quote).length ? clauseEv.quote : `${newQty} ${unitLabel} requested (pending confirmation)`,
       unit: existing.unit,
       owner: existing.owner,
       release: existing.release,
@@ -2143,6 +2167,7 @@ export function compareReply(params: {
       const seenReplyFeatures = new Set<string>();
       for (const phrase of candidatePhrases) {
         const name = phrase.text.trim();
+        if (/^(?:preferably|roughly|around|about|approximately|ideally|circa|approx\.?|~)$/i.test(name)) continue;
         const lower = name.toLowerCase();
         const overlapsHandledAsset =
           pendingClientSupplies.some(
@@ -2225,7 +2250,7 @@ export function compareReply(params: {
         });
 
         if (clauseRelease !== 'later') {
-          if (!uncertain) {
+          if (newFeatureFinding.evidenceStatus === 'Confirmed') {
             markSupersededDecisionsByField('launchScope', { onlyMissing: true });
           } else {
             emitOpenDecision({
@@ -2244,6 +2269,74 @@ export function compareReply(params: {
         }
       }
     }
+  }
+
+  // Some replies contain just an estimate ("budget around £500") or a terse
+  // correction. Do not silently lose these when the specialist parsers abstain.
+  // Require one unambiguous unit before reopening an existing quantity.
+  for (const [index, clause] of clauses.entries()) {
+    const text = clause.text;
+    if (isPromptInjection(text) || NEGATION_TRIGGER_PATTERN.test(text) ||
+        changes.some(c => c.evidence?.clauseId === clause.clauseId)) continue;
+    const signals = estimates(text);
+    const concreteSignals = signals.filter(s => s.start !== s.target);
+    const correction = /\b(?:make (?:it|that)|change (?:it|that) to|instead|actually)\b/i.test(text);
+    const addition = /^(?:please\s+)?(?:also\s+)?(?:add|include)\s+\d+\s+[\p{L}]/iu.test(text.trim());
+    if (!signals.length && !correction && !addition) continue;
+    const ev = makeClauseEvidence(reply, clause);
+    if (!ev || ev.quote.length > 500) continue;
+    const signal = concreteSignals.length === 1 ? concreteSignals[0] : concreteSignals.length > 1 ? undefined : signals[0];
+    // Vague timing alone ("Talk soon") is not a project change. The dates
+    // pass above checks the surrounding words for a delivery or launch cue.
+    if (concreteSignals.length === 0 && signal?.type === 'timing' && signal.start === signal.target &&
+        !correction && !addition &&
+        !/\b(?:deliver\w*|launch|finish|due|go live|deadline|complete|ready)\b/i.test(text)) continue;
+    const qtyTokens = extractQuantityTokens(text);
+    const unit = qtyTokens.length === 1
+      ? /^\s+([\p{L}][\p{L}-]*)\b/u.exec(text.slice(qtyTokens[0]!.end))?.[1]?.toLowerCase()
+      : undefined;
+    const money = signal?.type === 'amount';
+    const date = signal?.type === 'timing';
+    const candidates = concreteSignals.length > 1 ? [] : currentProject.findings.filter(f => {
+      if (!f.evidence.length || f.kind === 'exclusion') return false;
+      if (money || date) return f.field === (money ? 'budget' : 'launchDate');
+      if (!unit || !correction || f.kind !== 'deliverable' || parseQuantityNumber(f.value) === null) return false;
+      return f.value.toLowerCase().split(/\s+/).includes(unit) && hasQuantityDifference(f.value, text);
+    });
+    const old = candidates.length === 1 ? candidates[0] : undefined;
+    if (!old && !concreteSignals.length && !signal && !addition) continue;
+    const field = old && isQuestionField(old.field) ? old.field : money ? 'budget' : date ? 'launchDate' : 'featureScope';
+    const subject = old?.subject ?? (money ? 'Budget' : date ? 'Delivery deadline' :
+      concreteSignals.length > 1 ? 'Estimated items' : signal ? 'Estimated quantity' : 'Additional work');
+    const release = old?.release ?? detectRelease(text);
+    const candidate = emitNewFinding({field, subject, kind:'constraint', owner:'unknown', release,
+      condition:extractCondition(text), evidenceStatus:'Unclear', evidence:[ev], value:ev.quote});
+    if (old) rootInvalidatedIds.push(old.findingId);
+    emitChange({field, subject, kind:old ? 'conflict' : 'added',
+      sentValue:lookupSentValue(sentSnapshot, old), currentDraftValue:old?.value ?? null,
+      replyQuote:ev.quote, evidence:ev, linkedFindingId:old?.findingId ?? candidate.findingId});
+    const affected = old ? [old, candidate] : [candidate];
+    emitOpenDecision({field, subject, release, hasConflict:!!old, possibleFeeChange:concreteSignals.length > 1 || !date,
+      affectedFindingIds:affected.map(f => f.findingId),
+      affectedFindingRevisions:Object.fromEntries(affected.map(f => [f.findingId, f.findingRevision])),
+      sourceOrder:index + 1});
+  }
+
+  for (const f of newFindings) {
+    if (f.evidenceStatus !== 'Unclear' || !isQuestionField(f.field) || f.condition) continue;
+    const quote = f.evidence[0]?.quote ?? '';
+    const detected = estimates(quote).find(e => e.start !== e.target);
+    const estimate = f.field === 'budget' && detected ? {...detected, type:'amount' as const} : detected;
+    if (!estimate) continue;
+    let index = newOpenDecisions.findIndex(d => d.affectedFindingIds.includes(f.findingId));
+    if (index < 0) {
+      index = newOpenDecisions.length;
+      emitOpenDecision({field:f.field, subject:f.subject, release:f.release, hasConflict:false,
+        possibleFeeChange:estimate.type !== 'timing', affectedFindingIds:[f.findingId],
+        affectedFindingRevisions:{[f.findingId]:f.findingRevision}, sourceOrder:null});
+    }
+    const decision = newOpenDecisions[index]!;
+    if (!decision.hasConflict) newOpenDecisions[index] = {...decision, suggestedQuestion:estimateQuestion(estimate, quote)};
   }
 
   const invalidatedFindingIds = collectTransitivelyInvalidatedIds(

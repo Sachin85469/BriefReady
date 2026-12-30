@@ -11,7 +11,7 @@ import {
   type ExampleRequestItem,
 } from '../data/exampleLibrary';
 import { useLanguage } from '../i18n';
-import { useHeroScrollReplay } from '../hooks/useMotion';
+import { scrollBehavior, useHeroScrollReplay } from '../hooks/useMotion';
 import { InteractiveDemo } from './InteractiveDemo';
 import { InteractiveExamplesSection } from './InteractiveExamplesSection';
 import { HowItWorksSection } from './HowItWorksSection';
@@ -144,7 +144,7 @@ export function LandingView({
     setPlayTrigger((n) => n + 1);
     document
       .getElementById('product-demo')
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      ?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' });
   };
 
   return (

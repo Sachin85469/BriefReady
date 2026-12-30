@@ -28,7 +28,8 @@ import {
 } from './quantity';
 import { createEvidenceFromRange, indexSource } from './sourceIndex';
 import { isListItem, requestPhrases, startsFeatureList } from './requestPhrases';
-import { ALLOWED_CHECKS, type RequestAnalysisResult } from './types';
+import { ALLOWED_CHECKS, isQuestionField, type RequestAnalysisResult } from './types';
+import { estimates, estimateQuestion } from './uncertainty';
 
 export { QUANTITY_TOKEN_PATTERN_STR } from './quantity';
 
@@ -1995,6 +1996,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // Keep a separate, reviewable finding for each explicit request object.
     for (const phrase of requestPhrases(text, listed)) {
       const name = phrase.text;
+      if (/^(?:preferably|ideally|tentatively|roughly|around|about|approximately|circa|approx\.?|~)$/i.test(name)) continue;
       if (isWebsiteNounPhrase(name) || (!printScope && PAGE_COUNT_PATTERN.test(name)) ||
           REVISION_COUNT_PATTERN.test(name) || PAYMENT_TERM_PATTERN.test(name) ||
           canonicalizeAccessTerm(name) || ORDER_SCOPE_PATTERN.test(name) ||
@@ -2293,6 +2295,58 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
         });
         findingSourceOrder.set(f.findingId, sourceOrder);
       }
+    }
+
+    // A recogniser can return just "5 pages" from "around 5 pages". Reattach
+    // the qualifier to that evidence only, leaving adjacent fixed terms alone.
+    for (const estimate of estimates(text)) {
+      if (isLocallyNegated(text, estimate.start)) continue;
+      const field = estimate.type === 'amount' ? 'budget' :
+        estimate.type === 'timing' ? 'launchDate' : 'featureScope';
+      const ask = (item: Finding, quote: string) => {
+        const existing = openDecisions.findIndex(d => d.affectedFindingIds.includes(item.findingId));
+        const suggestedQuestion = estimateQuestion(estimate, quote);
+        if (existing < 0) {
+          makeOpenDecision({linkedFindings:[item], subject:item.subject,
+            field:isQuestionField(item.field) ? item.field : field, release:item.release,
+            sourceOrder, possibleFeeChange:estimate.type !== 'timing', suggestedQuestion});
+        } else if (!item.condition && !openDecisions[existing]!.hasConflict) {
+          openDecisions[existing] = {...openDecisions[existing]!, suggestedQuestion};
+        }
+      };
+      let matched = false;
+      for (let i = beforeCount; i < findings.length; i++) {
+        const f = findings[i]!;
+        const ev = f.evidence[0];
+        if (!ev || ev.clauseId !== clause.clauseId || ev.start >= clause.start + estimate.end ||
+            ev.end <= clause.start + estimate.target) continue;
+        matched = true;
+        if (f.kind === 'exclusion' || f.evidence.length > 1) continue;
+        if (f.kind === 'date' && estimate.start === estimate.target && f.evidenceStatus === 'Unclear') continue;
+        const anchor = findClauseEvidence(source, clause, Math.min(ev.start - clause.start, estimate.start),
+          Math.max(ev.end - clause.start, estimate.end));
+        if (!anchor) continue;
+        const item: Finding = {...f, evidenceStatus:'Unclear', evidence:[anchor],
+          value:f.evidenceStatus === 'Unclear' ? f.value : anchor.quote,
+          kind:f.kind === 'deliverable' ? 'constraint' : f.kind,
+          owner:f.owner === 'freelancer' ? 'unknown' : f.owner};
+        findings[i] = item;
+        ask(item, anchor.quote);
+      }
+      if (matched || handledByExclusionOrNegation || estimate.start === estimate.target) continue;
+      const tail = text.slice(estimate.end).split(/[,;.!?]|\s+(?:by|and|or|for|but|if|with|before|after|on|in|within|at|asap|quickly)\b/i, 1)[0]!.trimEnd();
+      const end = estimate.end + (estimate.type === 'quantity' && tail.length <= 60 ? tail.length : 0);
+      const anchor = findClauseEvidence(source, clause, estimate.start, end);
+      if (!anchor) continue;
+      const item = makeFinding({field, subject:field === 'budget' ? 'Budget' :
+        field === 'launchDate' ? 'Delivery deadline' : 'Estimated quantity',
+        kind:field === 'budget' ? 'budget' : field === 'launchDate' ? 'date' : 'constraint',
+        value:anchor.quote, owner:'unknown', release:clauseRelease, condition:clauseCondition,
+        evidenceStatus:'Unclear', evidence:[anchor]});
+      findingSourceOrder.set(item.findingId, sourceOrder);
+      if (field === 'budget') hasOpenBudgetDecision = true;
+      if (field === 'launchDate') hasLaunchDateFinding = true;
+      ask(item, anchor.quote);
     }
 
     // Any non-empty, non-greeting clause that yielded zero findings goes to unmatchedClauseIds
@@ -2650,7 +2704,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     }
     for (const [i,d] of openDecisions.entries()) {
       const f = findings.find(f => d.affectedFindingIds.includes(f.findingId));
-      if (d.field === 'launchDate' && f) {
+      if (d.field === 'launchDate' && f && !d.suggestedQuestion) {
         openDecisions[i] = {...d,subject:f.subject,
           suggestedQuestion:f.condition ? 'When must the prerequisite be confirmed, and when is the work due?'
             : 'When should the finished work be delivered?'};

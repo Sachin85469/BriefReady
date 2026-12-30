@@ -152,6 +152,21 @@ export function InteractiveDemo({
   }, [isPlaying, onPlayingChange]);
 
   useEffect(() => {
+    if ((!isPlaying && !isPausedMidRun) || !window.matchMedia) return;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const settle = () => {
+      if (!media.matches) return;
+      setIsPlaying(false);
+      setIsPausedMidRun(false);
+      setTypedCount(DEMO_TYPING_TEXT.length);
+      setStage(3);
+    };
+    settle();
+    media.addEventListener?.('change', settle);
+    return () => media.removeEventListener?.('change', settle);
+  }, [isPlaying, isPausedMidRun]);
+
+  useEffect(() => {
     if (playTrigger === 0) return;
     if (prefersReducedMotion()) {
       setStage(3);
@@ -275,11 +290,25 @@ export function InteractiveDemo({
           className="ed-doc__stages"
           role="tablist"
           aria-label={t.demo.stagesAria}
+          onKeyDown={event => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+            const index = tabs.indexOf(event.target as HTMLButtonElement);
+            if (index < 0) return;
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+              : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+              : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : -1;
+            if (next < 0) return;
+            event.preventDefault();
+            tabs[next]?.focus();
+            tabs[next]?.click();
+          }}
         >
           <button
             type="button"
             role="tab"
             aria-selected={stage === 1}
+            tabIndex={stage === 1 ? 0 : -1}
             className="ed-stage-pill"
             onClick={() => handleSelectStage(1)}
           >
@@ -289,6 +318,7 @@ export function InteractiveDemo({
             type="button"
             role="tab"
             aria-selected={stage === 2}
+            tabIndex={stage === 2 ? 0 : -1}
             className="ed-stage-pill"
             onClick={() => handleSelectStage(2)}
           >
@@ -298,6 +328,7 @@ export function InteractiveDemo({
             type="button"
             role="tab"
             aria-selected={stage === 3}
+            tabIndex={stage === 3 ? 0 : -1}
             className="ed-stage-pill"
             onClick={() => handleSelectStage(3)}
           >
@@ -354,6 +385,7 @@ export function InteractiveDemo({
                 return <span key={c.clauseId}>
                   <button type="button"
                     ref={(el) => { phraseBtnRefs.current[c.clauseId] = el; }}
+                    aria-pressed={showHighlights && row.id === activePhrase}
                     className={'phrase-btn' + (row.id === activePhrase && showHighlights ? ' is-active' : '')}
                     onClick={() => handleSelectPhrase(row.id)}>
                     <span className={showHighlights ? marker : undefined}>{c.text}</span>
@@ -448,6 +480,7 @@ export function InteractiveDemo({
 
         <div className="ed-doc__rows">
           {rows.map(row => <button type="button" key={row.id}
+            aria-pressed={showBrief && detail.id === row.id}
             className={'ed-doc__row' + (showBrief && detail.id === row.id ? ' is-selected' : '')}
             onClick={() => handleSelectPhrase(row.id)}>
             <span className="ed-brief-row__left">

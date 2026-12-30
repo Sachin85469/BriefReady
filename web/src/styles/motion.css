@@ -10,7 +10,7 @@
   --motion-scale: 1;
 }
 
-/* Shorten durations naturally on mobile (~3.0s total entrance) */
+/* The last demo row settles in about 1.7s on small screens. */
 @media (max-width: 720px) {
   :root {
     --motion-scale: 0.77;
@@ -155,60 +155,60 @@
 /* -------------------- 1. Homepage Entrance Sequence (0–3900ms) -------------------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  /* 0–500ms: Logo and navigation gently fade into position */
+  /* Logo and navigation gently fade into position */
   .app-shell[data-entrance='play'] .site-header {
-    animation: cmFadeDown calc(480ms * var(--motion-scale)) var(--ease-cinematic) 0ms backwards;
+    animation: cmFadeDown calc(398ms * var(--motion-scale)) var(--ease-cinematic) 0ms backwards;
   }
 
   .app-shell[data-entrance='play'] .brand-wordmark-svg {
-    animation: cmFadeDown calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(60ms * var(--motion-scale)) backwards;
+    animation: cmFadeDown calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(50ms * var(--motion-scale)) backwards;
   }
 
-  /* 200–1100ms: Headline rises cleanly line by line */
+  /* Headline rises cleanly line by line */
   .app-shell[data-entrance='play'] .ed-hero__eyebrow-note {
-    animation: cmFadeUp calc(480ms * var(--motion-scale)) var(--ease-cinematic) calc(180ms * var(--motion-scale)) backwards;
+    animation: cmFadeUp calc(398ms * var(--motion-scale)) var(--ease-cinematic) calc(149ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .ed-hero__line1 {
-    animation: cmClipRevealUp calc(680ms * var(--motion-scale)) var(--ease-cinematic) calc(200ms * var(--motion-scale)) backwards;
+    animation: cmClipRevealUp calc(564ms * var(--motion-scale)) var(--ease-cinematic) calc(166ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .ed-hero__line2 {
-    animation: cmClipRevealUp calc(680ms * var(--motion-scale)) var(--ease-cinematic) calc(420ms * var(--motion-scale)) backwards;
+    animation: cmClipRevealUp calc(564ms * var(--motion-scale)) var(--ease-cinematic) calc(349ms * var(--motion-scale)) backwards;
   }
 
-  /* 700–1400ms: Supporting text */
+  /* Supporting text */
   .app-shell[data-entrance='play'] .ed-hero__sub {
-    animation: cmFadeUp calc(700ms * var(--motion-scale)) var(--ease-cinematic) calc(700ms * var(--motion-scale)) backwards;
+    animation: cmFadeUp calc(581ms * var(--motion-scale)) var(--ease-cinematic) calc(581ms * var(--motion-scale)) backwards;
   }
 
-  /* 1000–1700ms: Buttons, example shortcuts, trust indicators */
+  /* Buttons, example shortcuts, trust indicators */
   .app-shell[data-entrance='play'] .ed-hero__actions > :nth-child(1) {
-    animation: cmFadeUp calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(1000ms * var(--motion-scale)) backwards;
+    animation: cmFadeUp calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(530ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .ed-hero__actions > :nth-child(2) {
-    animation: cmFadeUp calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(1120ms * var(--motion-scale)) backwards;
+    animation: cmFadeUp calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(594ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .ed-hero__examples {
-    animation: cmFadeUp calc(420ms * var(--motion-scale)) var(--ease-cinematic) calc(1240ms * var(--motion-scale)) backwards;
+    animation: cmFadeUp calc(349ms * var(--motion-scale)) var(--ease-cinematic) calc(657ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .ed-hero__trust {
-    animation: cmFadeUp calc(380ms * var(--motion-scale)) var(--ease-cinematic) calc(1320ms * var(--motion-scale)) backwards;
+    animation: cmFadeUp calc(315ms * var(--motion-scale)) var(--ease-cinematic) calc(700ms * var(--motion-scale)) backwards;
   }
 
-  /* 1100–2000ms: Handwritten royal-blue underline draws visibly left to right */
+  /* Handwritten royal-blue underline draws visibly left to right */
   .app-shell[data-entrance='play'] .hero-underline-draw {
-    animation: underlineDraw calc(900ms * var(--motion-scale)) var(--ease-cinematic) calc(1100ms * var(--motion-scale)) backwards;
+    animation: underlineDraw calc(747ms * var(--motion-scale)) var(--ease-cinematic) calc(583ms * var(--motion-scale)) backwards;
   }
 
-  /* 1200–2400ms: Document panel wipes horizontally with a moving 3px royal-blue edge */
+  /* Document panel wipes horizontally with a moving 3px royal-blue edge */
   .app-shell[data-entrance='play'] .ed-doc {
     position: relative;
     overflow: hidden;
-    animation: cmDocWipe calc(1200ms * var(--motion-scale)) var(--ease-cinematic) calc(1200ms * var(--motion-scale)) backwards;
+    animation: cmDocWipe calc(636ms * var(--motion-scale)) var(--ease-cinematic) calc(636ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .ed-doc::after {
@@ -221,53 +221,53 @@
     box-shadow: inset 12px 0 24px -16px rgba(48, 72, 216, 0.35);
     pointer-events: none;
     z-index: 5;
-    animation: cmRevealEdge calc(1200ms * var(--motion-scale)) var(--ease-cinematic) calc(1200ms * var(--motion-scale)) both;
+    animation: cmRevealEdge calc(636ms * var(--motion-scale)) var(--ease-cinematic) calc(636ms * var(--motion-scale)) both;
   }
 
-  /* 2000–2800ms: Yellow highlighter strokes sweep smoothly across important words */
+  /* Yellow highlighter strokes sweep smoothly across important words */
   .app-shell[data-entrance='play'] .marker-yellow--anim {
     background-color: transparent;
-    animation: cmMarkerSweep calc(800ms * var(--motion-scale)) var(--ease-cinematic) calc(2000ms * var(--motion-scale)) backwards;
+    animation: cmMarkerSweep calc(664ms * var(--motion-scale)) var(--ease-cinematic) calc(940ms * var(--motion-scale)) backwards;
   }
 
-  /* 2500–3300ms: Origin dot pops and ink arrow draws cleanly phrase -> label */
+  /* Origin dot pops and ink arrow draws cleanly phrase -> label */
   .app-shell[data-entrance='play'] .ink-dot {
-    animation: inkDotPop calc(280ms * var(--motion-scale)) var(--ease-cinematic) calc(2450ms * var(--motion-scale)) backwards;
+    animation: inkDotPop calc(232ms * var(--motion-scale)) var(--ease-cinematic) calc(1152ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .ink-draw {
-    animation: drawInk calc(760ms * var(--motion-scale)) var(--ease-cinematic) calc(2500ms * var(--motion-scale)) backwards;
+    animation: drawInk calc(631ms * var(--motion-scale)) var(--ease-cinematic) calc(1175ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .ink-head-draw {
-    animation: drawArrowHead calc(760ms * var(--motion-scale)) var(--ease-cinematic) calc(2500ms * var(--motion-scale)) backwards;
+    animation: drawArrowHead calc(631ms * var(--motion-scale)) var(--ease-cinematic) calc(1175ms * var(--motion-scale)) backwards;
   }
 
-  /* 2800–4000ms: All 7 findings slide sequentially into place & checkmarks draw */
+  /* All 7 findings slide sequentially into place & checkmarks draw */
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(1) {
-    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(2720ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1310ms * var(--motion-scale)) backwards;
   }
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(2) {
-    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(2860ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1400ms * var(--motion-scale)) backwards;
   }
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(3) {
-    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(3000ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1489ms * var(--motion-scale)) backwards;
   }
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(4) {
-    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(3140ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1579ms * var(--motion-scale)) backwards;
   }
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(5) {
-    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(3280ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1668ms * var(--motion-scale)) backwards;
   }
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(6) {
-    animation: cmFadeLeft calc(440ms * var(--motion-scale)) var(--ease-cinematic) calc(3420ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1758ms * var(--motion-scale)) backwards;
   }
   .app-shell[data-entrance='play'] .ed-doc__row:nth-child(7) {
-    animation: cmFadeLeft calc(460ms * var(--motion-scale)) var(--ease-cinematic) calc(3560ms * var(--motion-scale)) backwards;
+    animation: cmFadeLeft calc(382ms * var(--motion-scale)) var(--ease-cinematic) calc(1848ms * var(--motion-scale)) backwards;
   }
 
   .app-shell[data-entrance='play'] .check-draw {
-    animation: checkDraw calc(650ms * var(--motion-scale)) var(--ease-cinematic) calc(3150ms * var(--motion-scale)) backwards;
+    animation: checkDraw calc(540ms * var(--motion-scale)) var(--ease-cinematic) calc(1585ms * var(--motion-scale)) backwards;
   }
 
   /* -------------------- 1b. Hero Scroll-Back Replay (1.5–1.9s, accents only) -------------------- */
@@ -353,7 +353,7 @@
   opacity: 0;
 }
 
-.nav-link:hover::after {
+.nav-link:is(:hover, :focus-visible)::after {
   background-color: var(--color-border-strong);
   transform: scaleX(1);
   opacity: 1;
@@ -422,12 +422,12 @@
     transform: translateY(0) scale(0.985);
   }
 
-  .btn svg:last-child,
+  .btn svg.lucide-arrow-right:last-child,
   .ed-text-link svg {
     transition: transform 200ms var(--ease-cinematic);
   }
 
-  .btn:hover:not(:disabled) svg:last-child,
+  .btn:hover:not(:disabled) svg.lucide-arrow-right:last-child,
   .ed-text-link:hover svg {
     transform: translateX(3px);
   }
@@ -1293,5 +1293,59 @@
   .sf-editorial__links button::after,
   .sf-lang-btn {
     transition: none;
+  }
+}
+
+/* Keep keyboard access immediate during the introductory sequence. */
+.app-shell[data-entrance='play'] :is(.site-header, .ed-doc, .ed-hero__actions > *, .ed-hero__examples):focus-within,
+.app-shell[data-entrance='play'] .ed-doc:focus-within .ed-doc__row {
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes workspaceEnter {
+    from { opacity: .5; transform: translateY(5px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes showEvidence {
+    from { background-position: 100% 0; }
+    to { background-position: 0 0; }
+  }
+  .ws-step-enter, .inline-form-box, .mobile-drawer:not([hidden]),
+  .brief-analysis > .field-group, .brief-analysis .brief-candidate {
+    animation: workspaceEnter 230ms var(--ease-cinematic);
+  }
+  .workspace-main :is(.decision-card, .phrase-option, .review-index button,
+    .output-tab, .field-input, .field-select, .editor-input, .brq-panel button) {
+    transition: background-color 170ms ease, border-color 170ms ease,
+      box-shadow 190ms ease, color 150ms ease;
+  }
+  .review-index button > svg { transition: transform 180ms var(--ease-cinematic); }
+  .review-index button:is(:hover,:focus-visible) > svg { transform: translateY(2px) rotate(90deg); }
+  .decision-card--selected .decision-card__quote {
+    background-image: linear-gradient(90deg, transparent 50%, var(--color-white) 50%);
+    background-size: 200% 100%;
+    animation: showEvidence 360ms var(--ease-cinematic);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .app-shell *::before, .app-shell *::after {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes reviewProgress { to { transform: rotate(1turn); } }
+  .brief-analysis [data-checking="true"]::before {
+    content: '';
+    display: inline-block;
+    vertical-align: -.1em;
+    width: .85em;
+    height: .85em;
+    margin-inline-end: .5em;
+    border: 2px solid var(--color-blue-border);
+    border-top-color: var(--color-blue);
+    border-radius: 50%;
+    animation: reviewProgress 900ms linear infinite;
   }
 }

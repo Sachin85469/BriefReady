@@ -1,3 +1,4 @@
+import { EvidenceQuote } from './EvidenceQuote';
 import { useEffect, useRef, useState } from 'react';
 import type { AiRequest, Project } from '../../contracts';
 import type { ReviewApiAdapter } from '../integration/adapters';
@@ -142,7 +143,7 @@ export function FullRequestReview({state, api, apply}: {state: AppState; api: Re
           : <button type="button" className="btn btn-primary" disabled={!safe || !eligible || !consent} onClick={analyze}>Analyze masked request</button>}
         </div>
       </>}
-      <p className="decision-note" role="status">{notice}</p>
+      <p className="decision-note" role="status" data-checking={busy}>{notice}</p>
       {rows.length > 0 && <>
         <h3>Proposed items</h3>
         {rows.map(({finding:f,anchor,decision,status}) => <div key={f.findingId} className="brief-candidate">
@@ -157,7 +158,8 @@ export function FullRequestReview({state, api, apply}: {state: AppState; api: Re
               }
               select(toggle(selected,f.findingId));
             }}/><strong>{f.subject}</strong> · {status} · {f.owner}</label>
-          <p>{status === 'missing' ? 'Context only' : 'Source'} · “{anchor.quote}”</p>
+          <p>{status === 'missing' ? 'Context only' : 'Source'} · {f.evidenceStatus === 'Unclear'
+            ? <EvidenceQuote text={anchor.quote}/> : <>“{anchor.quote}”</>}</p>
           {decision && <p>{decision.suggestedQuestion}</p>}
         </div>)}
         {fresh && p.findings.length > 0 && <>
