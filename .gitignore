@@ -49,20 +49,10 @@
 /00 - Start here.txt
 /[0-9][0-9] - */
 
-# Only the named planning files at the repository root.
-!/PROJECT.md
-!/RESEARCH.md
-!/00 Start here.md
-!/01 Updated Round 2 plan.md
-!/02 Architecture and contracts.md
-!/03 Roadmap and integration.md
-!/04 Tests and demo.md
-!/05 Teammate prompts.md
-!/Sachin.md
-!/Khushi.md
-!/Mansi.md
-!/Kalpak.md
-!/Team agent prompt.md
+# Public judge-facing documentation, hosting config, and web favicon
+!/README.md
+!/firebase.json
+!/web/public/favicon.svg
 
 /TechBloom - Project archive.zip
 *.zip
