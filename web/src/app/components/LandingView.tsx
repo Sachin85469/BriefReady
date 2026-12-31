@@ -247,19 +247,33 @@ export function LandingView({
           <div className="folio-art" aria-hidden="true">
             <svg viewBox="0 0 600 630" preserveAspectRatio="none">
               <defs>
-                <linearGradient id="folio-blue" x1="0" y1="0" x2=".85" y2="1">
-                  <stop stopColor="#5978fa"/><stop offset=".56" stopColor="#3048d8"/><stop offset="1" stopColor="#152c88"/>
+                <linearGradient id="folio-sky" x1="0" y1="0" x2=".55" y2="1">
+                  <stop stopColor="#6f92ee" />
+                  <stop offset=".49" stopColor="#94d9f5" />
+                  <stop offset="1" stopColor="#779cf1" />
                 </linearGradient>
-                <linearGradient id="folio-paper" x1=".1" y1=".2" x2=".98" y2=".85">
-                  <stop stopColor="#eff4ff"/><stop offset=".7" stopColor="#9fb6f9"/><stop offset="1" stopColor="#5874c3"/>
-                </linearGradient>
+                <radialGradient id="folio-light">
+                  <stop stopColor="#e4f5ff" stopOpacity=".8" />
+                  <stop offset="1" stopColor="#e4f5ff" stopOpacity="0" />
+                </radialGradient>
+                <radialGradient id="folio-lilac">
+                  <stop stopColor="#b695f4" />
+                  <stop offset="1" stopColor="#ad91f2" stopOpacity="0" />
+                </radialGradient>
               </defs>
-              <path fill="#11244b" d="M0 0H600V630H0Z"/>
+              <rect width="600" height="630" fill="url(#folio-sky)" />
+              <ellipse cx="558" cy="439" rx="265" ry="187" fill="url(#folio-lilac)" />
+              <ellipse cx="352" cy="7" rx="151" ry="200" fill="url(#folio-light)" />
+              <ellipse cx="552" cy="258" rx="180" ry="89" fill="url(#folio-light)" opacity=".58" />
               <g className="folio-fold">
-                {Array.from({length:8},(_,i)=><g key={i} transform={`rotate(${i*8-31} 205 490)`}>
-                  <path d="M135 548 Q393 485 484 -146 L626 -128 Q496 415 135 548" fill={i===2||i===6?'url(#folio-paper)':'url(#folio-blue)'} stroke="#162b73"/>
-                  <path d="M135 548 Q393 485 484 -146" fill="none" stroke="#cedaff" strokeWidth="1.5"/>
-                </g>)}
+                <circle cx="95" cy="-38" r="315" fill="white" opacity=".16" />
+                <circle cx="95" cy="-38" r="520" fill="none" stroke="white" strokeOpacity=".2" strokeWidth="108" />
+                <g fill="none" stroke="white" strokeOpacity=".25" strokeWidth="1.6">
+                  <circle cx="95" cy="-38" r="129" />
+                  <circle cx="95" cy="-38" r="464" />
+                  <circle cx="95" cy="-38" r="574" />
+                  <circle cx="650" cy="545" r="183" />
+                </g>
               </g>
             </svg>
           </div>
