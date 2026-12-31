@@ -1,3 +1,4 @@
+import {useCooldown} from '../integration/cooldown';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { validateSuggestionDetailed } from '../../analysis/suggestionValidator';
 import type { AiRequest, Finding, Project } from '../../contracts';
@@ -34,6 +35,7 @@ export function OptionalReview({project, api, onAdd, reviewKey, cache}: Props) {
   const [completed, setCompleted] = useState(() =>
     cache?.current?.key === reviewKey ? cache.current : null);
   const [ready, setReady] = useState(!!completed);
+  const retry=useCooldown('review',language);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice|null>(completed?.notice ?? null);
   const [clauseId, setClauseId] = useState(completed?.clauseId ?? '');
@@ -159,10 +161,11 @@ export function OptionalReview({project, api, onAdd, reviewKey, cache}: Props) {
           onChange={e=>setConsent(e.target.checked)}/>{t.consent}</label>
         {busy ? <button type="button" className="btn btn-secondary" onClick={()=>{
           reset(preview); setNotice({message:'stop'});
-        }}>{t.cancel}</button> : <button type="button" className="btn btn-primary" disabled={!consent || !eligible} onClick={review}>{t.run}</button>}
+        }}>{t.cancel}</button> : <button type="button" className="btn btn-primary" disabled={!!retry || !consent || !eligible} onClick={review}>{t.run}</button>}
       </>}
     </>}
-    <p role="status" className="decision-note">{notice && <>
+    {retry && <strong className="retry-info" role="timer">{retry}</strong>}
+    <p role="status" className="decision-note">{notice && !retry && <>
       {t[notice.message]} {notice.failure && t.unchanged}
       {!!notice.filtered && <span> {t.filtered} · {notice.filtered}</span>}
     </>}</p>

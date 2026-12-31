@@ -1,3 +1,4 @@
+import {useCooldown} from '../integration/cooldown';
 import { EvidenceQuote } from './EvidenceQuote';
 import { useEffect, useRef, useState } from 'react';
 import type { AiRequest, Project } from '../../contracts';
@@ -29,6 +30,7 @@ export function FullRequestReview({state, api, apply, visible = true}: {state: A
   const [consent, permit] = useState(false);
   const [busy, setBusy] = useState(false);
   const {language} = useLanguage();
+  const retry=useCooldown('review',language);
   const t = REVIEW[language];
   const [notice, notify] = useState<Notice | null>(null);
   const labels: Record<string,string> = {
@@ -146,10 +148,11 @@ export function FullRequestReview({state, api, apply, visible = true}: {state: A
           onChange={e=>permit(e.target.checked)}/>{t.consent}</label>
         <div className="decision-actions">{busy
           ? <button type="button" className="btn btn-secondary" onClick={()=>{reset(passages);notify({message:'stop'});}}>{t.cancel}</button>
-          : <button type="button" className="btn btn-primary" disabled={!safe || !eligible || !consent} onClick={analyze}>{t.run}</button>}
+          : <button type="button" className="btn btn-primary" disabled={!!retry || !safe || !eligible || !consent} onClick={analyze}>{t.run}</button>}
         </div>
       </>}
-      <p className="decision-note" role="status" data-checking={busy}>{notice && <>
+      {retry && <strong className="retry-info" role="timer">{retry}</strong>}
+      <p className="decision-note" role="status" data-checking={busy}>{notice && !retry && <>
         {t[notice.message]} {notice.failure && t.unchanged} {notice.limited && t.limit}
         {!!notice.filtered && <span> {t.filtered} · {notice.filtered}</span>}
       </>}</p>

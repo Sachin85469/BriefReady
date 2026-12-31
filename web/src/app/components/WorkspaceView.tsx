@@ -571,6 +571,8 @@ export function WorkspaceView({
     { key: 'reply', num: 5, label: tx.stepReply },
     { key: 'privacy', num: 6, label: tx.stepPrivacy },
   ];
+  const position = steps.findIndex(s => s.key === step);
+  const directions = {en:['Back','Next'],hi:['पीछे','आगे'],mr:['मागे','पुढे']}[language];
 
   return (
     <main className="workspace-main" hidden={!step} style={!step ? {display:'none'} : undefined}>
@@ -598,6 +600,18 @@ export function WorkspaceView({
               </li>
             ))}
           </ol>
+          {!tour && step && <div className="step-pager">
+            {[-1,1].map((delta, i) => {
+              const target = steps[position + delta];
+              return <button key={delta} type="button" disabled={!target}
+                aria-label={target ? directions[i] + ' · ' + target.label : directions[i]}
+                title={target?.label} onClick={() => target && navigate(target.key)}>
+                {i === 0 && <ChevronRight size={16} aria-hidden="true"/>}
+                <span>{directions[i]}</span>
+                {i === 1 && <ChevronRight size={16} aria-hidden="true"/>}
+              </button>;
+            })}
+          </div>}
         </div>
         {!tour && <WorkflowGuide step={currentStep} steps={steps} onStep={navigate}
           reviewed={!!state.project.activeRequest} changed={isDirtySinceReview} sent={!!state.project.sentCopy}>

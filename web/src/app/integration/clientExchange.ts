@@ -1,3 +1,4 @@
+import {noteLimit} from './cooldown';
 import type {LanguageCode} from '../i18n/translations';
 
 export function shareOrigin(raw?:string):string {
@@ -68,6 +69,7 @@ async function exchange(id:string, params:Wire):Promise<RelayResult>{
     const res=await fetch(exchangeOrigin+'/exchange',{method:'POST',credentials:'omit',cache:'no-store',
       redirect:'error',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},
       signal:controller.signal,body:JSON.stringify({id,...params})});
+    noteLimit('exchange',res);
     if(!res.ok) throw new Error(String(res.status));
     const result=await res.json();
     if(!Number.isSafeInteger(result?.expires)||typeof result.payload!=='string'||typeof result.answered!=='boolean')throw new Error('invalid');

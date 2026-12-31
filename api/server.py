@@ -1,5 +1,6 @@
 """ASGI entrypoint for local development and Vercel."""
 import json
+from ipaddress import ip_address
 import os
 from urllib.parse import urlsplit
 
@@ -47,15 +48,30 @@ def make_server(transport=None):
         provider = GeminiProvider(keys, os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), transport)
     server = create_app(ServiceConfig(ai_enabled=provider is not None), provider)
     mount_exchange(server)
+    vercel = os.getenv("VERCEL") == "1"
 
     @server.middleware("http")
     async def check_origin(request, call_next):
         if request.method == "POST" and request.headers.get("origin") not in origins:
             return JSONResponse({"error": "origin_denied"}, status_code=403, headers=SAFE_RESPONSE_HEADERS)
-        return await call_next(request)
+        # Only the Vercel ingress supplies this trusted address. Never use
+        # caller-provided forwarding headers when running standalone.
+        if vercel and request.method == "POST":
+            forwarded_values = request.headers.getlist("x-vercel-forwarded-for")
+            if len(forwarded_values) == 1 and forwarded_values[0].strip():
+                try:
+                    address = ip_address(forwarded_values[0].strip())
+                except ValueError:
+                    pass  # Fall back to the socket peer for malformed values.
+                else:
+                    request.scope["client"] = (str(address), 0)
+        response = await call_next(request)
+        if response.status_code == 429:
+            response.headers.setdefault("Retry-After", "60")
+        return response
 
     server.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
-                          allow_headers=["Content-Type"], allow_credentials=False)
+                          expose_headers=["Retry-After"], allow_headers=["Content-Type"], allow_credentials=False)
     return server
 
 

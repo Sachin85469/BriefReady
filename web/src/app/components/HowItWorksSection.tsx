@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLanguage } from '../i18n';
+import {examples} from '../tour/scenarios';
+import {tourCopy} from '../tour/steps';
 import {
   AUTOPLAY_LABELS,
   useDocumentVisible,
@@ -9,6 +11,39 @@ import {
 } from '../hooks/useAutoplay';
 
 type StepKey = 'paste' | 'proofread' | 'agree';
+
+// A single illustrated example follows the same sentence through three stages.
+function PaperTrail() {
+  const {language,t}=useLanguage();
+  const sample=examples[language][0];
+  const [prefix,quote]=sample.request.match(/[^.।]+[.।]/g) ?? [];
+  const labels={
+    en:['Requested','Contact form','Check with the client','Where should messages go?'],
+    hi:['माँग','संपर्क फ़ॉर्म','क्लाइंट से पूछें','संदेश कहाँ भेजें?'],
+    mr:['मागणी','संपर्क फॉर्म','ग्राहकाला विचारा','संदेश कुठे पाठवायचे?'],
+  }[language];
+  return <figure className="trail">
+    <figcaption>{tourCopy[language].sample} · {sample.name}</figcaption>
+    <div className="trail-sheet trail-letter">
+      <strong>{t.workspace.editorLabel}</strong>
+      <p>{prefix} <mark>{quote?.trim()}</mark></p>
+    </div>
+    <div className="trail-sheet trail-proof">
+      <strong>{labels[0]}</strong>
+      <p>“{quote?.trim()}”</p>
+    </div>
+    <div className="trail-sheet trail-brief">
+      <strong>{t.workspace.stepBrief}</strong>
+      <p><span aria-hidden="true">✓</span> {labels[1]}</p>
+      <strong>{labels[2]}</strong>
+      <p>{labels[3]}</p>
+    </div>
+    <svg viewBox="0 0 460 400" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M78 102 C20 197 47 236 106 210 M94 206l13 4-5 14"/>
+      <path d="M398 201 Q451 244 383 304 M383 289v16l16-1"/>
+    </svg>
+  </figure>;
+}
 type TimelinePhase = 'idle' | 'step1' | 'step2' | 'step3' | 'hold';
 
 const PHASE_DURATION_MS: Readonly<Record<Exclude<TimelinePhase, 'idle'>, number>> = {
@@ -317,6 +352,7 @@ export function HowItWorksSection() {
             );
           })}
         </ol>
+        <PaperTrail/>
       </div>
     </section>
   );

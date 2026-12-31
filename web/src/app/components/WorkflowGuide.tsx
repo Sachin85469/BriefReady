@@ -74,10 +74,12 @@ export function WorkflowGuide({step, steps, onStep, reviewed, changed, sent, chi
     }
   }}>
     <div className="workflow-guide__bar">
-      <button type="button" ref={help} className="btn btn-sm workflow-guide__toggle"
+      <button type="button" ref={help} className="btn btn-sm workflow-guide__toggle" aria-label={copy.title}
         aria-expanded={open} aria-controls={panel}
         onClick={() => {showIntro(false); setOpen(!open);}}>
-        <BookOpen size={16} aria-hidden="true"/>{copy.title}<ChevronDown size={15} aria-hidden="true"/>
+        <BookOpen size={16} aria-hidden="true"/><span className="guide-full">{copy.title}</span>
+        <span className="guide-short">{{en:'Guide',hi:'मदद',mr:'मदत'}[language]}</span>
+        <ChevronDown size={15} aria-hidden="true"/>
       </button>
       <ProductTour/>
       <p>{intro || open ? copy.intro : hint}</p>

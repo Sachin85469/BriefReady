@@ -3,6 +3,7 @@ import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, 
 import {createPortal} from 'react-dom';
 import {ArrowLeft, ArrowRight, Check, Compass, Pause, Play, RotateCcw, X} from 'lucide-react';
 import {useLanguage} from '../i18n';
+import {WORKSPACE_EXTRA} from '../i18n/workspaceExtra';
 import {BrandMark} from './BrandMark';
 import {scrollBehavior} from '../hooks/useMotion';
 import type {TeamAdapters} from '../integration/adapters';
@@ -61,9 +62,17 @@ export function TourHost({children,...props}: PlayerProps & {children:ReactNode}
 }
 
 const delay = 9200;
+const chapters = steps.flatMap(({page},i) =>
+  steps[i-1]?.page === page ? [] : [{page,first:i}]);
 
 function TourPlayer({analysis,renderScene,close,start}:PlayerProps & {close:()=>void;start:Start}) {
-  const {language} = useLanguage();
+  const {language,t:{workspace}} = useLanguage();
+  const extra=WORKSPACE_EXTRA[language];
+  const titles = {
+    request:workspace.stepRequest,review:workspace.stepReview,brief:workspace.stepBrief,
+    outputs:extra.stepOutputs,reply:extra.stepReply,privacy:extra.stepPrivacy,
+    home:{en:'Examples & FAQ',hi:'उदाहरण और सवाल',mr:'उदाहरणे आणि प्रश्न'}[language],
+  };
   const t=tourCopy[language];
   const list=examples[language];
   const [example,setExample]=useState(start.example??0);
@@ -71,6 +80,7 @@ function TourPlayer({analysis,renderScene,close,start}:PlayerProps & {close:()=>
   const [playing,play]=useState(()=>scrollBehavior()==='smooth' && !document.hidden);
   const [detail,setDetail]=useState('');
   const view=useRef<HTMLDivElement>(null);
+  const outline=useRef<HTMLElement>(null);
   const playButton=useRef<HTMLButtonElement>(null);
   const nextButton=useRef<HTMLButtonElement>(null);
   const sample=list[example]!;
@@ -101,9 +111,19 @@ function TourPlayer({analysis,renderScene,close,start}:PlayerProps & {close:()=>
 
   useLayoutEffect(()=>{
     playButton.current?.focus({preventScroll:true});
+    // A focused chapter disappears when a resize switches to compact controls.
+    // Keep keyboard shortcuts in the guide instead of leaving focus on body.
+    const nav=outline.current!;
+    const resize=new ResizeObserver(()=>{
+      if (!nav.getClientRects().length &&
+        (document.activeElement===document.body || nav.contains(document.activeElement))) {
+        playButton.current?.focus({preventScroll:true});
+      }
+    });
+    resize.observe(nav);
     const stop=()=>play(false);
     document.addEventListener('visibilitychange',stop);
-    return ()=>document.removeEventListener('visibilitychange',stop);
+    return ()=>{resize.disconnect();document.removeEventListener('visibilitychange',stop);};
   },[]);
   useEffect(()=>{
     if (!playing || last) return;
@@ -140,8 +160,8 @@ function TourPlayer({analysis,renderScene,close,start}:PlayerProps & {close:()=>
       const space=viewport.clientHeight-nav;
       const offset=nav+Math.max(15,(space-rect.height)*0.4);
       const top=viewport.scrollTop+rect.top-viewport.getBoundingClientRect().top;
-      // Keep the complete editor heading in frame when the first input already fits.
-      const fitsAtStart=step===steps[0] && top+rect.height+15<=viewport.clientHeight;
+      // Keep request context visible if the entire highlighted control already fits.
+      const fitsAtStart=step.page==='request' && top+rect.height+15<=viewport.clientHeight;
       viewport.scrollTo({top:fitsAtStart ? 0 : top-offset,behavior});
     };
     center(scrollBehavior());
@@ -206,12 +226,22 @@ function TourPlayer({analysis,renderScene,close,start}:PlayerProps & {close:()=>
       <progress aria-label={t.open} value={index+1} max={steps.length}/>
       <div className="tour-coach-inner">
         <div key={index} className="tour-copy">
-          <h2 id="tour-heading"><span>{index+1} / {steps.length}</span> {heading}</h2>
+          <h2 id="tour-heading"><span>{index+1} / {steps.length}<b>{titles[step.page]}</b></span> {heading}</h2>
           <p>{description}</p>
         </div>
         <span className="visually-hidden" aria-live="polite" aria-atomic="true">
           {index+1} / {steps.length}. {heading}. {description} {detail}
         </span>
+        <nav ref={outline} className="tour-index" aria-label={t.open}>
+          {chapters.map(({page,first},i)=>{
+            const end=chapters[i+1]?.first ?? steps.length;
+            return <button key={page} type="button" onClick={()=>go(first)}
+              onFocus={()=>play(false)} aria-current={page===step.page?'step':undefined}>
+              <span>{titles[page]}</span>
+              <small>{first+1}{end>first+1 && '–'+end}</small>
+            </button>;
+          })}
+        </nav>
         <div className="tour-controls">
           <select className="tour-jump" aria-label={t.jump} value={index}
             onFocus={()=>play(false)} onChange={e=>go(Number(e.target.value))}>
