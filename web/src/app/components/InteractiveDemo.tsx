@@ -460,24 +460,8 @@ export function InteractiveDemo({
       <div className={`ed-doc__section ed-doc__section--brief${showBrief ? '' : ' is-dimmed'}`}>
         <div className="ed-doc__meta">
           <span className="ed-brief-title">{language === 'hi' ? 'प्रोजेक्ट का ब्रीफ़' : language === 'mr' ? 'प्रकल्पाचा ब्रीफ' : 'Structured Project Brief'}</span>
-          <span className="status-badge status-badge--confirmed">
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 16 16"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                className="check-draw"
-                d="M3 8.5L6.5 12L13 4.5"
-                stroke="#1B4D3E"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <span>{language === 'hi' ? 'तैयार' : language === 'mr' ? 'तयार' : 'Ready'}</span>
+          <span className="status-badge status-badge--unclear">
+            <span>{{hi:'मसौदा',mr:'मसुदा',en:'Draft'}[language]}</span>
           </span>
         </div>
 

@@ -7,8 +7,9 @@ const key = 'briefready:tab-backup:v1';
 
 // Opt in per working project. Storage is readable by this origin in this tab.
 // Never auto-open a prior client's text or persist raw editor/notes state.
-export function useTabBackup(state: AppState, recovery: RecoveryAdapter, restore: (p: Project) => void) {
+export function useTabBackup(state: AppState, recovery: RecoveryAdapter, restore: (p: Project) => void, preview = false) {
   const [saved, setSaved] = useState(() => {
+    if (preview) return false;
     try { return Boolean(sessionStorage.getItem(key)); } catch { return false; }
   });
   const [enabledFor, setEnabledFor] = useState<string | null>(null);
@@ -23,7 +24,7 @@ export function useTabBackup(state: AppState, recovery: RecoveryAdapter, restore
     catch { setError('Could not remove the tab backup. Clear this site’s browser data on a shared device.'); }
   };
   useEffect(() => {
-    if (!enabledFor) return;
+    if (preview || !enabledFor) return;
     if (!active) { remove(); return; }
     try {
       const data = recovery.serializePublicProject({...project,replyChanges});
@@ -35,7 +36,7 @@ export function useTabBackup(state: AppState, recovery: RecoveryAdapter, restore
       setEnabledFor(null);
       setError('Tab recovery stopped. The last backup may be older. Save a project file.');
     }
-  }, [project, replyChanges, enabledFor, active, recovery]);
+  }, [project, replyChanges, enabledFor, active, recovery, preview]);
 
   function reopen() {
     try {
@@ -48,6 +49,7 @@ export function useTabBackup(state: AppState, recovery: RecoveryAdapter, restore
       setError('');
     } catch { setError('Could not open this backup. The current draft is unchanged.'); }
   }
+  if (preview) return undefined;
   return {active, saved, error, reopen, remove, enable: () => {
     if (!identity || (saved && !window.confirm('Replace your previous tab backup with this draft?'))) return;
     setEnabledFor(identity);

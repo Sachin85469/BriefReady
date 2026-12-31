@@ -1,4 +1,7 @@
 import {exampleText} from './i18n/examples';
+import {initHistory,withHistory} from './state/history';
+import {PreferencesProvider,usePreferences} from './preferences';
+import {Studio,type Intake} from './components/ProjectTools';
 import { useTabBackup } from './hooks/useTabBackup';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { SAMPLE_REQUEST_TEXT, SAMPLE_SOURCE } from '../contracts';
@@ -12,8 +15,6 @@ import { LanguageProvider, useLanguage, type TranslationDict } from './i18n';
 import { WORKSPACE_EXTRA } from './i18n/workspaceExtra';
 import { scrollBehavior, useEntranceAnimation } from './hooks/useMotion';
 import {
-  appReducer,
-  createInitialState,
   hasWorkToProtect,
 } from './state/reducer';
 import { BrandMark } from './components/BrandMark';
@@ -21,6 +22,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { LandingView } from './components/LandingView';
 import { SiteHeader } from './components/SiteHeader';
 import { WorkspaceView } from './components/WorkspaceView';
+import { TourHost, type TourScene } from './components/ProductTour';
 
 interface AppProps {
   /** Optional adapter bundle for UI6 integration testing or real teammate modules. */
@@ -71,15 +73,18 @@ function localizeAnnouncement(raw: string, t: TranslationDict): string {
   return raw;
 }
 
-function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
+function AppShell({ adapters, tour }: { readonly adapters: TeamAdapters; tour?: TourScene }) {
   const { language, setLanguage, t } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
-  const [state, dispatch] = useReducer(
-    appReducer,
-    undefined,
-    createInitialState
-  );
-  const backup = useTabBackup(state, adapters.recovery, project => dispatch({type:'APPLY_VALIDATED_IMPORT',project}));
+  const [record, dispatch] = useReducer(withHistory,undefined,initHistory);
+  const editor=record.current;
+  const {prefs}=usePreferences();
+  const [source,setSource]=useState<(Intake & {id:string}) | null>(null);
+  const [openId,reopen]=useState(0);
+  const intake=source?.id===editor.project.projectId ? source : {mode:prefs.mode,projectType:''};
+  const changeIntake=(i:Intake)=>setSource({...i,id:editor.project.projectId});
+  const state = tour?.state ?? editor;
+  const backup = useTabBackup(editor, adapters.recovery, project => dispatch({type:'APPLY_VALIDATED_IMPORT',project}), !!tour);
   const { entrancePhase, entranceRunId, replayEntrance } =
     useEntranceAnimation(state.activeView === 'landing');
 
@@ -89,7 +94,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
       (import.meta as unknown as { readonly env?: { readonly DEV?: boolean } })
         .env?.DEV
     );
-    if (!isDev) return;
+    if (!isDev || tour) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
         (event.ctrlKey || event.metaKey) &&
@@ -112,6 +117,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
 
   // UI5: Browser navigation warning when unsaved work exists in memory.
   useEffect(() => {
+    if (tour) return;
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
       if (hasWorkToProtect(state)) {
         event.preventDefault();
@@ -123,6 +129,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
   }, [state]);
 
   useEffect(() => {
+    if (tour) return;
     document.title =
       state.activeView === 'landing'
         ? t.htmlTitleLanding
@@ -159,7 +166,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
 
   // Keep Kalpak's controlled QuestionPanel reconciled after edits, acceptances, or replies.
   useEffect(() => {
-    if (!adapters.questions.available || !state.project.activeRequest) return;
+    if (tour || !adapters.questions.available || !state.project.activeRequest) return;
     const nextDecisions = toQuestionDecisions({
       openDecisions: state.project.openDecisions,
       findings: state.project.findings,
@@ -268,12 +275,13 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
     dispatch({ type: 'SUBMIT_REPLY' });
   };
 
-  return (
+  const shell=(
     <div
       className="app-shell"
       data-entrance={entrancePhase}
       data-entrance-run={entranceRunId}
     >
+      {!tour && <>
       <a href="#main-heading" className="skip-link visually-hidden">
         {t.skipToMain}
       </a>
@@ -283,8 +291,10 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
         onNavigateView={(view) => dispatch({ type: 'NAVIGATE_VIEW', view })}
         onJumpToSection={handleJumpToSection}
       />
+      </>}
 
-      {state.activeView === 'landing' && (
+      {(tour ? tour.step.page==='home' : state.activeView === 'landing') && (
+        <div inert={!!tour} style={{display:'contents'}}>
         <LandingView
           onOpenPrivacy={() => {
             setOpenPrivacy(true);
@@ -296,9 +306,14 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
           }
           onSelectExample={handleSelectExample}
         />
+        </div>
       )}
-      {(state.activeView === 'workspace' || state.project.activeRequest) && (
+      {(tour ? tour.step.page!=='home' : state.activeView === 'workspace' || state.project.activeRequest) && (
         <WorkspaceView
+          key={openId}
+          intake={intake} changeIntake={changeIntake}
+          removeItem={id=>dispatch({type:'DELETE_ITEM',id})}
+          tour={tour}
           openPrivacy={openPrivacy}
           backup={backup}
           state={state}
@@ -379,6 +394,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
         />
       )}
 
+      {!tour && <>
       <footer className="site-footer sf-editorial">
         <div className="container sf-editorial__inner">
           <div className="site-footer__brand sf-editorial__brand">
@@ -455,14 +471,22 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
         onConfirm={() => dispatch({ type: 'CONFIRM_PENDING_ACTION' })}
         onCancel={() => dispatch({ type: 'CANCEL_PENDING_ACTION' })}
       />
+      </>}
     </div>
   );
+  return tour?shell:<Studio record={record} dispatch={dispatch} intake={intake}
+    change={(value,id)=>{setSource({...value,id});reopen(n=>n+1)}}>{shell}</Studio>;
 }
 
 export function App({ adapters = DEFAULT_TEAM_ADAPTERS }: AppProps = {}) {
   return (
     <LanguageProvider>
-      <AppShell adapters={adapters} />
+      <PreferencesProvider>
+      <TourHost analysis={adapters.analysis}
+        renderScene={tour=><PreferencesProvider demo><AppShell adapters={adapters} tour={tour}/></PreferencesProvider>}>
+        <AppShell adapters={adapters} />
+      </TourHost>
+      </PreferencesProvider>
     </LanguageProvider>
   );
 }

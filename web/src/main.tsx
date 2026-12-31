@@ -7,6 +7,7 @@ import './styles/workspace.css';
 import './styles/motion.css';
 import './styles/workspace-refine.css';
 import { App } from './app/App';
+import { ClientLink } from './app/components/ClientLink';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {
@@ -15,6 +16,6 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <App />
+    {window.location.hash.startsWith('#brief-review=') ? <ClientLink/> : <App/>}
   </StrictMode>
 );

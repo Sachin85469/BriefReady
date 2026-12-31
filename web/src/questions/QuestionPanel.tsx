@@ -35,6 +35,8 @@ const fieldLabels: Record<QuestionField, string> = {
 type PanelLanguage = NonNullable<QuestionPanelProps["language"]>
 const Language = createContext<PanelLanguage>("en")
 const labels: Record<string, [string, string]> = {
+  "Move earlier": ["पहले रखें", "आधी ठेवा"],
+  "Move later": ["बाद में रखें", "नंतर ठेवा"],
   "The intended users and their goals guide what the site needs to do.":["उपयोगकर्ता और उनके लक्ष्य तय करते हैं कि साइट क्या करेगी।","वापरकर्ते आणि त्यांची उद्दिष्टे साइटचे काम ठरवतात."],
   "The release plan depends on settling its scope and timing.":["योजना के लिए काम और समय तय करना ज़रूरी है।","नियोजनासाठी काम आणि वेळ ठरवणे आवश्यक आहे."],
   "Image quantities, responsibilities and licences affect the estimate.":["तस्वीरों की संख्या, ज़िम्मेदारी और लाइसेंस से लागत बदलती है।","चित्रांची संख्या, जबाबदारी आणि परवाने यांचा खर्चावर परिणाम होतो."],
@@ -110,7 +112,7 @@ const labels: Record<string, [string, string]> = {
   "Review wording": ["प्रश्न जाँचें", "प्रश्न तपासा"],
   "Conflicts outside selection": ["चयन से बाहर विरोधाभास", "निवडीबाहेरील विसंगती"],
 }
-function translator(language: PanelLanguage) {
+export function translator(language: PanelLanguage) {
   return (text: string) => language === "en" ? text : labels[text]?.[language === "hi" ? 0 : 1] ?? (Object.hasOwn(TRANSLATIONS[language].workspace.subjects,text) ? TRANSLATIONS[language].workspace.subjects[text]! : text)
 }
 
@@ -190,6 +192,7 @@ function QuestionRow({ question, selected, findings, hasConflict, editorId, draf
   const t = translator(useContext(Language))
   const title = titleFor(question, t)
   const id = question.questionId
+  const position = selected.findIndex(q => q.questionId === id)
   const missingWording = question.selected && !question.wording.trim()
   const edit = (wording: string) => onEvent({ type: "edit", questionId: id, wording, draftRevision })
 
@@ -223,6 +226,14 @@ function QuestionRow({ question, selected, findings, hasConflict, editorId, draf
       <div className="brq-row-footer">
         <FindingLinks question={question} findings={findings} onFocus={onFocus} />
         <div className="brq-actions">
+          {position >= 0 && selected.length > 1 && ([-1,1] as const).map(direction => {
+            const label = t(direction < 0 ? "Move earlier" : "Move later")
+            return <button type="button" key={direction} aria-label={label + " · " + title}
+              disabled={position + direction < 0 || position + direction >= selected.length}
+              onClick={()=>onEvent({type:"move",direction,questionId:id,draftRevision})}>
+              <span aria-hidden="true">{direction < 0 ? "↑ " : "↓ "}</span>{label}
+            </button>
+          })}
           {question.selected
             ? <button type="button" aria-label={`${t("Remove")} ${title}`}
                 onClick={e => onMove({ type: "remove", questionId: id, draftRevision }, id, false, e.currentTarget)}>{t("Remove")}</button>

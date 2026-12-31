@@ -6,6 +6,7 @@ import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 import { scrollBehavior } from '../hooks/useMotion';
 import { BrandMark } from './BrandMark';
 import { LanguageSelect } from './LanguageSelect';
+import { StudioButton } from './ProjectTools';
 
 interface SiteHeaderProps {
   readonly activeView: AppView;
@@ -125,6 +126,7 @@ export function SiteHeader({
             </button>
           </nav>
 
+          <StudioButton/>
           <LanguageSelect />
 
           <button
@@ -204,6 +206,7 @@ export function SiteHeader({
             {{en:'FAQ',hi:'सामान्य सवाल',mr:'नेहमीचे प्रश्न'}[language]}
           </button>
           <div className="mobile-drawer__cta">
+            <StudioButton exit={()=>setMenuOpen(false)}/>
             <button
               type="button"
               className="btn btn-primary"

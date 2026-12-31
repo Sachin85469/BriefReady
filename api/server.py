@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from .app import SAFE_RESPONSE_HEADERS, create_app
 from .gemini import GeminiProvider
+from .exchange import mount_exchange
 from .models import ServiceConfig
 
 
@@ -45,6 +46,7 @@ def make_server(transport=None):
     if origins and os.getenv("BRIEFREADY_AI_ENABLED") == "1" and (keys := _credentials()):
         provider = GeminiProvider(keys, os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"), transport)
     server = create_app(ServiceConfig(ai_enabled=provider is not None), provider)
+    mount_exchange(server)
 
     @server.middleware("http")
     async def check_origin(request, call_next):

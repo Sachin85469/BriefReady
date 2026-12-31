@@ -64,7 +64,7 @@ export function requestPhrases(text: string, inList: boolean, includeCountedAsse
   let active = inList || postRequest.test(text);
   const cautiousPattern = /\?|\b(?:might|maybe|perhaps|possibly|could|consider|optional|if|unless|depending on|subject to|provided that|only after|contingent on|pending|nice to have|ideally|would be nice|either)\b/i;
   let cautious = false;
-  const separators = /,(?!\d|\s*give\s+or\s+take\b)|;|\s+(?=without\b)|\s+(?:and|(?<!\bgive\s+)or(?!\s+so\b|\s+take\b)|plus|but|however|also|as well as)\s+|\s+[&+]\s+|$/gi;
+  const separators = /,(?!\d|\s*give\s+or\s+take\b)|;|\s+(?=without\b|with\s+no\b)|\s+(?:and|(?<!\bgive\s+)or(?!\s+so\b|\s+take\b)|plus|but|however|also|as well as)\s+|\s+[&+]\s+|$/gi;
   let next = 0;
   let previous = '';
   for (const separator of text.matchAll(separators)) {

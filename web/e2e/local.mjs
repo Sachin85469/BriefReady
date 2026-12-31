@@ -148,6 +148,17 @@ async function journey(mobile) {
   await step('Reply');
   await p.locator('#private-notes-input').fill(marker);
   assert.ok(!await p.evaluate(s=>JSON.stringify(sessionStorage).includes(s), marker));
+  const backup = await p.evaluate(()=>sessionStorage.getItem('briefready:tab-backup:v1'));
+  assert.ok(backup);
+  await click('Take a tour');
+  await step('Reply');
+  assert.doesNotMatch(await p.locator('#client-reply-input').inputValue(),/customers can sign in/);
+  assert.equal(await p.locator('#private-notes-input').inputValue(),'');
+  await step('Privacy');
+  await click('Skip');
+  assert.equal(await p.locator('#private-notes-input').inputValue(),marker);
+  assert.equal(await p.locator('#client-reply-input').inputValue(),reply);
+  assert.equal(await p.evaluate(()=>sessionStorage.getItem('briefready:tab-backup:v1')),backup);
   p.once('dialog',d=>d.accept());
   await p.reload();
   await click('Create a brief');
@@ -468,6 +479,10 @@ async function evidenceAndRetention() {
   assert.equal(await replacement.isChecked(),false);
   await replacement.check();
   await panel.getByText(/Replace 1 · Keep/).waitFor();
+  await click('Take a tour');
+  await step('Review');
+  await click('Close tour');
+  assert.ok(await replacement.isChecked(),'The tour must preserve the pending AI selection');
   await step('Request');
   await click('Review request');
   assert.ok(await replacement.isChecked());
@@ -625,7 +640,7 @@ async function explore() {
       await examples.nth(i).click();
     }
     await click('Replace draft');
-    await p.locator('dialog').waitFor({state:'hidden'});
+    await p.locator('dialog.confirm-dialog').waitFor({state:'hidden'});
     await step('Request');
     await click('Review request');
     await p.locator('.decision-card').first().waitFor();
@@ -653,34 +668,53 @@ async function guidedReview(){
   await p.locator('.decision-card').first().waitFor();
   await p.locator('header .brand-button').click();
   await p.setViewportSize({width:360,height:620});
+  await p.emulateMedia({reducedMotion:'reduce'});
   const lang=async i=>{
     await p.locator('.lang-select__trigger:visible').first().click();
     await p.getByRole('menuitemradio').nth(i).click();
   };
   for(const i of [0,1,2]){
     await lang(i);
-    const launcher=p.locator('.tour-start:visible').first(), dialog=p.locator('.br-tour');
-    assert.equal(await dialog.count(),0);
+    const launcher=p.locator('.tour-start:visible').first(), tour=p.locator('.br-tour');
+    assert.equal(await tour.count(),0);
     await launcher.focus();
     await p.keyboard.press('Enter');
-    await dialog.waitFor();
+    await tour.waitFor();
+    assert.equal(await tour.locator('.tour-clock').count(),0,'Reduced motion starts paused');
     await p.keyboard.press('ArrowRight');
+    assert.equal(await tour.getAttribute('data-step'),'2');
     await p.keyboard.press('ArrowLeft');
-    for(let j=1;j<=9;j++) {
-      assert.equal(await dialog.locator('progress').getAttribute('value'),String(j));
-      if(i)assert.doesNotMatch(await dialog.innerText(),/Next|Close|Before|Skip|Review/);
-      assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
-      await dialog.getByRole('button').last().click();
+    for(let j=1;j<=26;j++) {
+      assert.equal(await tour.locator('progress').getAttribute('value'),String(j));
+      assert.equal(await tour.locator('progress').getAttribute('max'),'26');
+      if(i)assert.doesNotMatch(await tour.locator('.tour-coach').innerText(),/Next|Close|Before|Skip|Review/);
+      assert.ok(await tour.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+      assert.ok(await tour.locator('.tour-scene').evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+      const target=tour.locator('.tour-target');
+      assert.equal(await target.count(),1,'Each stop must land on a real element at '+j);
+      assert.ok(await target.evaluate(el=>{
+        const rect=el.getBoundingClientRect(),frame=el.closest('.tour-scene').getBoundingClientRect();
+        return rect.top<frame.bottom && rect.bottom>frame.top && rect.width>0;
+      }),'Invisible highlight at '+j);
+      if(j===5) assert.match(await target.innerText(),/contact|संपर्क/i);
+      if(j===6) assert.equal(await target.locator('[aria-pressed=true]').count(),1);
+      if(j>=14 && j<=17) assert.ok((await tour.locator('#output-preview-textarea').inputValue()).length>15);
+      if(j===16) assert.equal(await tour.locator('#output-tab-checklist').getAttribute('aria-selected'),'true');
+      if(j===17) assert.equal(await tour.locator('#output-tab-questions').getAttribute('aria-selected'),'true');
+      if(j===18) assert.match(await target.inputValue(),/login|लॉगिन/i);
+      if(j===19||j===20) assert.equal(await target.getAttribute('data-field'),j===19?'launchScope':'accessTiming');
+      if(j===21) assert.ok((await target.inputValue()).length>20);
+      await tour.locator('[data-tour=next]').click();
     }
-    await dialog.waitFor({state:'hidden'});
+    await tour.waitFor({state:'hidden'});
     await launcher.click();
     await p.keyboard.press('Escape');
-    await dialog.waitFor({state:'hidden'});
+    await tour.waitFor({state:'hidden'});
     assert.ok(await launcher.evaluate(n=>document.activeElement===n));
-    for(const n of [0,1]){
+    for(const n of ['.tour-close','.tour-skip']){
       await launcher.click();
-      await dialog.getByRole('button').nth(n).click();
-      await dialog.waitFor({state:'hidden'});
+      await tour.locator(n).click();
+      await tour.waitFor({state:'hidden'});
     }
     await fit();
   }
@@ -713,7 +747,136 @@ async function guidedReview(){
   console.log('PASS draft-only combined reply, tour controls/keyboard in three languages, samples and stable regional outputs');
 }
 
+async function quoteSafety() {
+  const text='A five-page website for a community garden. Add a contact form. We will supply all photos. No login at launch. Please engrave the wooden entrance sign. Make it modern.';
+  const {p,context,step,click,fit}=await workspace(text);
+  await click('Check before quoting');
+  const group=k=>p.locator('[data-group="'+k+'"]');
+  await group('client').locator('summary').click();
+  assert.match(await group('client').innerText(),/photos/i);
+  await group('pending').locator('summary').click();
+  await group('pending').getByRole('button',{name:/Contact form/i}).click();
+  await click('Accept Contact form');
+  await step('Brief');
+  assert.doesNotMatch(await group('pending').textContent(),/contact form/i);
+  await group('gaps').locator('summary').click();
+  await group('gaps').getByRole('button',{name:/engrave/}).click();
+  assert.equal(await p.locator('#add-value').inputValue(),'Please engrave the wooden entrance sign.');
+  await p.locator('#add-subject').fill('Sign engraving');
+  await p.locator('#add-value').fill('Preserve this unfinished item');
+  await step('Brief');
+  await group('gaps').locator('summary').click();
+  await group('gaps').getByRole('button',{name:/Finish your open item/}).click();
+  assert.equal(await p.locator('#add-subject').inputValue(),'Sign engraving');
+  assert.equal(await p.locator('#add-value').inputValue(),'Preserve this unfinished item');
+  await p.locator('#add-value').fill('Please engrave the wooden entrance sign.');
+  await p.locator('form.inline-form-box button[type=submit]').click();
+  await step('Brief');
+  assert.equal(await group('gaps').count(),0);
+  await step('Reply');
+  await p.locator('#private-notes-input').fill(marker);
+  await p.locator('#client-reply-input').fill('Make it six pages. Now include login.');
+  await step('Brief');
+  await click('Reply edited · compare again');
+  await click('Save reply for review');
+  await step('Brief');
+  assert.match(await p.locator('.br-review-reply').innerText(),/changes to review/);
+  await step('Outputs');
+  const before=await p.locator('.snapshot-strip').innerText();
+  await p.evaluate(()=>{
+    window.print=()=>{window.printCheck={text:document.body.innerText.trim(),html:document.querySelector('.briefready-print').childElementCount};};
+  });
+  for(const tab of await p.locator('.output-tab').all()){
+    await tab.click();
+    const expected=await p.locator('#output-preview-textarea').inputValue();
+    assert.ok(expected.trim());
+    await p.emulateMedia({media:'print'});
+    await p.getByRole('button',{name:'Print / save PDF'}).click();
+    const printed=await p.evaluate(()=>window.printCheck);
+    assert.equal(printed.text,expected.trim());
+    assert.equal(printed.html,0);
+    assert.ok(!printed.text.includes(marker));
+    assert.equal(await p.locator('.briefready-print').count(),0);
+    await p.evaluate(()=>window.dispatchEvent(new Event('beforeprint')));
+    assert.equal((await p.locator('body').innerText()).trim(),expected.trim());
+    await p.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+    assert.equal(await p.locator('.briefready-print').count(),0);
+    await p.emulateMedia({media:'screen'});
+  }
+  assert.equal(await p.locator('.snapshot-strip').innerText(),before);
+  await p.evaluate(()=>{window.print=()=>{throw new Error('blocked');};});
+  await click('Print / save PDF');
+  await p.getByText(/Printing is unavailable/).waitFor();
+  assert.ok(!await p.locator('body').evaluate(d=>d.classList.contains('briefready-printing')));
+  await p.locator('header .brand-button').click();
+  await p.setViewportSize({width:360,height:660});
+  await p.locator('.br-case-title button').last().click();
+  await p.locator('.br-case-messages button').click();
+  await p.locator('.br-tour[data-step="18"]').waitFor();
+  assert.match(await p.locator('#client-reply-input').inputValue(),/four pages/);
+  await click('Close tour');
+  await fit();
+  await p.setViewportSize({width:1210,height:720});
+  await click('Create a brief');
+  await step('Reply');
+  assert.equal(await p.locator('#private-notes-input').inputValue(),marker);
+  // A reply may already have been typed before a user starts the first review.
+  await p.reload();
+  await click('Create a brief');
+  await p.locator('#client-request-input').fill('Build a five-page portfolio with no login.');
+  await step('Reply');
+  await p.locator('#client-reply-input').fill('Please make that seven pages.');
+  assert.ok(await p.getByRole('button',{name:'Save reply for review'}).isDisabled());
+  await p.locator('.br-start-here button').click();
+  await step('Reply');
+  assert.equal(await p.locator('#client-reply-input').inputValue(),'Please make that seven pages.');
+  await click('Save reply for review');
+  await p.locator('tr[data-field="launchScope"]').waitFor();
+  await context.close();
+  console.log('PASS quote review, unlinked passage correction, reply navigation, print isolation and example handoff');
+}
+
+async function autoplayTour() {
+  const {p,context,click,step}=await workspace('A florist needs a catalogue. No payments at launch.');
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await step('Request');
+  const statement=await p.locator('#client-request-input').inputValue();
+  await p.locator('#client-request-input').fill(statement+' A new unsaved edit.');
+  await p.evaluate(()=>{
+    window.tourCopies=0;
+    Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{window.tourCopies++;}}});
+  });
+  await click('Take a tour');
+  const tour=p.locator('.br-tour');
+  await tour.locator('.tour-sample select').selectOption('1');
+  assert.match(await p.locator('#client-request-input').inputValue(),/pottery/);
+  await tour.locator('.tour-clock').waitFor();
+  await p.locator('.br-tour[data-step="2"]').waitFor({timeout:14000});
+  await click('Pause');
+  await tour.locator('.tour-clock').waitFor({state:'detached'});
+  await p.waitForTimeout(550);
+  const rect=await tour.locator('.tour-target').boundingBox();
+  await p.mouse.click(rect.x+rect.width/2,rect.y+rect.height/2);
+  assert.equal(await tour.getAttribute('data-step'),'3');
+  await step('Outputs');
+  assert.match(await p.locator('#output-preview-textarea').inputValue(),/3 pages[\s\S]*12 July/);
+  await tour.locator('.tour-jump').selectOption('20');
+  assert.match(await p.locator('#scope-message').inputValue(),/four pages/);
+  await click('Back');
+  assert.equal(await tour.locator('.tour-target').getAttribute('data-field'),'accessTiming');
+  await tour.locator('.tour-jump').selectOption('25');
+  await click('Replay');
+  assert.equal(await tour.getAttribute('data-step'),'1');
+  await p.keyboard.press('Escape');
+  assert.equal(await p.locator('#client-request-input').inputValue(),statement+' A new unsaved edit.');
+  assert.equal(await p.evaluate(()=>window.tourCopies),0);
+  await context.close();
+  console.log('PASS autoplay, sample switch, highlighted control, jumping, replay, draft and clipboard isolation');
+}
+
 try {
+  await quoteSafety();
+  await autoplayTour();
   await guidedReview();
   await explore();
   await navigationChecks();

@@ -178,7 +178,7 @@ export function ReplyPanel({
           <button
             type="button"
             className="btn btn-primary"
-            disabled={state.replyText.trim().length === 0}
+            disabled={!state.project.activeRequest || state.replyText.trim().length === 0}
             onClick={onSubmitReply}
           >
             {tx.compareReplyBtn}
@@ -186,6 +186,7 @@ export function ReplyPanel({
           <button
             type="button"
             className="btn btn-secondary"
+            disabled={!state.project.activeRequest}
             onClick={() => setShowManualForm((prev) => !prev)}
           >
             <Plus size={15} aria-hidden="true" />
@@ -283,7 +284,7 @@ export function ReplyPanel({
                         ? 'diff-row--changed'
                         : undefined;
                   return (
-                  <tr key={item.changeId} className={rowDiffClass}>
+                  <tr key={item.changeId} className={rowDiffClass} data-field={item.field}>
                     <td data-label={tx.manualChangeSubject}>
                       <strong>{Object.hasOwn(t.workspace.subjects,item.subject)?t.workspace.subjects[item.subject]:item.subject}</strong>
                       <div style={{ marginBlockStart: '0.25rem' }}>

@@ -632,7 +632,9 @@ function reduceAction(state: AppState, action: AppAction): AppState {
           questions: [],
         },
         replyChanges: [],
-        replyText: '',
+        // A reply typed before the first review belongs to this draft.
+        // Never carry it over when replacing an already reviewed request.
+        replyText: state.project.activeRequest ? '' : state.replyText,
         privateNotes: state.project.activeRequest ? '' : state.privateNotes,
         initialAnalysis: undefined,
         lastCopyToken: null,
