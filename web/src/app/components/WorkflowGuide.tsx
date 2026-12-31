@@ -1,3 +1,4 @@
+import {ProductTour} from './ProductTour';
 import { BookOpen, ChevronDown, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLanguage } from '../i18n';
@@ -78,6 +79,7 @@ export function WorkflowGuide({step, steps, onStep, reviewed, changed, sent, chi
         onClick={() => {showIntro(false); setOpen(!open);}}>
         <BookOpen size={16} aria-hidden="true"/>{copy.title}<ChevronDown size={15} aria-hidden="true"/>
       </button>
+      <ProductTour/>
       <p>{intro || open ? copy.intro : hint}</p>
       {children}
       {intro && <div className="workflow-guide__intro">

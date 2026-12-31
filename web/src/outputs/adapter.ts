@@ -7,6 +7,14 @@ import { formatBrief } from './briefFormatter';
 import { formatChecklist } from './checklistFormatter';
 import { hasStaleRevision } from './publicFields';
 import { formatQuestions } from './questionsFormatter';
+import { sourceLanguage } from '../analysis/regional';
+
+function questionsFor(project:Project, selected:readonly Question[], revision:number) {
+  const output = formatQuestions(selected, revision);
+  const lang = sourceLanguage(project.activeRequest?.originalText);
+  if (!output || lang==='en') return output;
+  return output.replace(/^Questions before quoting:/, lang==='hi'?'कीमत बताने से पहले के सवाल':'किंमत सांगण्यापूर्वीचे प्रश्न');
+}
 
 export interface FormatAllParams {
   readonly project: Project;
@@ -32,7 +40,7 @@ export function formatAllChecked(
     sourceLabel: 'mansi_formatter',
     brief: formatBrief(params.project),
     checklist: formatChecklist(params.project),
-    questions: formatQuestions(
+    questions: questionsFor(params.project,
       params.selectedQuestions,
       params.expectedDraftRevision
     ),
@@ -51,7 +59,7 @@ export function createOutputsAdapter(): OutputsAdapter {
         sourceLabel: 'mansi_formatter',
         brief: formatBrief(project),
         checklist: formatChecklist(project),
-        questions: formatQuestions(selectedQuestions, project.draftRevision),
+        questions: questionsFor(project,selectedQuestions, project.draftRevision),
       };
     },
   };

@@ -63,7 +63,7 @@ export function ReplyPanel({
   onAddManualChange,
   onResolveChange,
 }: ReplyPanelProps) {
-  const { language } = useLanguage();
+  const { language,t } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
 
   const [showManualForm, setShowManualForm] = useState(false);
@@ -285,7 +285,7 @@ export function ReplyPanel({
                   return (
                   <tr key={item.changeId} className={rowDiffClass}>
                     <td data-label={tx.manualChangeSubject}>
-                      <strong>{item.subject}</strong>
+                      <strong>{Object.hasOwn(t.workspace.subjects,item.subject)?t.workspace.subjects[item.subject]:item.subject}</strong>
                       <div style={{ marginBlockStart: '0.25rem' }}>
                         <StatusBadge
                           variant={

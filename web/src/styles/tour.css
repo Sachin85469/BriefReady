@@ -1,0 +1,23 @@
+.btn.tour-start{color:#253bb6;background:#eef3ff;border:1px solid #bac8fc;gap:.42rem;min-height:40px}
+.br-tour{margin:auto;width:min(30rem,94vw);max-height:92dvh;padding:clamp(16px,4vw,28px);background:#fff;color:#101828;border:1px solid #dce2ec;border-radius:18px;box-shadow:0 20px 72px #10182833;text-align:left}
+.br-tour::backdrop{background:rgb(16 24 40 / .55)}
+.tour-row,.quote-check{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.br-tour .tour-row>:first-child{margin-right:auto}
+.br-tour .tour-row .btn{width:auto;flex:0 0 auto;min-height:42px;padding-inline:.76rem}
+.br-tour .tour-row:first-child button{min-width:42px}
+.br-tour .tour-row:last-child{position:sticky;bottom:0;background:white;padding-top:5px}
+.br-tour section {padding-bottom:1px}
+@media(max-width:420px){.br-tour p{min-height:0}.br-tour h2{font-size:1.25rem}}
+.br-tour progress{width:100%;height:6px;accent-color:#3048d8}
+.br-tour h2{margin:1.25rem 0 .65rem;line-height:1.28;font-size:1.45rem}
+.br-tour p{margin:0 0 1.5rem;font-size:1rem;line-height:1.62;color:#344054;min-height:7.8em}
+.quote-check{padding:16px;margin:1rem 0;border-left:3px solid #3048d8;background:#f5f7ff}
+.quote-check span{flex-basis:100%;font-size:.93rem;color:#344054}
+.btn.tour-start:hover{background:#e0e9ff}
+.tour-start:focus-visible,.br-tour button:focus-visible,.quote-check button:focus-visible{outline:3px solid #3048d8;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+  .br-tour[open],.br-tour p,.quote-check{animation:br-arrive .21s ease-out}
+  .tour-start svg{transition:transform .24s ease}
+  .tour-start:is(:hover,:focus-visible) svg{transform:rotate(32deg)}
+}
+@keyframes br-arrive{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}

@@ -221,7 +221,7 @@ describe('Design 3 — Connected Evidence (Before & After)', () => {
     expect(within(section).getByRole('button', { name: /play evidence comparison animation/i })).toBeDisabled();
   });
 
-  it('translates UI labels to Hindi and Marathi while keeping the original English email verbatim', () => {
+  it('translates UI labels to Hindi and Marathi including the site-owned demo email', () => {
     installTrackingIO([]);
     render(<App />);
     const section = getBaSection();
@@ -230,13 +230,13 @@ describe('Design 3 — Connected Evidence (Before & After)', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'हिंदी' }));
     expect(section.textContent).toContain('क्या स्पष्ट है? किस बात का जवाब चाहिए?');
     expect(section.textContent).toContain('अनुरोधित');
-    expect(section.textContent).toContain('5-page clinic website');
+    expect(section.textContent).toContain('क्लिनिक की 5 पेज की वेबसाइट');
 
     fireEvent.click(screen.getAllByRole('button', { name: /भाषा:/i })[0]!);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'मराठी' }));
     expect(section.textContent).toContain('काय स्पष्ट आहे? कोणत्या प्रश्नांची उत्तरे हवीत?');
     expect(section.textContent).toContain('मागणी केलेले');
-    expect(section.textContent).toContain('not for launch');
+    expect(section.textContent).toContain('सुरुवातीला नको');
   });
 
   it('opens the workspace when clicking Open brief workspace', () => {

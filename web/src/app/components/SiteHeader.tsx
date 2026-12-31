@@ -121,7 +121,7 @@ export function SiteHeader({
               className="nav-link"
               onClick={() => handleSection('faq')}
             >
-              FAQ
+              {{en:'FAQ',hi:'सामान्य सवाल',mr:'नेहमीचे प्रश्न'}[language]}
             </button>
           </nav>
 
@@ -201,7 +201,7 @@ export function SiteHeader({
             className="mobile-drawer__link"
             onClick={() => handleSection('faq')}
           >
-            FAQ
+            {{en:'FAQ',hi:'सामान्य सवाल',mr:'नेहमीचे प्रश्न'}[language]}
           </button>
           <div className="mobile-drawer__cta">
             <button

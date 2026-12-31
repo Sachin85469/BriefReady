@@ -69,7 +69,7 @@ const BA_COPY: Readonly<Record<LanguageCode, BaCopy>> = {
     afterLabel: 'बाद में · BriefReady सारांश',
     afterNote: 'प्रमाण से जुड़ा',
     footnote:
-      '“Soon” से लॉन्च की तारीख़ खुली रह जाती है। “Appointment requests” में बुकिंग का तरीका साफ़ नहीं है।',
+      '“जल्दी” से लॉन्च की तारीख़ खुली रह जाती है। “अपॉइंटमेंट अनुरोध” में बुकिंग का तरीका साफ़ नहीं है।',
     cta: 'ब्रीफ़ वर्कस्पेस खोलें',
     pauseAria: 'साक्ष्य तुलना एनिमेशन रोकें',
     playAria: 'साक्ष्य तुलना एनिमेशन चलाएँ',
@@ -88,7 +88,7 @@ const BA_COPY: Readonly<Record<LanguageCode, BaCopy>> = {
     afterLabel: 'नंतर · BriefReady सारांश',
     afterNote: 'पुराव्याशी जोडलेले',
     footnote:
-      '“Soon” मुळे लॉन्चची तारीख अस्पष्ट राहते. “Appointment requests” मध्ये बुकिंग कशी असेल हे सांगितलेले नाही.',
+      '“लवकर” मुळे लॉन्चची तारीख अस्पष्ट राहते. “भेटीची विनंती” मध्ये बुकिंग कशी असेल हे सांगितलेले नाही.',
     cta: 'ब्रीफ वर्कस्पेस उघडा',
     pauseAria: 'पुरावा तुलना अ‍ॅनिमेशन थांबवा',
     playAria: 'पुरावा तुलना अ‍ॅनिमेशन सुरू करा',
@@ -453,7 +453,11 @@ export function BeforeAfterSection({ onCreateBrief }: BeforeAfterSectionProps) {
 
           {/* 3 Horizontally Aligned Evidence Pairs */}
           {([0, 1, 2] as const).map((idx) => {
-            const src = SOURCE_GROUPS[idx]!;
+            const translated = language==='en' ? null : {
+              hi:[['“हमें ऑनलाइन अपॉइंटमेंट अनुरोध के लिए ','क्लिनिक की 5 पेज की वेबसाइट',' चाहिए।'],['आधुनिक दिखे और ','जल्दी शुरू हो','।'],['मरीज़ों का लॉगिन बाद में जोड़ सकते हैं, ','शुरुआत में नहीं','। खर्च बताएँ।”']],
+              mr:[['“ऑनलाइन भेटीच्या विनंतीसाठी ','दवाखान्याचे ५ पानांचे संकेतस्थळ',' हवे आहे.'],['आधुनिक दिसावे आणि ','लवकर सुरू व्हावे','.'],['रुग्णांचे लॉगिन नंतर जोडता येईल, ','सुरुवातीला नको','. खर्च सांगा.”']]
+            }[language][idx];
+            const src = translated ? {before:translated[0],highlight:translated[1],after:translated[2]} : SOURCE_GROUPS[idx]!;
             const state = getPairState(idx);
             const isTraced = activeTrace?.index === idx;
             const direction: TraceDirection =

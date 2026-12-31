@@ -27,6 +27,7 @@ import {
   parseQuantityNumber,
 } from './quantity';
 import { createEvidenceFromRange, indexSource } from './sourceIndex';
+import { regionalRequest, sourceLanguage } from './regional';
 import { isListItem, requestPhrases, startsFeatureList, throughInstruction } from './requestPhrases';
 import { ALLOWED_CHECKS, isQuestionField, type RequestAnalysisResult } from './types';
 import { estimates, estimateQuestion } from './uncertainty';
@@ -182,7 +183,7 @@ export function clientInputs(text: string) {
     if (isLocallyNegated(text, start)) continue;
     const tailStart = start + verb[0].length;
     const tail = text.slice(tailStart, tailStart + 201);
-    const body = tail.split(/[;.!?]|\s+(?:but|if|unless|once|when|until|by|after|before|while|so|provided|subject to)\b|(?:,|\band\b)\s*(?:also\s+|and\s+)?(?:you|we|they|i|the client|please|kindly|can|could|will|need|want|would|must|add|build|design|create|source|find|send|provide|supply|prepare|cover|pay|arrange|handle|require|approve|deliver|edit|make|include|let|expect|exclude|no|not|our budget)\b/i, 1)[0]!.trimEnd();
+    const body = tail.split(/[;.!?]|\s+(?:but|if|unless|once|when|until|by|after|before|while|so|provided|subject to)\b|(?:,|\band\b)\s*(?:also\s+|and\s+)?(?:you|we|they|i|the client|(?:the |our )?(?:site|website|app|project|design|page) (?:must|will|should|needs?|requires?|has to)|please|kindly|can|could|will|need|want|would|must|add|build|design|create|source|find|send|provide|supply|prepare|cover|pay|arrange|handle|require|approve|deliver|edit|make|include|let|expect|exclude|no|not|our budget)\b/i, 1)[0]!.trimEnd();
     if (!body || body.length > 200) continue;
     const wasFiltered = banned.test(body);
     const parts = wasFiltered
@@ -919,6 +920,8 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     };
   }
 
+  const locale = sourceLanguage(source.originalText);
+  if (locale !== 'en') return regionalRequest(source, locale, isPromptInjection);
   const { clauses } = indexSource(source);
   const findings: Finding[] = [];
   const openDecisions: OpenDecision[] = [];
@@ -1312,6 +1315,24 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
           evidence: ev !== null ? [ev] : [],
         });
         findingSourceOrder.set(f.findingId, sourceOrder);
+      }
+    }
+
+    // Accessibility obligations can be expressed as acceptance requirements,
+    // even without an "add"/"build" verb. Never assume a conformance level.
+    const accessibilityPattern = /\b(?:accessibility|accessible|WCAG(?:\s*[\d.]+)?(?:\s+A{1,3})?|screen[ -]?readers?|keyboard[- ](?:only|accessible|navigation)|alt(?:ernative)? text|colour contrast|color contrast)\b/i;
+    const access = accessibilityPattern.exec(text);
+    if (access && !/\b(?:not|isn['’]t|currently|already)\s+accessible\s+(?:to|from|via)\s+(?:the )?(?:internet|public|url|link)\b/i.test(text)) {
+      const ev = findFullClauseEvidence(source, clause);
+      const uncertain = !!clauseCondition || !!clauseTentative || clauseRelease==='later' || /\b(?:not|no|without|except|maybe|avoid|exclude|currently|already|could|if|unless)\b|\?/i.test(text);
+      if (ev && !findings.some(f=>f.subject==='Accessibility' && f.value===ev.quote)) {
+        const item=makeFinding({field:'featureScope',subject:'Accessibility',kind:uncertain?'constraint':'deliverable',
+          value:ev.quote,owner:uncertain?'unknown':'freelancer',release:clauseRelease,
+          evidenceStatus:uncertain?'Unclear':'Confirmed',evidence:[ev]});
+        findingSourceOrder.set(item.findingId,sourceOrder);
+        if (uncertain || !/\bWCAG\s*\d/i.test(text)) makeOpenDecision({field:'acceptanceCriteria',
+          linkedFindings:[item],subject:item.subject,release:item.release,sourceOrder,
+          suggestedQuestion:uncertain?'What accessibility work, if any, should be included?':'Which accessibility checks should we use to sign off the work?'});
       }
     }
 
@@ -2140,6 +2161,10 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // Keep a separate, reviewable finding for each explicit request object.
     for (const phrase of requestPhrases(text, listed, true)) {
       const name = phrase.text;
+      // The accessibility finding retains the entire qualified instruction.
+      // Do not turn its shorter noun phrase into a second, unconditional task.
+      if (access && accessibilityPattern.test(name) &&
+          findings.slice(beforeCount).some(f=>f.subject==='Accessibility')) continue;
       // The specialist pass needs its own verb ("design 3 banners"). In a
       // list, a later item can share the first verb ("design 2 signs and 3
       // banners"). Only process spans the specialist pass didn't cover.

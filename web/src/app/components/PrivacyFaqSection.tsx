@@ -235,7 +235,7 @@ export function PrivacyFaqSection({ onCreateBrief }: PrivacyFaqSectionProps) {
   };
 
   return (
-    <section className="ed-section pf-section" aria-label={language === "en" ? "Privacy and frequently asked questions" : tx.stepPrivacy + " / FAQ"}>
+    <section className="ed-section pf-section" aria-label={language === "en" ? "Privacy and frequently asked questions" : tx.stepPrivacy + " / " + t.landing.faqHeading}>
       <div className="container pf-split">
         {/* LEFT COLUMN (40%) — PRIVACY */}
         <div
@@ -249,7 +249,7 @@ export function PrivacyFaqSection({ onCreateBrief }: PrivacyFaqSectionProps) {
             <PrivacyShieldSvg animState={effectiveAnim} runKey={runKey} />
           </div>
 
-          <span className="ed-eyebrow">{tx.stepPrivacy} &amp; Local Processing</span>
+          <span className="ed-eyebrow">{tx.stepPrivacy} · {{en:'Local Processing',hi:'इसी डिवाइस पर प्रक्रिया',mr:'याच उपकरणावर प्रक्रिया'}[language]}</span>
 
           <h2 id="privacy-heading" className="pf-heading">
             {renderPrivacyHeading(
@@ -291,7 +291,7 @@ export function PrivacyFaqSection({ onCreateBrief }: PrivacyFaqSectionProps) {
 
         {/* RIGHT COLUMN (60%) — NUMBERED FAQ ACCORDION */}
         <div id="faq" className="pf-faq" aria-labelledby="faq-heading">
-          <span className="ed-eyebrow">FAQ</span>
+          <span className="ed-eyebrow">{{en:'FAQ',hi:'सामान्य सवाल',mr:'नेहमीचे प्रश्न'}[language]}</span>
           <h2 id="faq-heading" className="pf-heading">
             {t.landing.faqHeading}
           </h2>

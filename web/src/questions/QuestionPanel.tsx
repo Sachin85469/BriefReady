@@ -1,3 +1,4 @@
+import { TRANSLATIONS } from '../app/i18n/translations'
 import { createContext, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { getQuestionChoices } from "./questionSelection.ts"
 import { isBankField } from "./questionBank.ts"
@@ -34,6 +35,17 @@ const fieldLabels: Record<QuestionField, string> = {
 type PanelLanguage = NonNullable<QuestionPanelProps["language"]>
 const Language = createContext<PanelLanguage>("en")
 const labels: Record<string, [string, string]> = {
+  "The intended users and their goals guide what the site needs to do.":["उपयोगकर्ता और उनके लक्ष्य तय करते हैं कि साइट क्या करेगी।","वापरकर्ते आणि त्यांची उद्दिष्टे साइटचे काम ठरवतात."],
+  "The release plan depends on settling its scope and timing.":["योजना के लिए काम और समय तय करना ज़रूरी है।","नियोजनासाठी काम आणि वेळ ठरवणे आवश्यक आहे."],
+  "Image quantities, responsibilities and licences affect the estimate.":["तस्वीरों की संख्या, ज़िम्मेदारी और लाइसेंस से लागत बदलती है।","चित्रांची संख्या, जबाबदारी आणि परवाने यांचा खर्चावर परिणाम होतो."],
+  "The budget and the number of revisions guide the quote.":["बजट और संशोधनों की संख्या से कीमत तय होती है।","बजेट आणि बदलांच्या फेऱ्या दर ठरवतात."],
+  "Responsibility for hosting and text affects the work to include.":["होस्टिंग और सामग्री की ज़िम्मेदारी से काम बदलता है।","होस्टिंग व मजकुराची जबाबदारी कामाचे स्वरूप ठरवते."],
+  "The approval process determines when the work is complete.":["मंज़ूरी से तय होता है कि काम कब पूरा है।","काम कधी पूर्ण होते हे मंजुरीच्या पद्धतीवर ठरते."],
+  "A design reference gives the reviewer and designer a common target.":["डिज़ाइन का उदाहरण अपेक्षाएँ साफ़ करता है।","रचनेचे उदाहरण अपेक्षा स्पष्ट करते."],
+  "This open decision needs clarification before its scope is clear.":["काम तय करने के लिए यह जवाब चाहिए।","काम ठरवण्यासाठी हे उत्तर आवश्यक आहे."],
+  "The linked terms conflict and need clarification.":["जुड़ी हुई शर्तें आपस में मेल नहीं खातीं।","संबंधित अटी एकमेकांशी जुळत नाहीत."],
+  "An existing commitment depends on this decision.":["मौजूदा वादा इस निर्णय पर निर्भर है।","सध्याचे वचन या निर्णयावर अवलंबून आहे."],
+  "The reply introduces a choice that could change the fee.":["इस जवाब से शुल्क बदल सकता है।","या उत्तराने शुल्क बदलू शकते."],
   "No linked finding": ["कोई बिंदु जुड़ा नहीं", "मुद्दा जोडलेला नाही"],
   "View finding": ["बिंदु देखें", "मुद्दा पाहा"],
   "Conflict": ["विरोधाभास", "विसंगती"],
@@ -99,14 +111,14 @@ const labels: Record<string, [string, string]> = {
   "Conflicts outside selection": ["चयन से बाहर विरोधाभास", "निवडीबाहेरील विसंगती"],
 }
 function translator(language: PanelLanguage) {
-  return (text: string) => language === "en" ? text : labels[text]?.[language === "hi" ? 0 : 1] ?? text
+  return (text: string) => language === "en" ? text : labels[text]?.[language === "hi" ? 0 : 1] ?? (Object.hasOwn(TRANSLATIONS[language].workspace.subjects,text) ? TRANSLATIONS[language].workspace.subjects[text]! : text)
 }
 
 function titleFor(question: RankedQuestion, t: (s: string) => string) {
   const subject = question.subject === "website" ? "" : question.subject
   const release = question.release === "unknown" ? "" : question.release
   const fieldLabel = isBankField(question.field) ? fieldLabels[question.field] : question.field || "Other website detail"
-  return [t(fieldLabel), subject, t(release)].filter(Boolean).join(" · ")
+  return [t(fieldLabel), t(subject), t(release)].filter(Boolean).join(" · ")
 }
 
 function linkKey(decision: DecisionRef, finding: FindingRef) {
@@ -207,7 +219,7 @@ function QuestionRow({ question, selected, findings, hasConflict, editorId, draf
             edit(question.wording)
           }}>{t("Mark wording reviewed")}</button>
       </div>}
-      <p className="brq-reason"><strong>{t("Why ask")}</strong> {question.reason}</p>
+      <p className="brq-reason"><strong>{t("Why ask")}</strong> {t(question.reason)}</p>
       <div className="brq-row-footer">
         <FindingLinks question={question} findings={findings} onFocus={onFocus} />
         <div className="brq-actions">

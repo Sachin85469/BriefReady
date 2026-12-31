@@ -436,6 +436,12 @@ export function WorkspaceView({
     }
   };
 
+  // A template is a draft. Visiting Review is also an explicit local review action.
+  const navigate = (key: WorkspaceStep) => {
+    if (key === 'review' && !state.project.activeRequest && state.draftText.trim() && !isOverLimit) onReviewSubmit();
+    setStep(key);
+  };
+
   const handleJumpToFinding = (findingId: string) => {
     onSelectFinding(findingId);
     if (step !== 'review') {
@@ -557,7 +563,7 @@ export function WorkspaceView({
                   type="button"
                   className="stepper__btn"
                   aria-current={step === s.key ? 'step' : undefined}
-                  onClick={() => setStep(s.key)}
+                  onClick={() => navigate(s.key)}
                 >
                   <span className="stepper__num">{s.num}</span>
                   <span>{s.label}</span>
@@ -569,7 +575,7 @@ export function WorkspaceView({
             ))}
           </ol>
         </div>
-        <WorkflowGuide step={currentStep} steps={steps} onStep={setStep}
+        <WorkflowGuide step={currentStep} steps={steps} onStep={navigate}
           reviewed={!!state.project.activeRequest} changed={isDirtySinceReview} sent={!!state.project.sentCopy}>
           <div className="workspace-actions-top">
             {state.analysisMode === 'sample_fixture' && (
@@ -1299,7 +1305,7 @@ export function WorkspaceView({
                           ) : (
                             <p className="decision-card__no-quote">
                               {t.workspace.noQuoteTextPrefix}{' '}
-                              {getFieldLabel(finding.field)}
+                              {language==='en' ? getFieldLabel(finding.field) : subjectLabel}{' '}
                               {t.workspace.noQuoteTextSuffix}
                             </p>
                           )}
@@ -1717,6 +1723,13 @@ export function WorkspaceView({
               </div>
             ) : (
               <>
+                <div className="quote-check">
+                  <strong>{{en:'Before quoting',hi:'कीमत बताने से पहले',mr:'दर सांगण्यापूर्वी'}[language]}</strong>
+                  {[{rows:conflicts,label:tx.kindConflict},{rows:missingItems,label:t.workspace.stillMissing}].map(({rows,label}) =>
+                    rows.length > 0 && <button key={label} type="button" className="btn btn-sm btn-secondary"
+                      onClick={()=>handleJumpToFinding(rows[0]!.findingId)}>{label} · {rows.length} →</button>)}
+                  <span>{{en:'Check the scope with your client. Accepting or copying does not record their agreement.',hi:'क्लाइंट से काम की पुष्टि लें। स्वीकार या कॉपी करने से उनकी सहमति दर्ज नहीं होती।',mr:'ग्राहकाकडून कामाची खात्री करा. स्वीकार किंवा प्रत केल्याने त्यांची संमती नोंदवली जात नाही.'}[language]}</span>
+                </div>
                 <div className="brief-stats-strip" role="region" aria-label={tx.briefSummaryCountsAria}>
                   <div className="brief-stat">
                     <span className="brief-stat__label">{t.workspace.acceptedDeliverables}</span>

@@ -13,6 +13,7 @@ import {
   type PublicOpenDecisionProjection,
 } from './publicFields';
 
+import { sourceLanguage } from '../analysis/regional';
 const EMPTY_BRIEF = 'Project Brief\n\nNo reviewed items recorded yet.';
 const INVALID_REVISION_BRIEF = 'Project Brief\n\nBrief unavailable: invalid draft revision.';
 
@@ -270,6 +271,35 @@ export function formatBrief(project: Project): string {
         .map((od) => projectPublicOpenDecision(od as unknown as OpenDecision))
     : [];
 
+  const language = sourceLanguage(project.activeRequest?.originalText);
+  if (language !== 'en') {
+    const mr = language === 'mr';
+    const lines = [mr ? 'प्रकल्पाचा ब्रीफ' : 'प्रोजेक्ट ब्रीफ़'];
+    const groups: string[][] = [[],[],[]];
+    for (const {finding:f, decision, rawValidation, decisionValidation} of entries) {
+      const subject = sanitizePublicLine(f.subject);
+      const missing = f.evidenceStatus === 'Missing';
+      const value = missing ? (mr?'माहिती दिलेली नाही':'जानकारी नहीं दी गई') : sanitizePublicLine(f.value);
+      const conflict = duplicateIds.has(f.findingId) || decisionValidation.hasMalformedConflictEvidence ||
+        !!decision?.conflictEvidence.length || openDecisions.some(d=>d.hasConflict && d.affectedFindingIds.includes(f.findingId));
+      const uncertain = conflict || f.priorSupportedValue !== null || f.evidenceStatus !== 'Confirmed' ||
+        rawValidation.hasMalformedEvidence || rawValidation.hasMalformedCondition || rawValidation.hasMalformedPriorSupportedValue ||
+        !f.evidence.length || !f.evidence.every(hasValidEvidenceRecord) || hasMaterialCondition(f) ||
+        (isMatchingDecision(f, decision) && (decision.acceptState==='Deferred' || decision.acceptState==='Declined'));
+      const tag = conflict ? (mr?'विसंगती':'विरोधाभास') : uncertain && !missing ? (mr?'पुन्हा तपासा':'फिर जाँचें') : '';
+      const text = subject && subject!==value ? subject+' — '+value : value || subject;
+      if (text) groups[uncertain ? 2 : f.kind==='exclusion' ? 1 : 0]!.push('- '+text+(tag?' ('+tag+')':''));
+    }
+    for(const d of openDecisions) if(!d.affectedFindingIds.length) {
+      const subject = sanitizePublicLine(d.subject);
+      if (subject) groups[2]!.push('- '+subject);
+    }
+    const headings = mr ? ['स्पष्ट मागण्या','कामातून वगळलेले','स्पष्टीकरण आवश्यक'] : ['स्पष्ट माँगें','काम में शामिल नहीं','स्पष्टीकरण ज़रूरी है'];
+    groups.forEach((items,i)=>{if(items.length) lines.push([headings[i],...items].join('\n'));});
+    if(lines.length===1) lines.push(mr?'मूळ मजकूर तपासून मुद्दे स्वतः जोडा.':'मूल संदेश जाँचकर विवरण स्वयं जोड़ें।');
+    lines.push(mr?'क्लायंटची मंजुरी पडताळलेली नाही.':'क्लाइंट की मंज़ूरी की पुष्टि नहीं हुई है।');
+    return lines.join('\n\n');
+  }
   if (entries.length === 0 && openDecisions.length === 0) {
     return EMPTY_BRIEF;
   }

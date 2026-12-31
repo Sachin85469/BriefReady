@@ -1,3 +1,4 @@
+import {ProductTour} from './ProductTour';
 import { useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -203,6 +204,7 @@ export function LandingView({
                 <PlayCircle size={17} className="ed-icon-primary" aria-hidden="true" />
                 <span>{t.hero.secondaryCta}</span>
               </button>
+              <ProductTour/>
             </div>
 
             <div className="ed-hero__examples">

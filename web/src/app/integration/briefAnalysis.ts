@@ -4,6 +4,7 @@ import { estimateForRange, estimateQuestion } from '../../analysis/uncertainty';
 import { clientInputs, deadlineStart, isPromptInjection } from '../../analysis/extractors';
 import { UNSAFE_NOTE_PATTERN } from '../../analysis/suggestionValidator';
 import { maskContact, safePreview } from './reviewApi';
+import {regionalCondition,regionalNegative,regionalSupply,sourceLanguage} from '../../analysis/regional';
 
 export interface BriefRow {
   finding: Finding;
@@ -51,6 +52,7 @@ function uniqueOffset(input: string, quote: string) {
 export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause[],
                               passages: readonly string[], project: Project): BriefRow[] {
   const result: BriefRow[] = [];
+  const locale=sourceLanguage(project.activeRequest?.originalText);
   const seen = new Set<string>();
   const numbers = (s:string) => new Set(s.match(/\d+(?:[.,]\d+)*/g) ?? []);
   const requestNumbers = numbers(passages.join('\n'));
@@ -110,6 +112,8 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
         context = prefix;
     }
     const explicit = status === 'explicit' && !estimate && !qualifying.test(context) &&
+      !regionalNegative.test(context) && !regionalCondition.test(context) &&
+      !(kind==='deliverable' && owner==='freelancer' && regionalSupply.test(context)) &&
       !(kind === 'deliverable' && owner === 'freelancer' &&
         (clientInputs(c.text).some(input => input.start < right && input.end > left) ||
           /\b(?:we|i|the client)\s+(?:will|can|shall|must|['’]ll)?\s*(?:provide|supply|send|share|handle)\b/iu.test(context)));
@@ -138,7 +142,8 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
       affectedFindingRevisions:{[findingId]:1}, field, subject:note,
       release, hasConflict:status === 'conflict',
       possibleFeeChange:kind === 'budget' || (estimate !== undefined && estimate.type !== 'timing'),
-      sourceOrder:start, suggestedQuestion:question || (estimate ? estimateQuestion(estimate, complete)
+      sourceOrder:start, suggestedQuestion:question || (locale==='hi' ? '“'+note+'” के बारे में क्या तय करना है?' :
+        locale==='mr' ? '“'+note+'” बद्दल काय ठरवायचे आहे?' : estimate ? estimateQuestion(estimate, complete)
         : 'Could you clarify “' + note + '” for this project?'),
     } : undefined;
     result.push({finding, decision, anchor, status: open && (status === 'explicit' || status === 'excluded') ? 'unclear' : status});

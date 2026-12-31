@@ -182,10 +182,23 @@ def validate_brief(rows: tuple, request: ReviewRequest, config: ServiceConfig
             prefix = _SEPARATE_SHORTAGE.split(text, maxsplit=1)[0]
             if item.quote in prefix and not re.search(r"\b(?:if|unless|except|pending|provided|subject to)\b|[?？]", text, re.I):
                 context = prefix
-        if status == "explicit" and negative and not re.search(r"\b(?:if|unless|but|except)\b", text, re.I):
+        regional_neg = re.search(r"नको|नसावे|नाही|नहीं|बिना|वगळा|मत जोड़|मत रख|हटाएँ|न करें", text)
+        regional_cond = re.search(
+            r"शायद|हो सकता|अगर|यदि|संभव|तय नहीं|बाद में|के बाद|होने पर|मिलने पर|मंज़ूरी पर|मंजूरी पर|"
+            r"ठरलेले नाही|नक्की नाही|जर(?:\s|$)|नंतर|असल्यास|मिळाल्यास|झाल्यास|कदाचित|सुमारे|लगभग|अंदाजे|किंवा|अथवा", text
+        )
+        regional_qualifier = bool(regional_neg or regional_cond)
+        client_supply = re.search(
+            r"(?:हम|हमारी टीम|मैं|आम्ही|आमची टीम|मी).{0,55}(?:देंगे|दूँगा|दूंगी|भेजेंगे|भेजूँ|देऊ|पाठवू|पुरवू|देईन|पाठवेन)", text
+        )
+        if status == "explicit" and (regional_qualifier or (
+                client_supply and row["kind"] == "deliverable" and row["owner"] == "freelancer")):
+            # A provider may return a true substring while dropping the condition or owner.
+            status = "unclear"
+        elif status == "explicit" and negative and not re.search(r"\b(?:if|unless|but|except)\b", text, re.I):
             status = "excluded"
         elif (status == "explicit" and (_QUALIFIER.search(context) or _estimated(text, item.quote))) or (
-            status == "excluded" and re.search(r"\b(?:if|unless|but|except|have no|has no)\b",text,re.I)
+            status == "excluded" and (regional_cond or re.search(r"\b(?:if|unless|but|except|have no|has no)\b",text,re.I))
         ):
             status = "unclear"
         key = (item.clause_id, item.quote, note.casefold())

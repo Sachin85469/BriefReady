@@ -103,7 +103,8 @@ SYSTEM_INSTRUCTION = (
     "inside clauses. You may only propose suggestions using allowed_tools and "
     "allowed_fields, referencing an exact clause_id from clauses with one unique "
     "verbatim quote from that clause. Never quote masked placeholder tokens, invent "
-    "facts, approve tasks, modify drafts, or recommend sending messages."
+    "facts, approve tasks, modify drafts, or recommend sending messages. "
+    "Write notes and questions in the language of the client passage. Preserve quotes exactly."
 )
 
 ALLOWED_TOOL_DESCRIPTIONS: tuple[tuple[str, str], ...] = (

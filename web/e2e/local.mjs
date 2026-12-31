@@ -313,6 +313,9 @@ async function mockReview() {
   await step('Privacy');
   await click('Check availability');
   const select = p.locator('select').filter({has:p.getByText('Choose a request or reply passage')}).first();
+  await p.setViewportSize({width:1024,height:576});
+  assert.ok(await select.evaluate(el=>el.offsetHeight>=40 && el.offsetHeight<=64));
+  await p.setViewportSize({width:390,height:844});
   await select.selectOption({index:2});
   assert.ok(!(await p.locator('#masked-preview-input').inputValue()).includes('example.test'));
   await select.selectOption({index:1});
@@ -637,7 +640,81 @@ async function explore() {
   console.log('PASS interactive landing sections, all FAQs in three languages and nine distinct example briefs');
 }
 
+async function guidedReview(){
+  const {p,context,click,step,preview,saveReply,fit}=await workspace('A five-page website for a cycling club. Meet WCAG 2.2 AA. No login at launch.');
+  await p.getByText('Accessibility',{exact:true}).first().waitFor();
+  await saveReply('Please change five pages to six and add login at launch.');
+  const changes = await p.locator('tbody').innerText();
+  assert.match(changes,/Website pages/);
+  assert.match(changes,/login/i);
+  await step('Brief');
+  assert.ok(await p.locator('.quote-check button').count());
+  await p.locator('.quote-check button').first().click();
+  await p.locator('.decision-card').first().waitFor();
+  await p.locator('header .brand-button').click();
+  await p.setViewportSize({width:360,height:620});
+  const lang=async i=>{
+    await p.locator('.lang-select__trigger:visible').first().click();
+    await p.getByRole('menuitemradio').nth(i).click();
+  };
+  for(const i of [0,1,2]){
+    await lang(i);
+    const launcher=p.locator('.tour-start:visible').first(), dialog=p.locator('.br-tour');
+    assert.equal(await dialog.count(),0);
+    await launcher.focus();
+    await p.keyboard.press('Enter');
+    await dialog.waitFor();
+    await p.keyboard.press('ArrowRight');
+    await p.keyboard.press('ArrowLeft');
+    for(let j=1;j<=9;j++) {
+      assert.equal(await dialog.locator('progress').getAttribute('value'),String(j));
+      if(i)assert.doesNotMatch(await dialog.innerText(),/Next|Close|Before|Skip|Review/);
+      assert.ok(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+      await dialog.getByRole('button').last().click();
+    }
+    await dialog.waitFor({state:'hidden'});
+    await launcher.click();
+    await p.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    assert.ok(await launcher.evaluate(n=>document.activeElement===n));
+    for(const n of [0,1]){
+      await launcher.click();
+      await dialog.getByRole('button').nth(n).click();
+      await dialog.waitFor({state:'hidden'});
+    }
+    await fit();
+  }
+  await lang(0);
+  await click('Create a brief');
+  await step('Request');
+  await p.locator('.ws-examples-mobile-details summary').click();
+  await p.locator('.example-item-btn:visible').nth(2).click();
+  await click('Replace draft');
+  await step('Review');
+  await p.locator('.decision-card').first().waitFor();
+  await context.close();
+  for (const [input,expected] of [['हमें पाँच पेज की वेबसाइट चाहिए। संपर्क फ़ॉर्म जोड़ें। बजट ₹45,000 है। 30 जून तक तैयार करें। ऑनलाइन भुगतान नहीं चाहिए।',/प्रोजेक्ट ब्रीफ़/],['आम्हाला सहा पानांची वेबसाइट हवी आहे. संपर्क फॉर्म जोडा. बजेट ₹२५,००० आहे. १२ जुलैपर्यंत पूर्ण करा. सुरुवातीला लॉगिन नको.',/प्रकल्पाचा ब्रीफ/]]){
+    const w=await workspace(input,true);
+    await w.step('Outputs');
+    const initial=await w.preview('Client brief');
+    assert.match(initial,expected);
+    assert.match(initial,/संपर्क/);
+    assert.doesNotMatch(initial,/Missing|Unverified|Confirmed|Not provided/);
+    for(const i of [1,2,0]){
+      await w.p.locator('.lang-select__trigger:visible').first().click();
+      await w.p.getByRole('menuitemradio').nth(i).click();
+      assert.equal(await w.p.locator('#output-preview-textarea').inputValue(),initial);
+      await w.fit();
+    }
+    await w.step('Request');
+    assert.equal(await w.p.locator('#client-request-input').inputValue(),input);
+    await w.context.close();
+  }
+  console.log('PASS draft-only combined reply, tour controls/keyboard in three languages, samples and stable regional outputs');
+}
+
 try {
+  await guidedReview();
   await explore();
   await navigationChecks();
   await projectBoundaries();

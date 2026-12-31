@@ -298,7 +298,7 @@ describe('Design 2 — Interactive Examples (Animated Ink Illustrations + Intell
     expect(panel).toHaveAttribute('data-anim', 'settled');
   });
 
-  it('preserves original English quote, active example, and localises Play/Pause labels on Hindi/Marathi switch', () => {
+  it('localises the active demo quote and Play/Pause labels on Hindi/Marathi switch', () => {
     const callbacks: Array<{ target: Element; cb: IOCallback }> = [];
     installTrackingIO(callbacks);
     render(<App />);
@@ -316,14 +316,14 @@ describe('Design 2 — Interactive Examples (Animated Ink Illustrations + Intell
     fireEvent.click(screen.getAllByRole('button', { name: /language:/i })[0]!);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'हिंदी' }));
     expect(within(section).getByRole('tabpanel').textContent).toContain(
-      EXAMPLE_LIBRARY.find((e) => e.id === 'restaurant')!.text
+      'हमारे रेस्तराँ'
     );
     expect(within(section).getByRole('button', { name: /उदाहरण रोटेशन चलाएँ/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole('button', { name: /भाषा:/i })[0]!);
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'मराठी' }));
     expect(within(section).getByRole('tabpanel').textContent).toContain(
-      EXAMPLE_LIBRARY.find((e) => e.id === 'restaurant')!.text
+      'उपाहारगृहासाठी'
     );
     expect(within(section).getByRole('button', { name: /उदाहरण रोटेशन सुरू करा/i })).toBeInTheDocument();
   });
