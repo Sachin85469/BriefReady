@@ -5,6 +5,7 @@ const HERO_REPLAY_DURATION_MS = 1900;
 const SECTION_REENTER_DURATION_MS = 560;
 
 function hasReducedMotion(): boolean {
+  if (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-quiet')) return true;
   if (typeof window === 'undefined' || !window.matchMedia) {
     return false;
   }

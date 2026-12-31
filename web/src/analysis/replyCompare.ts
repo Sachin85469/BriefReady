@@ -34,6 +34,8 @@ import {
 } from '../contracts';
 import type { QuestionField } from '../questions/questionBank';
 import {
+  ACCESS_TENTATIVE_PATTERN,
+  LATER_RELEASE_PATTERN,
   NEGATION_TRIGGER_PATTERN,
   analyzeRequest,
   clientInputs,
@@ -115,9 +117,6 @@ const NON_SCOPE_NEGATION_FILTER_PATTERN =
 
 const TENTATIVE_PATTERN =
   /\b(?:maybe|possibly|might|perhaps|could\s+add|nice\s+to\s+have|if\s+we\s+have\s+(?:time|budget))\b/i;
-
-const LATER_RELEASE_PATTERN =
-  /\b(?:later|phase\s*2|v2|version\s*2|future|eventually|next\s+phase|after\s+launch|post[\s-]?launch)\b/i;
 
 const TENTATIVE_FEATURE_FALLBACK_PATTERN =
   /\b(?:maybe|perhaps|possibly|might|could(?:\s+we)?)\s+(?:also\s+)?(?:add|include|have|build|try|consider)\s+(?:a\s+|an\s+|the\s+)?([\p{L}\d][\p{L}\d\s-]{1,60}?)(?=\s+(?:later|in\s+phase\s*2|in\s+v2|after\s+launch|post[\s-]?launch|eventually|at\s+launch|for\s+launch|for\s+now)\b|[.,;!?]|$)/iu;
@@ -833,13 +832,13 @@ function makeClauseEvidence(reply: Source, clause: Clause): Evidence | null {
 // individual spans while retaining the original clause ID, order and offsets
 // for saved projects, linking, and highlighting. Never split a list of nouns,
 // or a thousands separator. The parent condition is retained for each part.
-const instructionBreak = /(?:,\s*(?:(?:and|but)\s+)?|\s+(?:and|but|then)\s+)(?=(?:(?:please|also|we|i|now|actually|instead|do)\s+)*(?:add|include|enable|support|drop|remove|cancel|omit|skip|exclude|avoid|without|no\s+longer|don['’]t|do\s+not|leave\s+out|need|want|build|change|switch|no\b|not\b|(?:our\s+|the\s+)?budget|deadline)\b)/gi;
+const instructionBreak = /(?:,\s*(?:(?:and|but)\s+)?|\s+(?:and|but|then)\s+)(?=(?:(?:please|also|we|i|now|actually|instead|do)\s+)*(?:add|include|enable|support|drop|remove|cancel|omit|skip|exclude|avoid|without|no\s+longer|don['’]t|do\s+not|leave\s+out|need|want|build|make|increase|decrease|reduce|change|switch|no\b|not\b|(?:our\s+|the\s+)?budget|deadline)\b)/gi;
 const cancelAction = /^(?:(?:please|also|now|actually|instead)\s+)*cancel\s+/i;
 
 function instructionSpans(clause: Clause): readonly Clause[] {
   const {text} = clause;
   if (isPromptInjection(text) || (!NEGATION_TRIGGER_PATTERN.test(text) &&
-      !/\b(?:budget|deadline|cancel)\b/i.test(text))) return [clause];
+      !/\b(?:budget|deadline|cancel|pages?)\b/i.test(text))) return [clause];
   const spans = splitTextSpansByPattern(text, instructionBreak);
   if (spans.length < 2) return [clause];
   return spans.map(span => {
@@ -847,6 +846,25 @@ function instructionSpans(clause: Clause): readonly Clause[] {
     const part = span.text.trim();
     return {...clause, start, end:start + part.length, text:part};
   });
+}
+
+// Recognise both "six pages" and "page count: six". When a reply
+// names the old total as well, only the destination is a new proposal.
+function pageProposal(text: string, oldTotal: number | null) {
+  const tokens = extractQuantityTokens(text);
+  const counts = tokens.filter(q =>
+    /^[\s-]+(?:(?:more|additional|extra|fewer|less|new|web)\s+)?pages?\b/i.test(text.slice(q.end)) ||
+    /\b(?:pages|page[ -]count)\s*(?:[:=]|to|(?:should|will|must) be|is(?: now)?|are(?: now)?|from [\w-]+ to)\s*$/i.test(text.slice(0,q.start)));
+  const destination = counts.find(q => /\b(?:pages?|page[ -]count)(?:\s+from\s+[\w-]+)?\s+to\s*$/i.test(text.slice(0,q.start)));
+  const proposed = destination ?? counts.find(q =>
+    !/\b(?:instead of|rather than|from|was|were|not)\s*$/i.test(text.slice(0,q.start)));
+  if (!proposed) return;
+  // "Add two more pages" is a reviewable change, never a two-page total.
+  const ambiguous = !Number.isSafeInteger(proposed.value) || proposed.value < 1 ||
+    /\b(?:add|additional|extra|more|new|fewer|less|remove|between|up to|or|maybe|probably|tentative(?:ly)?|not|no|if|unless|could|might|at least|maximum|minimum|about|around|roughly|approximately)\b|\?|\d\s*[-–]\s*\d/i.test(text.slice(0,proposed.end+7)) ||
+    /\b(?:pages? (?:more|less|extra|if|unless|or|of)|subject to|if|unless|instead of adding|maybe|probably|tentative(?:ly)?|roughly|approximately|for now)\b|\?/i.test(text) ||
+    counts.filter(q=>q.value!==oldTotal).length>1;
+  return { value: proposed.value, ambiguous };
 }
 
 function concreteEstimate(signal: Estimate): boolean {
@@ -1309,24 +1327,20 @@ export function compareReply(params: {
   // Handle page totals independently: another change (e.g. login) can
   // cover the whole clause. Do not convert increments or ranges to totals.
   const pageRows = currentProject.findings.filter(f => f.unit === 'pages' &&
-    f.kind === 'deliverable' && f.evidence.length && f.evidenceStatus === 'Confirmed');
+    (f.kind === 'deliverable' || f.kind === 'constraint') && f.evidence.length && f.release !== 'later');
   const pages = pageRows.length === 1 ? pageRows[0] : undefined;
-  if (pages && replyLocale==='en') for (const [i, clause] of clauses.entries()) {
+  const oldTotal = pages ? parseQuantityNumber(pages.value) : null;
+  if (pages) for (const {clause, source, sourceOrder} of instructions) {
     const text = clause.text;
     if (isPromptInjection(text) || !/\bpages?\b/i.test(text)) continue;
-    const tokens = extractQuantityTokens(text);
-    const counts = tokens.filter(q => /^[\s-]+pages?\b/i.test(text.slice(q.end)) ||
-      /\bpages?\s+(?:to|should be|will be|from \w+ to|is now)\s*$/i.test(text.slice(0,q.start)));
-    const destination=counts.find(q=>/\b(?:pages?\s+from \w+|\w+ pages?)\s+to\s*$/i.test(text.slice(0,q.start)));
-    const proposed = destination ?? counts.find(q=>!/\b(?:instead of|rather than|from|was|were|not)\s*$/i.test(text.slice(0,q.start))) ??
-      tokens.find(q=>/\bpages?\s+(?:from \w+ )?to\s*$/i.test(text.slice(0,q.start)));
-    if (!proposed || proposed.value === parseQuantityNumber(pages.value)) continue;
-    const ev = makeClauseEvidence(reply,clause);
+    const proposed = pageProposal(text, oldTotal);
+    if (!proposed) continue;
+    const conditional = !!extractCondition(source.text) || source.text.includes('?') || TENTATIVE_PATTERN.test(source.text);
+    const ambiguous = proposed.ambiguous || conditional || pages.evidenceStatus !== 'Confirmed' || pages.kind !== 'deliverable';
+    if (!ambiguous && proposed.value === oldTotal) continue;
+    const ev = makeClauseEvidence(reply,conditional ? source : clause);
     if (!ev || ev.quote.length>500) continue;
-    const ambiguous = /\b(?:add|additional|extra|more|fewer|less|remove|between|up to|or|maybe|probably|tentative(?:ly)?|not|no|if|unless|could|might|at least|maximum|minimum|about|around|roughly|approximately)\b|\?|\d\s*[-–]\s*\d/i.test(text.slice(0,proposed.end+7))
-      || /\b(?:pages? (?:more|less|extra|if|unless|or|of)|subject to|if|unless|instead of adding|maybe|probably|tentative(?:ly)?|roughly|approximately|for now)\b|\?/i.test(text) ||
-      counts.filter(q=>q.value!==parseQuantityNumber(pages.value)).length>1;
-    if (!ambiguous) applyQuantityRevision({existing:pages,newQty:proposed.value,clauseEv:ev,sourceOrder:i+1});
+    if (!ambiguous) applyQuantityRevision({existing:pages,newQty:proposed.value,clauseEv:ev,sourceOrder});
     else {
       const candidate = emitNewFinding({field:'launchScope',subject:pages.subject,kind:'constraint',
         value:ev.quote, owner:'unknown',release:pages.release,evidenceStatus:'Unclear',evidence:[ev]});
@@ -1335,7 +1349,7 @@ export function compareReply(params: {
         sentValue:lookupSentValue(sentSnapshot,pages),currentDraftValue:pages.value,replyQuote:ev.quote,
         evidence:ev,linkedFindingId:pages.findingId});
       emitOpenDecision({field:'launchScope',subject:pages.subject,release:pages.release,hasConflict:true,
-        possibleFeeChange:true,sourceOrder:i+1,affectedFindingIds:[pages.findingId,candidate.findingId],
+        possibleFeeChange:true,sourceOrder,affectedFindingIds:[pages.findingId,candidate.findingId],
         affectedFindingRevisions:{[pages.findingId]:pages.findingRevision,[candidate.findingId]:1}});
     }
     break;
@@ -1452,8 +1466,9 @@ export function compareReply(params: {
         const accessNegative = hasLocalNegation(accessScopeText) || cancelAction.test(accessScopeText.trim()) ||
           buildExclusionItems(accessScopeText).some(item => item.topic === 'access');
         const accessLater = LATER_RELEASE_PATTERN.test(accessScopeText);
-        const accessTentative = TENTATIVE_PATTERN.test(accessScopeText);
-        const accessExplicitLaunch = LAUNCH_RELEASE_PATTERN.test(accessScopeText);
+        const accessTentative = TENTATIVE_PATTERN.test(accessScopeText) || ACCESS_TENTATIVE_PATTERN.test(accessScopeText);
+        // "After launch" contains the word launch, but does not request it at launch.
+        const accessExplicitLaunch = LAUNCH_RELEASE_PATTERN.test(accessScopeText.replace(LATER_RELEASE_PATTERN, ''));
         const accessRelease = detectRelease(accessScopeText);
         const accessCondition = extractCondition(accessScopeText) ?? clauseCondition;
 
@@ -2343,6 +2358,7 @@ export function compareReply(params: {
           overlapsHandledAsset ||
           BARE_STYLE_WORD_PATTERN.test(name) ||
           BARE_PAGE_IGNORE_PATTERN.test(name) ||
+          (pages && /\bpages?\b/i.test(name) && pageProposal(name, oldTotal)) ||
           REPLY_IGNORED_WEBSITE_OR_META_PATTERN.test(name) ||
           REPLY_EXPLICIT_DATE_IGNORE_PATTERN.test(name) ||
           EXPLICIT_DATE_PATTERNS.some((p) => p.test(name))

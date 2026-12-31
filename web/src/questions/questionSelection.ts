@@ -21,6 +21,7 @@ export interface QuestionState {
 export type QuestionSelectionEvent = { readonly draftRevision: number } & (
   | { readonly type: "edit"; readonly questionId: string; readonly wording: string }
   | { readonly type: "select" | "remove"; readonly questionId: string }
+  | { readonly type: "move"; readonly questionId: string; readonly direction: -1 | 1 }
   | { readonly type: "swap"; readonly outId: string; readonly inId: string }
   | { readonly type: "reset" }
 )
@@ -110,6 +111,15 @@ export function reduceQuestionSelection(
     case "remove":
       if (!selected.includes(id)) return state
       return { ...state, mode: "manual", selectedIds: selected.filter(current => current !== id) }
+    case "move": {
+      const position = selected.indexOf(id)
+      const target = position + action.direction
+      if (position < 0 || target < 0 || target >= selected.length) return state
+      const selectedIds = [...selected]
+      selectedIds.splice(position, 1)
+      selectedIds.splice(target, 0, id)
+      return { ...state, mode: "manual", selectedIds }
+    }
     case "swap":
       if (!selected.includes(action.outId) || selected.includes(id)) return state
       return { ...state, mode: "manual", selectedIds: selected.map(current => current === action.outId ? id : current) }

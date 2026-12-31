@@ -1,0 +1,23 @@
+.edition-options,.edition-form,.br-share[open],.br-client{display:grid;gap:.8rem;min-width:0}
+.edition-options p,.br-share p,.br-client p{font-size:.92rem;color:#44536a;margin:0;line-height:1.5;overflow-wrap:anywhere}
+.edition-controls,.edition-choices,.br-share-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem 1rem}
+.edition-controls{font-size:.9rem}
+.edition-choices{width:fit-content;background:#f1f5ff;border-radius:.55rem;padding:.24rem;gap:.2rem}
+.edition-choices button{color:#32405a;cursor:pointer;min-height:40px;padding:.42rem .78rem;font:inherit;font-weight:600;font-size:.94rem;border:1px solid transparent;border-radius:.45rem;background:none}
+.edition-choices button[aria-pressed=true]{color:#253fba;background:white;border-color:#b2c0f8;box-shadow:0 1px 2px #22346c16}
+.edition-controls label,.br-check{display:flex;align-items:center;gap:.42rem;font-weight:500;flex-wrap:wrap}
+.edition-controls input,.br-check input{width:1rem;height:1rem}
+.edition-controls select,.br-share select,.br-client select{border:1px solid #9ba8c4;color:#19264b;border-radius:.35rem;background:white;font:inherit;padding:.4rem;min-height:38px}
+.edition-editor{font-weight:600;display:grid;min-width:0;gap:.4rem}
+.edition-editor textarea,.br-share textarea,.br-client textarea{font:inherit;font-weight:400;line-height:1.55;min-height:9rem;margin-top:.5rem;width:100%;min-width:0;resize:vertical}
+.edition-options .edition-warning,.br-share [role=alert]{background:#fff3dd;padding:.6rem .9rem;color:#723905;border-left:3px solid #ac5b16}
+.br-share summary{font-size:1.02rem;font-weight:650;cursor:pointer;padding:.4rem 0}
+.br-share summary:hover{color:#253fba}
+.br-share pre,.br-client pre{font:inherit;line-height:1.55;max-height:42vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f7fc;color:#1c2943;border-radius:10px;padding:1rem;margin:0}
+.br-share input:is([type=text],[type=password]){width:100%;padding:.7rem;border-radius:.4rem;border:1px solid #9ba8c4;color:#19264b;font:inherit;font-weight:400;min-width:0}
+.br-client{width:min(96%,46rem);margin:3vw auto;padding:clamp(.9rem,3vw,2.2rem)}
+.br-client h1{font-size:clamp(1.5rem,3vw,2.2rem);line-height:1.22}
+.br-client .btn,.br-share .btn{white-space:normal;min-height:40px;height:auto;padding-block:.6rem}
+.br-client pre{max-height:none}
+:is(.br-client,.br-share,.edition-options) :focus-visible{outline:3px solid #3048d8;outline-offset:2px}
+@media(max-width:600px){.edition-choices{width:100%}.edition-choices button{flex:1 1 95px;line-height:1.4;font-size:.9rem}}

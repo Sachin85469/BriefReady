@@ -24,6 +24,7 @@ import {
 import type { QuestionField } from '../questions/questionBank';
 import {
   QUANTITY_TOKEN_PATTERN_STR,
+  extractQuantityTokens,
   parseQuantityNumber,
 } from './quantity';
 import { createEvidenceFromRange, indexSource } from './sourceIndex';
@@ -74,8 +75,11 @@ const CONDITION_PATTERN =
 const TENTATIVE_PATTERN =
   /\b(?:optional|tentative|maybe|possibly|might|perhaps|could\s+add|nice\s+to\s+have|if\s+we\s+have\s+(?:time|budget)|(?:quotes?|estimates?|pricing)\s+(?:for|on|to)|how\s+much\s+(?:to|would|will|does))\b/i;
 
-const LATER_RELEASE_PATTERN =
-  /\b(?:later|phase\s*2|v2|version\s*2|future|eventually|next\s+phase|after\s+launch|post[\s-]?launch)\b/i;
+export const LATER_RELEASE_PATTERN =
+  /\b(?:later|(?:phase|version)\s*(?:2|two)|second\s+(?:phase|release)|v2|future|eventually|next\s+(?:phase|release)|after\s+(?:the\s+)?launch|post[\s-]?launch)\b/i;
+
+export const ACCESS_TENTATIVE_PATTERN =
+  /\b(?:may|could)\s+(?:also\s+)?(?:need|want|include|add|require|have|come|be|consider)\b/i;
 
 const LAUNCH_RELEASE_PATTERN =
   /\b(?:at\s+launch|for\s+launch|for\s+the\s+launch|for\s+now|right\s+now|initially|in\s+phase\s*1|for\s+phase\s*1|go\s+live|launch\s+version|launch|v1|mvp|initial\s+release|first\s+release)\b/i;
@@ -130,6 +134,11 @@ const REVISION_COUNT_PATTERN = new RegExp(
 
 const PAGE_COUNT_PATTERN = new RegExp(
   `(?<![a-zA-Z0-9])(${QUANTITY_TOKEN_PATTERN_STR})[\\s-]+pages?\\b`,
+  'i',
+);
+
+const PAGE_TOTAL_LABEL = new RegExp(
+  `\\b(?:page[ -]count|(?:number of )?pages)\\s*(?:[:=]|is\\b|are\\b|of\\b)\\s*(${QUANTITY_TOKEN_PATTERN_STR})\\b`,
   'i',
 );
 
@@ -782,7 +791,7 @@ function findFullClauseEvidence(source: Source, clause: Clause): Evidence | null
 // Require an explicit positive verb so "no login and user accounts" stays negative.
 function opposedInstructions(text: string, topic: RegExp) {
   let cursor = 0;
-  const pieces = text.split(AMOUNT_SUBCLAUSE_SPLIT_PATTERN).map(s => {
+  const pieces = text.split(/[,;–—]|\b(?:and|but|however|while|whereas)\b/i).map(s => {
     const part = s.trim();
     const start = text.indexOf(part, cursor);
     cursor = start + part.length;
@@ -790,9 +799,12 @@ function opposedInstructions(text: string, topic: RegExp) {
   }).filter(s => topic.test(s.text));
   if (pieces.length < 2) return null;
   const negative = pieces.find(s => NEGATION_TRIGGER_PATTERN.test(s.text));
+  // A separate future idea can omit the verb ("but maybe accounts later").
+  // Keep a simple negative list like "no login and user accounts" together.
   const positive = pieces.find(({ text: s }) => !NEGATION_TRIGGER_PATTERN.test(s) &&
     !/\b(?:never|not|cannot|can['’]t)\b/i.test(s) &&
-    (POSITIVE_REQUIREMENT_PATTERN.test(s) || /\bmandatory\b/i.test(s)));
+    (POSITIVE_REQUIREMENT_PATTERN.test(s) ||
+      (!/^(?:or|nor)\b/i.test(s) && (extractTentativePhrase(s) || ACCESS_TENTATIVE_PATTERN.test(s)))));
   return negative && positive ? { negative, positive } : null;
 }
 
@@ -1153,14 +1165,15 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // -----------------------------------------------------------------------
     // A page count can describe the length of a deliverable. Require web
     // context before treating a modifier like “12-page …” as a site build.
-    const printScope = !STRONG_WEBSITE_NOUN_PATTERN.test(text) &&
+    const pageLabel = PAGE_TOTAL_LABEL.exec(text);
+    const printScope = !pageLabel && !STRONG_WEBSITE_NOUN_PATTERN.test(text) &&
       !/\b(?:web|webpages?|apps?|online|e-?commerce)\b/i.test(text) && (
         /\b(?:brochures?|booklets?|leaflets?|reports?|magazines?|manuals?|catalogues?|white\s*papers?|e-?books?|documents?|pdfs?|manuscripts?|handbooks?|guides?|books?)\b/i.test(text) ||
         (/\bpages?\b/i.test(text) && (/\b(?:edit|translate|print|proofread|illustrate|transcribe|typeset|format|scan|summari[sz]e|write)\b/i.test(text) ||
           /\bpage\s+(?!(?:for|with|by|in|at|or|to|and|before|after|plus|only)\b)\p{L}/iu.test(text)))
       );
     const alternatives = printScope ? null : PAGE_ALTERNATIVES.exec(text);
-    const pageMatch = alternatives || printScope ? null : PAGE_COUNT_PATTERN.exec(text);
+    const pageMatch = alternatives || printScope ? null : PAGE_COUNT_PATTERN.exec(text) ?? pageLabel;
     if (alternatives) {
       const ev = findClauseEvidence(source, clause, alternatives.index, alternatives.index + alternatives[0].length);
       if (ev) {
@@ -2112,15 +2125,17 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
         const part = accessPair?.positive;
         const ev = part ? findClauseEvidence(source, clause, part.start, part.end) : findFullClauseEvidence(source, clause);
         const release = part ? detectRelease(part.text) : clauseRelease;
-        const cond = part ? extractCondition(part.text) ?? extractTentativePhrase(part.text) : clauseCondition ?? clauseTentative;
+        const accessText = part?.text ?? text;
+        const cond = extractCondition(accessText) ?? extractTentativePhrase(accessText) ??
+          ACCESS_TENTATIVE_PATTERN.exec(accessText)?.[0] ?? null;
         if (cond !== null || isQuestion) {
           const f = makeFinding({
             field: 'accessTiming',
-            subject: 'Login / user accounts',
+            subject: release === 'later' ? 'Future accounts / login' : 'Login / user accounts',
             kind: 'constraint',
             value:
               release === 'later'
-                ? 'Login tentatively planned for later'
+                ? 'Whether to include this in a later release is undecided'
                 : 'Login requirement unresolved',
             owner: 'unknown',
             release,
@@ -2190,10 +2205,16 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
       if (!ev) continue;
       seenFeatures.add(key);
       const counted = COUNTED_IMAGE.exec(name.replace(/^(?:somewhere\s+around|approximately|approx\.?|roughly|around|about|circa|[~≈])\s+/i, ''))?.[1];
-      const subject = capitalizeFirst(name);
+      // A page count can qualify a portfolio, brochure or other requested
+      // deliverable. Keep its name and evidence without assuming a website.
+      const pagePrefix = printScope && !counted && !PAGE_ALTERNATIVES.test(name)
+        ? PAGE_COUNT_PATTERN.exec(name) : null;
+      const pageItem = pagePrefix?.index === 0 && extractQuantityTokens(name).length === 1
+        ? name.slice(pagePrefix[0].length).trim() : '';
+      const subject = capitalizeFirst(pageItem || name);
       const finding = makeFinding({
-        field: counted ? 'imageCount' : 'featureScope',
-        unit: counted ? (/banner/i.test(counted) ? 'banners' : 'images') : null,
+        field: counted ? 'imageCount' : pageItem ? 'launchScope' : 'featureScope',
+        unit: counted ? (/banner/i.test(counted) ? 'banners' : 'images') : pageItem ? 'pages' : null,
         subject,
         kind: uncertain ? 'constraint' : 'deliverable',
         value: name,

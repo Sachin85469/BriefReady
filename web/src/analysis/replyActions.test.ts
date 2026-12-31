@@ -12,6 +12,14 @@ const site = 'We need a website with a booking form. No login at launch.';
 
 describe('A page-count revision has its own evidence even alongside another edit', () => {
   const base = 'We need a five-page website for our student society. No login at launch.';
+  it('tracks the size of a requested deliverable without assuming it is a website',()=>{
+    const state = reviewReply('Make it eleven pages.', 'Design an eight-page booklet with no price list.');
+    const change = state.replyChanges.find(c=>c.field==='launchScope');
+    expect(change?.currentDraftValue).toContain('eight-page booklet');
+    expect(change?.replyQuote).toBe('Make it eleven pages.');
+    expect(state.project.findings.some(f=>f.subject==='Website pages')).toBe(false);
+    expect(state.checklist).not.toContain('eleven');
+  });
   it('keeps a conditional reply out of the one-click replacement route',()=>{
     const state=reviewReply('मंजुरी मिळाल्यास लॉगिन जोडा.','सुरुवातीला लॉगिन नको. वेबसाइट हवी आहे.');
     const login=state.replyChanges.find(c=>c.field==='accessTiming')!;

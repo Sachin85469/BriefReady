@@ -1,5 +1,12 @@
 import { EvidenceQuote } from './EvidenceQuote';
 import { WorkflowGuide } from './WorkflowGuide';
+import { QuoteReview } from './QuoteReview';
+import {DecisionDesk} from './DecisionDesk';
+import {ExactLink} from './ExactLink';
+import {IntakeTools} from './IntakeTools';
+import {StudioButton, StudioPreview, type Intake} from './ProjectTools';
+import {canRemove} from '../state/history';
+import type { TourScene } from './ProductTour';
 import { scrollBehavior } from '../hooks/useMotion';
 import type { TabBackup } from '../hooks/useTabBackup';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -72,6 +79,10 @@ export type WorkspaceStep =
   | 'privacy';
 
 interface WorkspaceViewProps {
+  intake?:Intake;
+  changeIntake?:(i:Intake)=>void;
+  removeItem?:(id:string)=>void;
+  readonly tour?: TourScene;
   readonly openPrivacy?: boolean;
   readonly backup?: TabBackup;
   readonly state: AppState;
@@ -163,6 +174,8 @@ function renderHighlightedText(
 }
 
 export function WorkspaceView({
+  intake={mode:'client',projectType:''},changeIntake,removeItem,
+  tour,
   openPrivacy,
   backup,
   state,
@@ -198,7 +211,7 @@ export function WorkspaceView({
   const [currentStep, setStep] = useState<WorkspaceStep>(() =>
     state.project.activeRequest ? 'review' : 'request'
   );
-  const step = state.activeView === 'workspace' ? currentStep : null;
+  const step = tour ? tour.step.page : state.activeView === 'workspace' ? currentStep : null;
   useEffect(() => {
     if (openPrivacy) setStep('privacy');
   }, [openPrivacy]);
@@ -208,6 +221,8 @@ export function WorkspaceView({
   const addSubjectRef = useRef<HTMLInputElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [relinkingId, setRelinkingId] = useState<string | null>(null);
+  const [collapsed,collapse]=useState(false);
+  const tr=(en:string,hi:string,mr:string)=>({en,hi,mr})[language];
 
   // Add item form state
   const [newSubject, setNewSubject] = useState('');
@@ -250,7 +265,7 @@ export function WorkspaceView({
   // A transition from the bottom of a long review should land at the next heading.
   // Leave focus on the navigation when it was used, or on a requested finding.
   useEffect(() => {
-    if (previousStep.current === step) return;
+    if (tour || previousStep.current === step) return;
     previousStep.current = step;
     if (!step) return;
     if (pendingFocusFindingIdRef.current || document.activeElement?.closest('.stepper')) return;
@@ -280,10 +295,14 @@ export function WorkspaceView({
       setManualClause(null);
       setNewSubject('');
       setNewValue('');
-    } else if (showAddForm) {
-      addSubjectRef.current?.focus();
     }
   }, [manualClause, showAddForm, state.project.clauses]);
+
+  useEffect(() => {
+    if (showAddForm && step === 'review' && !pendingFocusFindingIdRef.current) {
+      addSubjectRef.current?.focus();
+    }
+  }, [showAddForm, step]);
 
   useEffect(() => {
     if (
@@ -463,6 +482,11 @@ export function WorkspaceView({
 
   const handleJumpToSource = (findingId: string) => {
     onSelectFinding(findingId);
+    if(collapsed){
+      collapse(false);
+      requestAnimationFrame(()=>sourcePanelRef.current?.focus());
+      return;
+    }
     sourcePanelRef.current?.scrollIntoView({
       behavior: scrollBehavior(),
       block: 'nearest',
@@ -563,7 +587,7 @@ export function WorkspaceView({
                   type="button"
                   className="stepper__btn"
                   aria-current={step === s.key ? 'step' : undefined}
-                  onClick={() => navigate(s.key)}
+                  onClick={() => tour ? tour.jump(s.key) : navigate(s.key)}
                 >
                   <span className="stepper__num">{s.num}</span>
                   <span>{s.label}</span>
@@ -575,9 +599,10 @@ export function WorkspaceView({
             ))}
           </ol>
         </div>
-        <WorkflowGuide step={currentStep} steps={steps} onStep={navigate}
+        {!tour && <WorkflowGuide step={currentStep} steps={steps} onStep={navigate}
           reviewed={!!state.project.activeRequest} changed={isDirtySinceReview} sent={!!state.project.sentCopy}>
           <div className="workspace-actions-top">
+            <StudioButton bar/>
             {state.analysisMode === 'sample_fixture' && (
               <span className="example-pill">{t.workspace.exampleTag}</span>
             )}
@@ -590,7 +615,20 @@ export function WorkspaceView({
               <span>{t.workspace.clearDraft}</span>
             </button>
           </div>
-        </WorkflowGuide>
+        </WorkflowGuide>}
+        <div inert={!!tour} style={{display:'contents'}}>
+        {!state.project.activeRequest && step && step !== 'request' && step !== 'privacy' &&
+          <div className="ws-surface draft-boundary br-start-here">
+            <p>{{en:'Start with a client message to fill this page. You can also try an example on the Request tab.',
+              hi:'यह पेज भरने के लिए क्लाइंट का संदेश जाँचें। अनुरोध टैब पर उदाहरण भी आज़मा सकते हैं।',
+              mr:'हे पान भरण्यासाठी ग्राहकाचा संदेश तपासा. विनंती टॅबवर उदाहरणही वापरून पाहू शकता.'}[language]}</p>
+            <button className="btn btn-primary" type="button" onClick={()=>{
+              if (state.draftText.trim() && !isOverLimit) navigate('review');
+              else setStep('request');
+            }}>{state.draftText.trim() && !isOverLimit ? t.workspace.reviewBtn : t.workspace.stepRequest}
+              <ArrowRight size={16} aria-hidden/>
+            </button>
+          </div>}
         {isDirtySinceReview && step !== 'privacy' && <div className="ws-surface draft-boundary">
           <p>{tx.replaceWarning}</p>
           <div className="ws-action-row">
@@ -629,6 +667,11 @@ export function WorkspaceView({
                 <p className="ws-subtitle">{t.workspace.requestSubtitle}</p>
               </div>
 
+              <IntakeTools mode={intake.mode} projectType={intake.projectType}
+                demoExpanded={tour?.step.target==='.intake-tools'}
+                text={state.draftText} onChange={onDraftTextChange} tour={!!tour}
+                onModeChange={mode=>changeIntake?.({...intake,mode})}
+                onProjectTypeChange={projectType=>changeIntake?.({...intake,projectType})} />
               <form onSubmit={handleSubmit} noValidate>
                 <div className="editor-toolbar">
                   <label
@@ -664,6 +707,13 @@ export function WorkspaceView({
                 <textarea
                   ref={textareaRef}
                   id="client-request-input"
+                  aria-keyshortcuts="Control+Enter Meta+Enter"
+                  onKeyDown={e=>{
+                    if (e.key==='Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing && !e.repeat) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
                   className="editor-input"
                   rows={8}
                   value={state.draftText}
@@ -711,7 +761,7 @@ export function WorkspaceView({
                 </div>
 
                 <div className="ws-action-row">
-                  <span className="ws-panel-meta">{t.workspace.editorHint}</span>
+                  <span className="ws-panel-meta">{t.workspace.editorHint} <kbd>Ctrl / ⌘ + ↵</kbd></span>
                   <button type="submit" className="btn btn-primary">
                     <span>{t.workspace.reviewBtn}</span>
                     <ArrowRight size={16} aria-hidden="true" />
@@ -782,10 +832,25 @@ export function WorkspaceView({
                     target?.focus({preventScroll:true});
                     target?.scrollIntoView?.({behavior:scrollBehavior(), block:'start'});
                   }}>{tx.questionSlotTitle} <ArrowRight size={14} aria-hidden="true" /></button>
+                <button className="review-skip" type="button" onClick={()=>setStep('brief')}>
+                  {{en:'Check before quoting',hi:'कीमत से पहले जाँचें',mr:'दर देण्यापूर्वी तपासा'}[language]}
+                  <ArrowRight size={14} aria-hidden/>
+                </button>
               </div>
             )}
 
             </>}
+            {state.project.activeRequest && !isDirtySinceReview && <DecisionDesk state={state}
+              jump={handleJumpToFinding} onQuestion={onQuestionPanelEvent}
+              onReply={onReplyTextChange} openReply={()=>setStep('reply')} demoView={tour?.step.desk}/>}
+            {tour && tour.step.target === '.brief-analysis' &&
+              (!onApplyBrief || !adapters.reviewApi.available || !adapters.reviewApi.submitBrief) && (
+              <section className="ws-surface workspace-stack brief-analysis">
+                {{en:'AI review is unavailable here. You can still check each quote and add or edit items yourself.',
+                  hi:'यहाँ एआई समीक्षा उपलब्ध नहीं है। मूल शब्द जाँचें और खुद बातें जोड़ें या बदलें।',
+                  mr:'इथे एआय तपासणी उपलब्ध नाही. मूळ मजकूर तपासा आणि स्वतः मुद्दे जोडा किंवा बदला.'}[language]}
+              </section>
+            )}
             {onApplyBrief && state.project.activeRequest && !state.project.reply && !state.replyText && !isDirtySinceReview && (
               <FullRequestReview
                 key={JSON.stringify([state.project.projectId,state.project.draftRevision,state.nextRequestCounter,
@@ -811,12 +876,13 @@ export function WorkspaceView({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() =>
-                  sourcePanelRef.current?.scrollIntoView({
+                  onClick={() =>{
+                    collapse(false);
+                    requestAnimationFrame(()=>sourcePanelRef.current?.scrollIntoView({
                     behavior: scrollBehavior(),
                     block: 'start',
-                  })
-                }
+                    }));
+                  }}
               >
                 {t.workspace.clientMessageTitle}
               </button>
@@ -856,9 +922,14 @@ export function WorkspaceView({
               </div>
             )}
 
-            <div className="review-split">
+            {!tour && <div className="rail-controls">
+              <button type="button" aria-controls="evidence-rail" aria-expanded={!collapsed} onClick={()=>collapse(!collapsed)}>
+                {collapsed?tr('Show original message','मूल संदेश दिखाएँ','मूळ संदेश दाखवा'):tr('Hide original message','मूल संदेश छिपाएँ','मूळ संदेश लपवा')}
+              </button>
+            </div>}
+            <div className={'review-split'+(collapsed?' rail-closed':'')}>
               {/* Left: Original wording with exact UTF-16 highlighting */}
-              <div className="ws-surface review-source-panel" ref={sourcePanelRef}>
+              <div hidden={collapsed} id="evidence-rail" tabIndex={-1} className="ws-surface review-source-panel" ref={sourcePanelRef}>
                 <div className="ws-panel-head">
                   <h2 className="ws-panel-title">
                     {t.workspace.clientMessageTitle}
@@ -1445,7 +1516,11 @@ export function WorkspaceView({
                               <p className="decision-note">
                                 {tx.evidenceHint} {tx.selectPhrasePrompt}
                               </p>
-                              <ul className="phrase-picker">
+                                <ExactLink key={state.project.draftRevision} clauses={state.project.clauses} apply={e=>{
+                                  onRelinkEvidence(finding.findingId,e);
+                                  setRelinkingId(null);
+                                }}/>
+                                <ul className="phrase-picker">
                                 {state.project.clauses.map((clause) => (
                                   <li key={clause.clauseId}>
                                       <button
@@ -1584,6 +1659,11 @@ export function WorkspaceView({
                               <Pencil size={13} aria-hidden="true" />
                               <span>{tx.editLabel}</span>
                             </button>
+                            {removeItem && canRemove(state,finding.findingId) &&
+                              <button type="button" className="btn btn-ghost btn-sm"
+                                onClick={()=>{if(window.confirm(tr('Remove this item and its linked question from the draft? Original text stays.','मसौदे से यह बिंदु और जुड़ा सवाल हटाएँ? मूल संदेश बना रहेगा।','मसुद्यातून हा मुद्दा आणि प्रश्न काढायचा? मूळ मजकूर राहील.'))) removeItem(finding.findingId)}}>
+                                {tr('Remove item','बिंदु हटाएँ','मुद्दा काढा')}
+                              </button>}
 
                             {finding.evidenceStatus !== 'Missing' &&
                               state.project.clauses.length > 0 && (
@@ -1730,6 +1810,10 @@ export function WorkspaceView({
                       onClick={()=>handleJumpToFinding(rows[0]!.findingId)}>{label} · {rows.length} →</button>)}
                   <span>{{en:'Check the scope with your client. Accepting or copying does not record their agreement.',hi:'क्लाइंट से काम की पुष्टि लें। स्वीकार या कॉपी करने से उनकी सहमति दर्ज नहीं होती।',mr:'ग्राहकाकडून कामाची खात्री करा. स्वीकार किंवा प्रत केल्याने त्यांची संमती नोंदवली जात नाही.'}[language]}</span>
                 </div>
+                <QuoteReview state={state} jump={handleJumpToFinding}
+                  adding={showAddForm}
+                  add={clause=>{setStep('review');if(!showAddForm) openAddForm(clause);}}
+                  reply={()=>setStep('reply')}/>
                 <div className="brief-stats-strip" role="region" aria-label={tx.briefSummaryCountsAria}>
                   <div className="brief-stat">
                     <span className="brief-stat__label">{t.workspace.acceptedDeliverables}</span>
@@ -1866,6 +1950,10 @@ export function WorkspaceView({
         {step === 'outputs' && !isDirtySinceReview && (
           <div className="ws-step-enter">
             <OutputPreviewPanel
+              key={tour ? `${tour.step.target}:${tour.step.tab ?? ''}` : undefined}
+              demo={!!tour} demoEdit={tour?.step.edit}
+              onStageReply={onReplyTextChange} replyText={state.replyText}
+              initialTab={tour?.step.tab}
               project={state.project}
               bundle={outputBundle}
               questionsBlockReason={questionsBlockReason}
@@ -1902,6 +1990,7 @@ export function WorkspaceView({
         {/* Step 6: Privacy, masking, API states & gated recovery (UI5) */}
         {step === 'privacy' && (
           <div className="ws-step-enter">
+            {tour?.step.library && <StudioPreview state={state} tab={tour.step.library}/>}
             <PrivacyPanel
               state={state}
               passageReview={passageReview}
@@ -1915,6 +2004,7 @@ export function WorkspaceView({
             />
           </div>
         )}
+        </div>
       </div>
     </main>
   );

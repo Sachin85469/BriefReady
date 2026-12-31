@@ -1,83 +1,237 @@
-import { useId, useRef, useState, useLayoutEffect } from 'react';
-import { Compass, X } from 'lucide-react';
-import { useLanguage } from '../i18n';
+import {createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
+import {ArrowLeft, ArrowRight, Check, Compass, Pause, Play, RotateCcw, X} from 'lucide-react';
+import {useLanguage} from '../i18n';
+import {BrandMark} from './BrandMark';
+import {scrollBehavior} from '../hooks/useMotion';
+import type {TeamAdapters} from '../integration/adapters';
+import type {AppState} from '../state/reducer';
+import {examples, tourStates} from '../tour/scenarios';
+import {steps, tourCopy, type TourStep} from '../tour/steps';
 import '../../styles/tour.css';
 
-const copy = {
-  en: {
-    actions:['Take a tour','Back','Next','Skip','Close','Done'],
-    steps:[
-      ['Start with a message','Before you quote, turn a client’s words into an editable scope. Create a brief opens your workspace. Watch the demo, select a line to see its evidence, or try an example.'],
-      ['Find your way','Use the menu to explore examples, privacy and FAQs. Change the interface language without rewriting your work. In the workspace, use the numbered tabs or open the guide to jump between steps.'],
-      ['Request · paste or try','Paste one project or load an example. Review request checks it on this device. Save before replacing an existing project. Editing the text means you need to review again.'],
-      ['Review · check the evidence','Select a point to find its exact quote. Accept what you intend to include, leave uncertain items open, or exclude work. Edit a detail, relink a quote or add a missed item. Your choices are not client approval.'],
-      ['Optional AI · you choose','Local review works on its own. Check availability, inspect the masked preview and remove sensitive details. Only request AI if authorised. Check each suggestion before applying it.'],
-      ['Brief · before you quote','Check deliverables, exclusions and open questions. Select a missing detail or conflict to revisit it. Ask the client to settle any decisions that affect cost or timing.'],
-      ['Outputs · preview first','Choose a brief, message or checklist. Check the preview and copy it. Send it yourself outside BriefReady. Only mark a version sent after you actually share it.'],
-      ['Reply · compare changes','Paste the reply and compare with the sent version, or use the draft for a preliminary check. Review each change. A scope change is a proposal until agreed separately.'],
-      ['Privacy · keep your work','Enable tab recovery if you need it. Save a project file to keep your work beyond this tab. Open it to resume. Keep files private. Closing this tour leaves your draft untouched.']
-    ]
-  },
-  hi:{
-    actions:['उपयोग सीखें','पीछे','आगे','छोड़ें','बंद करें','पूरा हुआ'],
-    steps:[
-      ['संदेश से शुरुआत','कीमत बताने से पहले क्लाइंट के संदेश से काम का मसौदा बनाएँ। नया ब्रीफ़ खोलें, डेमो में पंक्ति चुनकर मूल शब्द देखें या कोई उदाहरण आज़माएँ।'],
-      ['रास्ता खोजें','मेन्यू में उदाहरण, गोपनीयता और सामान्य सवाल हैं। भाषा बदलने से आपका काम नहीं बदलता। कार्यक्षेत्र में क्रमांक वाले टैब या मार्गदर्शिका से किसी भी चरण पर जाएँ।'],
-      ['अनुरोध · संदेश चिपकाएँ','एक प्रोजेक्ट का संदेश चिपकाएँ या उदाहरण लें। समीक्षा इसी डिवाइस पर होती है। प्रोजेक्ट बदलने से पहले फ़ाइल सहेजें। बदलाव के बाद फिर जाँचें।'],
-      ['समीक्षा · प्रमाण जाँचें','मूल शब्द देखने के लिए बिंदु चुनें। काम स्वीकारें, अनिश्चित बातें खुली रखें या बाहर करें। विवरण बदलें, सही उद्धरण जोड़ें या छूटी बात लिखें। आपकी पसंद क्लाइंट की मंज़ूरी नहीं है।'],
-      ['वैकल्पिक एआई','स्थानीय समीक्षा अपने आप काम करती है। उपलब्धता और छिपाए गए अंश जाँचें। संवेदनशील जानकारी हटाएँ। अनुमति हो तभी अनुरोध करें। हर सुझाव जाँचकर ही लागू करें।'],
-      ['ब्रीफ़ · कीमत से पहले','काम, बाहर रखी चीज़ें और सवाल जाँचें। अधूरी बात या विरोध चुनकर उसे दोबारा देखें। कीमत या समय बदलने वाली बातें क्लाइंट से पूछें।'],
-      ['परिणाम · पहले देखें','ब्रीफ़, संदेश या सूची चुनें। जाँचकर कॉपी करें और खुद अलग से भेजें। सच में भेजने के बाद ही भेजा हुआ दर्ज करें।'],
-      ['जवाब · बदलाव देखें','जवाब चिपकाकर भेजे गए संस्करण से तुलना करें। मसौदे से भी शुरुआती जाँच कर सकते हैं। हर बदलाव जाँचें। अलग से सहमति मिलने तक बदलाव केवल प्रस्ताव है।'],
-      ['गोपनीयता · काम सहेजें','ज़रूरत हो तो टैब की बहाली चालू करें। बाद में काम जारी रखने के लिए प्रोजेक्ट फ़ाइल सहेजें और खोलें। फ़ाइल निजी रखें। यह मार्गदर्शिका बंद करने से मसौदा नहीं बदलेगा।']
-    ]
-  },
-  mr:{
-    actions:['वापर शिका','मागे','पुढे','वगळा','बंद करा','पूर्ण'],
-    steps:[
-      ['संदेशापासून सुरुवात','दर सांगण्यापूर्वी ग्राहकाच्या संदेशातून कामाचा मसुदा तयार करा. नवे ब्रीफ उघडा, प्रात्यक्षिकात ओळ निवडून मूळ शब्द पाहा किंवा उदाहरण वापरा.'],
-      ['मार्ग शोधा','मेनूमध्ये उदाहरणे, गोपनीयता आणि प्रश्न आहेत. भाषा बदलल्याने तुमचे काम बदलत नाही. कार्यक्षेत्रात क्रमांकाचे टॅब किंवा मार्गदर्शक वापरा.'],
-      ['विनंती · संदेश पेस्ट करा','एका प्रकल्पाचा संदेश पेस्ट करा किंवा उदाहरण घ्या. तपासणी याच उपकरणावर होते. प्रकल्प बदलण्यापूर्वी फाइल जतन करा. मजकूर बदलल्यावर पुन्हा तपासा.'],
-      ['तपासणी · पुरावा पाहा','मूळ शब्द पाहण्यासाठी मुद्दा निवडा. काम स्वीकारा, अनिश्चित मुद्दे खुले ठेवा किंवा वगळा. तपशील बदला, योग्य उतारा जोडा किंवा राहिलेला मुद्दा लिहा. तुमचा निर्णय म्हणजे ग्राहकाची मंजुरी नाही.'],
-      ['ऐच्छिक एआय','स्थानिक तपासणी स्वतंत्रपणे चालते. उपलब्धता आणि झाकलेला मजकूर पाहा. संवेदनशील माहिती काढा. परवानगी असेल तेव्हाच विनंती करा. प्रत्येक सूचना तपासून लागू करा.'],
-      ['ब्रीफ · दर देण्यापूर्वी','काम, वगळलेल्या गोष्टी आणि प्रश्न पाहा. अपूर्ण मुद्दा किंवा विसंगती निवडून पुन्हा तपासा. दर किंवा वेळ बदलणारे मुद्दे ग्राहकाला विचारा.'],
-      ['निकाल · आधी पाहा','ब्रीफ, संदेश किंवा यादी निवडा. तपासून प्रत घ्या आणि स्वतः वेगळी पाठवा. खरोखर पाठवल्यावरच पाठवल्याची नोंद करा.'],
-      ['उत्तर · बदल पाहा','उत्तर पेस्ट करून पाठवलेल्या आवृत्तीशी तुलना करा. प्राथमिक तपासणीसाठी मसुदा वापरा. प्रत्येक बदल पाहा. स्वतंत्र संमती मिळेपर्यंत बदल हा प्रस्ताव आहे.'],
-      ['गोपनीयता · काम जतन करा','हवे असल्यास टॅब पुनर्प्राप्ती सुरू करा. नंतर काम सुरू ठेवण्यासाठी प्रकल्प फाइल जतन करा आणि उघडा. ती खाजगी ठेवा. मार्गदर्शक बंद केल्याने मसुदा बदलत नाही.']
-    ]
-  }
-} as const;
+interface Start {element:HTMLButtonElement; example?:number; page?:Page}
+const Launch = createContext<((start:Start)=>void)|null>(null);
+export function useStartTour(){return useContext(Launch);}
+type Page = TourStep['page'];
+export interface TourScene {
+  step:TourStep;
+  state:AppState;
+  jump:(page:Page)=>void;
+}
+type PlayerProps = {
+  analysis:TeamAdapters['analysis'];
+  renderScene:(scene:TourScene)=>ReactNode;
+};
 
 export function ProductTour() {
-  const {language}=useLanguage();
-  const {actions:[open,back,next,skip,close,done],steps}=copy[language];
-  const [index,setIndex]=useState(0);
-  const dialog=useRef<HTMLDialogElement>(null);
-  const [opened,show]=useState(false);
-  useLayoutEffect(()=>{if(opened) dialog.current?.showModal();},[opened]);
-  const title=useId();
-  const last=index===steps.length-1;
-  const dismiss=()=>dialog.current?.close();
-  const move=(by:number)=>setIndex(i=>Math.max(0,Math.min(steps.length-1,i+by)));
+  const launch = useContext(Launch);
+  const {language} = useLanguage();
+  if (!launch) return null;
+  return <button type="button" className="btn btn-sm tour-start"
+    onClick={e=>launch({element:e.currentTarget})}><Compass size={17} aria-hidden/>{tourCopy[language].open}</button>;
+}
+
+// Park the editor's actual DOM while the example uses the same screens and IDs.
+// Keeping the React tree mounted also preserves unfinished edits and AI previews.
+export function TourHost({children,...props}: PlayerProps & {children:ReactNode}) {
+  const [container] = useState(()=>document.createElement('div'));
+  const [active,setActive] = useState<Start|null>(null);
+  const origin = useRef<{element:HTMLButtonElement; x:number; y:number} | null>(null);
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{
+    if (active) return;
+    slot.current!.append(container);
+    const saved = origin.current;
+    if (saved) {
+      origin.current = null;
+      saved.element.focus({preventScroll:true});
+      window.scrollTo({left:saved.x,top:saved.y,behavior:'instant'});
+    }
+  },[active,container]);
+
   return <>
-    <button type="button" className="btn btn-sm tour-start" aria-haspopup="dialog"
-      onClick={()=>{setIndex(0);show(true);}}><Compass size={17} aria-hidden/>{open}</button>
-    {opened && <dialog onClose={()=>show(false)} className="br-tour" ref={dialog} aria-labelledby={title} onKeyDown={e=>{
-      e.stopPropagation();
-      if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(e.key==='ArrowLeft'?-1:1);}
-    }}>
-      <div className="tour-row"><strong>{open} · {index+1} / {steps.length}</strong>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={dismiss} aria-label={close}><X size={18} aria-hidden/></button>
-      </div>
-      <progress max={steps.length} value={index+1} aria-label={open}/>
-      <section aria-live="polite" aria-atomic="true">
-        <h2 id={title}>{steps[index]![0]}</h2><p key={index}>{steps[index]![1]}</p>
-      </section>
-      <div className="tour-row">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={dismiss}>{skip}</button>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={!index} onClick={()=>move(-1)}>{back}</button>
-        <button type="button" className="btn btn-primary btn-sm" onClick={()=>last?dismiss():move(1)}>{last?done:next}</button>
-      </div>
-    </dialog>}
+    <Launch.Provider value={start=>{
+      origin.current={element:start.element,x:window.scrollX,y:window.scrollY};
+      setActive(start);
+    }}>{createPortal(children,container)}</Launch.Provider>
+    {active ? <TourPlayer {...props} start={active} close={()=>setActive(null)}/> : <div ref={slot}/>}
   </>;
+}
+
+const delay = 9200;
+
+function TourPlayer({analysis,renderScene,close,start}:PlayerProps & {close:()=>void;start:Start}) {
+  const {language} = useLanguage();
+  const t=tourCopy[language];
+  const list=examples[language];
+  const [example,setExample]=useState(start.example??0);
+  const [index,setIndex]=useState(()=>Math.max(0,steps.findIndex(s=>s.page===start.page)));
+  const [playing,play]=useState(()=>scrollBehavior()==='smooth' && !document.hidden);
+  const [detail,setDetail]=useState('');
+  const view=useRef<HTMLDivElement>(null);
+  const playButton=useRef<HTMLButtonElement>(null);
+  const nextButton=useRef<HTMLButtonElement>(null);
+  const sample=list[example]!;
+  const states=useMemo(()=>tourStates(sample,analysis),[sample,analysis]);
+  const step:TourStep=steps[index]!;
+  const [heading,description]=t.tips[index]!;
+  const last=index===steps.length-1;
+  const go=(i:number)=>{
+    play(false);
+    setIndex(Math.max(0,Math.min(i,steps.length-1)));
+  };
+  const jump=(page:Page)=>go(steps.findIndex(s=>s.page===page));
+  const forward=()=>last?close():go(index+1);
+
+  // Only the highlighted stop and output tabs drive playback. The example
+  // editor itself is inert, including file, AI, clipboard and sent controls.
+  function destination(x:number,y:number) {
+    const contains=(node:Element)=>{
+      const r=node.getBoundingClientRect();
+      return x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
+    };
+    const frame=view.current!;
+    const tab=Array.from(frame.querySelectorAll('.output-tab')).find(contains);
+    if (tab) return steps.findIndex(s=>'tab' in s && 'output-tab-'+s.tab===tab.id);
+    const target=frame.querySelector('.tour-target');
+    return target && contains(target) ? index+1 : -1;
+  }
+
+  useLayoutEffect(()=>{
+    playButton.current?.focus({preventScroll:true});
+    const stop=()=>play(false);
+    document.addEventListener('visibilitychange',stop);
+    return ()=>document.removeEventListener('visibilitychange',stop);
+  },[]);
+  useEffect(()=>{
+    if (!playing || last) return;
+    const id=window.setTimeout(()=>{
+      if (index+1===steps.length-1) play(false);
+      setIndex(index+1);
+    },delay);
+    return ()=>window.clearTimeout(id);
+  },[index,playing,last,example]);
+
+  useLayoutEffect(()=>{
+    const viewport=view.current!;
+    const scope=viewport.querySelector<HTMLDetailsElement>('details.scope-change');
+    if (scope) scope.open=!!step.showScope;
+    const target=viewport.querySelector<HTMLElement>(step.target);
+    const active=viewport.querySelector<HTMLElement>('.stepper [aria-current="step"]');
+    if (active?.parentElement?.parentElement) {
+      const bar=active.parentElement.parentElement;
+      bar.scrollLeft+=active.getBoundingClientRect().left-bar.getBoundingClientRect().left-(bar.clientWidth-active.offsetWidth)/2;
+    }
+    if (!target) {
+      setDetail('');
+      viewport.scrollTop=0;
+      return;
+    }
+    const value=target instanceof HTMLTextAreaElement ? target.value :
+      target.querySelector('textarea')?.value ?? target.innerText;
+    setDetail(value?.replace(/\s+/g,' ').slice(0,550) ?? '');
+    target.classList.add('tour-target');
+    const center=(behavior:ScrollBehavior)=>{
+      const rect=target.getBoundingClientRect();
+      const bar=viewport.querySelector('.stepper-bar');
+      const nav=bar && getComputedStyle(bar).position==='sticky' ? bar.getBoundingClientRect().height : 0;
+      const space=viewport.clientHeight-nav;
+      const offset=nav+Math.max(15,(space-rect.height)*0.4);
+      const top=viewport.scrollTop+rect.top-viewport.getBoundingClientRect().top;
+      // Keep the complete editor heading in frame when the first input already fits.
+      const fitsAtStart=step===steps[0] && top+rect.height+15<=viewport.clientHeight;
+      viewport.scrollTo({top:fitsAtStart ? 0 : top-offset,behavior});
+    };
+    center(scrollBehavior());
+    let currentWidth=viewport.clientWidth, currentHeight=viewport.clientHeight;
+    const resize=new ResizeObserver(()=>{
+      if (currentWidth===viewport.clientWidth && currentHeight===viewport.clientHeight) return;
+      currentWidth=viewport.clientWidth;
+      currentHeight=viewport.clientHeight;
+      center('instant');
+    });
+    resize.observe(viewport);
+    return ()=>{target.classList.remove('tour-target');resize.disconnect();};
+  },[step,example]);
+
+  return <div className="br-tour" role="region" aria-label={t.open} data-step={index+1}
+    onKeyDown={e=>{
+      if (e.key==='Escape') {e.preventDefault();close();return;}
+      if (e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key==='ArrowLeft'||e.key==='ArrowRight') {
+        e.preventDefault();
+        const nextIndex=index+(e.key==='ArrowLeft'?-1:1);
+        go(nextIndex);
+        if (nextIndex<=0 && e.target instanceof HTMLButtonElement && e.target.textContent===t.back) {
+          nextButton.current?.focus();
+        }
+      }
+      if (e.key===' ' && e.target===view.current) {
+        e.preventDefault();play(v=>!v && !last);
+      }
+      if (e.key==='Tab') play(false);
+    }}>
+    <div className="tour-bar">
+      <div className="tour-brand"><BrandMark/></div>
+      <div className="tour-sample">
+        <Compass size={21} aria-hidden/>
+        <label><span>{t.sample}</span>
+          <select aria-label={t.sample} value={example}
+            onChange={e=>{setExample(Number(e.target.value));setIndex(0);}}>
+            {list.map((item,i)=><option key={item.name} value={i}>{item.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <span className="tour-preview-label">{t.preview}</span>
+      <button type="button" className="btn btn-ghost btn-sm tour-skip" onClick={close}>{t.skip}</button>
+      <button type="button" className="btn btn-sm tour-close" aria-label={t.close} onClick={close}><X size={19}/></button>
+    </div>
+    <div ref={view} className="tour-scene" role="region" tabIndex={0} aria-label={t.preview}
+      onWheel={()=>play(false)} onTouchMove={()=>play(false)}
+      onPointerMove={e=>{
+        if (e.pointerType==='mouse') e.currentTarget.style.cursor=destination(e.clientX,e.clientY)>=0?'pointer':'';
+      }}
+      onClick={e=>{
+        if ((e.target as HTMLElement).closest('.stepper')) return;
+        const dest=destination(e.clientX,e.clientY);
+        if (dest===steps.length) close();
+        else if(dest>=0) go(dest);
+        else play(false);
+      }}>
+      {renderScene({step,state:states[step.snapshot],jump})}
+    </div>
+    <section className="tour-coach" aria-labelledby="tour-heading">
+      <progress aria-label={t.open} value={index+1} max={steps.length}/>
+      <div className="tour-coach-inner">
+        <div key={index} className="tour-copy">
+          <h2 id="tour-heading"><span>{index+1} / {steps.length}</span> {heading}</h2>
+          <p>{description}</p>
+        </div>
+        <span className="visually-hidden" aria-live="polite" aria-atomic="true">
+          {index+1} / {steps.length}. {heading}. {description} {detail}
+        </span>
+        <div className="tour-controls">
+          <select className="tour-jump" aria-label={t.jump} value={index}
+            onFocus={()=>play(false)} onChange={e=>go(Number(e.target.value))}>
+            {t.tips.map(([label],i)=><option key={i} value={i}>{i+1}. {label}</option>)}
+          </select>
+          <button type="button" data-tour="play" className="btn btn-sm tour-play" ref={playButton}
+            onClick={()=>{if(last)setIndex(0);play(!playing);}}>
+            {playing && <span className="tour-clock" key={index+'-'+example} aria-hidden style={{animationDuration:delay+'ms'}}/>}
+            {last?<RotateCcw size={16}/>:playing?<Pause size={16}/>:<Play size={16}/>}
+            {last?t.replay:playing?t.pause:t.play}
+          </button>
+          <button type="button" className="btn btn-sm btn-secondary" data-tour="back"
+            disabled={index===0} onClick={()=>{if(index===1)nextButton.current?.focus();go(index-1);}}>
+            <ArrowLeft size={16}/>{t.back}
+          </button>
+          <button type="button" className="btn btn-sm btn-primary" data-tour="next" ref={nextButton} onClick={forward}>
+            {last?t.done:t.next}{last?<Check size={16}/>:<ArrowRight size={16}/>}
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>;
 }

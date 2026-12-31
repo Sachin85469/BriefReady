@@ -1,4 +1,5 @@
 import {ProductTour} from './ProductTour';
+import {ReplyExample} from './ReplyExample';
 import { useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -196,6 +197,7 @@ export function LandingView({
                 <span>{t.hero.primaryCta}</span>
                 <ArrowRight size={17} aria-hidden="true" />
               </button>
+              <ProductTour/>
               <button
                 type="button"
                 className="btn btn-secondary ed-btn-jakarta"
@@ -204,7 +206,6 @@ export function LandingView({
                 <PlayCircle size={17} className="ed-icon-primary" aria-hidden="true" />
                 <span>{t.hero.secondaryCta}</span>
               </button>
-              <ProductTour/>
             </div>
 
             <div className="ed-hero__examples">
@@ -242,11 +243,13 @@ export function LandingView({
             </div>
           </div>
 
+          <div className="story-stack">
           <InteractiveDemo
             playTrigger={playTrigger}
             onOpenExample={() => onSelectExample(EXAMPLE_LIBRARY[0]!)}
             onPlayingChange={setIsDemoPlaying}
           />
+          </div>
         </div>
       </section>
 
@@ -259,6 +262,8 @@ export function LandingView({
 
       {/* HOW IT WORKS: DESIGN 3 — EDITORIAL TIMELINE */}
       <HowItWorksSection />
+
+      <ReplyExample/>
 
       {/* BEFORE & AFTER: DESIGN 3 — CONNECTED EVIDENCE */}
       <BeforeAfterSection onCreateBrief={onCreateBrief} />
