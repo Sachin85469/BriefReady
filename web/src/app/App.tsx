@@ -1,3 +1,4 @@
+import {exampleText} from './i18n/examples';
 import { useTabBackup } from './hooks/useTabBackup';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { SAMPLE_REQUEST_TEXT, SAMPLE_SOURCE } from '../contracts';
@@ -190,13 +191,13 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
   ]);
 
   const handleSelectExample = (item: ExampleRequestItem) => {
-    if (item.hasSampleAnalysis) {
+    if (item.hasSampleAnalysis && language==='en') {
       dispatch({type:'REQUEST_LOAD_EXAMPLE', openWorkspace:true,
         analysis:adapters.analysis.available ? adapters.analysis.analyzeRequest(SAMPLE_SOURCE) : undefined});
     } else {
       dispatch({
         type: 'REQUEST_LOAD_TEMPLATE',
-        text: item.text,
+        text: exampleText(item, language),
         openWorkspace: true,
       });
     }
@@ -415,7 +416,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
               {tx.stepPrivacy}
             </button>
             <button type="button" onClick={() => handleJumpToSection('faq')}>
-              FAQ
+              {{en:'FAQ',hi:'सामान्य सवाल',mr:'नेहमीचे प्रश्न'}[language]}
             </button>
           </nav>
 

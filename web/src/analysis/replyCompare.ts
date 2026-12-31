@@ -1,3 +1,4 @@
+import {regionalRequest,sourceLanguage} from './regional';
 /**
  * Pure, zero-mutation S4 One-Reply Comparison module.
  *
@@ -1206,6 +1207,7 @@ export function compareReply(params: {
       return;
     }
     const unitLabel = existing.unit ?? 'banners';
+    const field = unitLabel === 'pages' ? 'launchScope' : 'imageCount';
     const sentValue = lookupSentValue(sentSnapshot, existing);
     const priorSupportedValue =
       existing.priorSupportedValue ?? sentValue ?? existing.value;
@@ -1244,7 +1246,7 @@ export function compareReply(params: {
     }
 
     emitChange({
-      field: 'imageCount',
+      field,
       subject: existing.subject,
       kind: 'changed',
       sentValue,
@@ -1255,9 +1257,9 @@ export function compareReply(params: {
       resolution: 'open',
     });
 
-    markSupersededDecisionsByField('imageCount');
+    if (field === 'imageCount') markSupersededDecisionsByField(field);
     emitOpenDecision({
-      field: 'imageCount',
+      field,
       subject: existing.subject,
       release: existing.release,
       hasConflict: true,
@@ -1273,8 +1275,71 @@ export function compareReply(params: {
   const existingUnresolvedImageFinding = findUnresolvedImageFinding(currentProject);
   let emittedNegativeAccessExclusion = existingAccessExclusion !== undefined;
 
-  const instructions = clauses.flatMap((source, index) =>
+  // Keep non-English reply changes as review candidates with linked evidence.
+  // A repeated topic is not proof of approval or of a new total.
+  const replyLocale = sourceLanguage(reply.originalText);
+  if (replyLocale!=='en') {
+    for (const row of regionalRequest(reply,replyLocale,isPromptInjection).findings) {
+      const ev=row.evidence[0];
+      if (!ev || ev.quote.length>500 || !isQuestionField(row.field)) continue;
+      const prior=currentProject.findings.filter(f=>f.field===row.field &&
+        (row.field!=='featureScope' || f.subject===row.subject));
+      if (prior.some(f=>f.evidence.some(e=>e.quote===ev.quote))) continue;
+      const active=prior.filter(f=>f.evidence.length);
+      const candidate=emitNewFinding({field:row.field,subject:row.subject,value:ev.quote,
+        kind:row.evidenceStatus==='Unclear'?'constraint':row.kind,condition:row.condition,
+        release:row.release,owner:row.owner,unit:row.unit,evidenceStatus:'Unclear',evidence:[ev]});
+      const affected=[...active,candidate];
+      if(!active.length && prior.length) markSupersededDecisionsByField(row.field);
+      for(const f of active) rootInvalidatedIds.push(f.findingId);
+      emitChange({field:row.field,subject:row.subject,kind:active.length?'conflict':'unresolved',
+        sentValue:lookupSentValue(sentSnapshot,active[0]),currentDraftValue:active[0]?.value??null,
+        replyQuote:ev.quote,evidence:ev,linkedFindingId:active[0]?.findingId??candidate.findingId});
+      emitOpenDecision({field:row.field,subject:row.subject,release:row.release,
+        affectedFindingIds:affected.map(f=>f.findingId),
+        affectedFindingRevisions:Object.fromEntries(affected.map(f=>[f.findingId,f.findingRevision])),
+        hasConflict:!!active.length,possibleFeeChange:true,sourceOrder:ev.start});
+      const idx=newOpenDecisions.length-1;
+      newOpenDecisions[idx]={...newOpenDecisions[idx]!,suggestedQuestion:replyLocale==='mr'?
+        '“'+ev.quote+'” यानुसार काय बदलायचे आहे?':'“'+ev.quote+'” के अनुसार क्या बदलना है?'};
+    }
+  }
+  const instructions = (replyLocale==='en' ? clauses : []).flatMap((source, index) =>
     instructionSpans(source).map(clause => ({clause, source, sourceOrder:index + 1})));
+  // Handle page totals independently: another change (e.g. login) can
+  // cover the whole clause. Do not convert increments or ranges to totals.
+  const pageRows = currentProject.findings.filter(f => f.unit === 'pages' &&
+    f.kind === 'deliverable' && f.evidence.length && f.evidenceStatus === 'Confirmed');
+  const pages = pageRows.length === 1 ? pageRows[0] : undefined;
+  if (pages && replyLocale==='en') for (const [i, clause] of clauses.entries()) {
+    const text = clause.text;
+    if (isPromptInjection(text) || !/\bpages?\b/i.test(text)) continue;
+    const tokens = extractQuantityTokens(text);
+    const counts = tokens.filter(q => /^[\s-]+pages?\b/i.test(text.slice(q.end)) ||
+      /\bpages?\s+(?:to|should be|will be|from \w+ to|is now)\s*$/i.test(text.slice(0,q.start)));
+    const destination=counts.find(q=>/\b(?:pages?\s+from \w+|\w+ pages?)\s+to\s*$/i.test(text.slice(0,q.start)));
+    const proposed = destination ?? counts.find(q=>!/\b(?:instead of|rather than|from|was|were|not)\s*$/i.test(text.slice(0,q.start))) ??
+      tokens.find(q=>/\bpages?\s+(?:from \w+ )?to\s*$/i.test(text.slice(0,q.start)));
+    if (!proposed || proposed.value === parseQuantityNumber(pages.value)) continue;
+    const ev = makeClauseEvidence(reply,clause);
+    if (!ev || ev.quote.length>500) continue;
+    const ambiguous = /\b(?:add|additional|extra|more|fewer|less|remove|between|up to|or|maybe|probably|tentative(?:ly)?|not|no|if|unless|could|might|at least|maximum|minimum|about|around|roughly|approximately)\b|\?|\d\s*[-–]\s*\d/i.test(text.slice(0,proposed.end+7))
+      || /\b(?:pages? (?:more|less|extra|if|unless|or|of)|subject to|if|unless|instead of adding|maybe|probably|tentative(?:ly)?|roughly|approximately|for now)\b|\?/i.test(text) ||
+      counts.filter(q=>q.value!==parseQuantityNumber(pages.value)).length>1;
+    if (!ambiguous) applyQuantityRevision({existing:pages,newQty:proposed.value,clauseEv:ev,sourceOrder:i+1});
+    else {
+      const candidate = emitNewFinding({field:'launchScope',subject:pages.subject,kind:'constraint',
+        value:ev.quote, owner:'unknown',release:pages.release,evidenceStatus:'Unclear',evidence:[ev]});
+      rootInvalidatedIds.push(pages.findingId);
+      emitChange({field:'launchScope',subject:pages.subject,kind:'conflict',
+        sentValue:lookupSentValue(sentSnapshot,pages),currentDraftValue:pages.value,replyQuote:ev.quote,
+        evidence:ev,linkedFindingId:pages.findingId});
+      emitOpenDecision({field:'launchScope',subject:pages.subject,release:pages.release,hasConflict:true,
+        possibleFeeChange:true,sourceOrder:i+1,affectedFindingIds:[pages.findingId,candidate.findingId],
+        affectedFindingRevisions:{[pages.findingId]:pages.findingRevision,[candidate.findingId]:1}});
+    }
+    break;
+  }
   for (const {clause, source, sourceOrder} of instructions) {
     const text = clause.text;
 

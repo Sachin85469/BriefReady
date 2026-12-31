@@ -62,6 +62,21 @@ class FullReviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s["status"] for s in data["suggestions"]],
                          ["explicit","conditional","excluded","missing"])
 
+    async def test_qualifying_context_survives_a_provider_returning_a_narrow_excerpt(self):
+        for text, quote in (("लॉगिन नको आहे.", "लॉगिन"),
+                            ("अगर मंजूरी मिले तो भुगतान जोड़ें।", "भुगतान"),
+                            ("फोटो आम्ही देऊ.", "फोटो")):
+            with self.subTest(text=text):
+                payload = brief()
+                payload["clauses"] = [{"clause_id": "c1", "text": text}]
+                self.rows = [row(quote=quote, note=quote)]
+                res = await self.client.post("/review", json=payload)
+                self.assertEqual(res.status_code, 200)
+                data = res.json()["suggestions"]
+                self.assertEqual(len(data), 1)
+                self.assertEqual(data[0]["status"], "unclear")
+                self.assertEqual(data[0]["quote"], quote)
+
     async def test_estimate_gate_uses_source_context_and_keeps_independent_fixed_rows(self):
         payload = brief()
         payload["clauses"] = [
@@ -152,3 +167,14 @@ class FullReviewTests(unittest.IsolatedAsyncioTestCase):
             body["clauses"][-1]["text"] = text
             self.assertIn((await self.client.post("/review",json=body)).status_code, (400,413))
         self.assertEqual(self.calls, [])
+
+    async def test_conditional_regional_exclusion_downgrades_to_unclear(self):
+        body = brief()
+        body["clauses"][2]["text"] = "अगर समय हो तो भुगतान नहीं।"
+        self.rows = [row(clause_id="c3", quote="भुगतान नहीं", status="excluded", kind="deliverable")]
+        data = (await self.client.post("/review", json=body)).json()
+        self.assertEqual(data["suggestions"][0]["status"], "unclear")
+        body["clauses"][2]["text"] = "ऑनलाइन भुगतान नहीं चाहिए।"
+        self.rows = [row(clause_id="c3", quote="ऑनलाइन भुगतान नहीं चाहिए।", status="excluded", kind="deliverable")]
+        data = (await self.client.post("/review", json=body)).json()
+        self.assertEqual(data["suggestions"][0]["status"], "excluded")

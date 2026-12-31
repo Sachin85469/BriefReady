@@ -205,7 +205,7 @@ export function HowItWorksSection() {
     {
       key: 'paste',
       num: '01',
-      label: '01 · PASTE',
+      label: {en:'01 · PASTE',hi:'01 · चिपकाएँ',mr:'01 · पेस्ट करा'}[language],
       annotation: language === 'hi' ? 'मूल रखें' : language === 'mr' ? 'मूळ ठेवा' : 'keep original',
       title: t.landing.step1Title,
       text: t.landing.step1Text,
@@ -213,7 +213,7 @@ export function HowItWorksSection() {
     {
       key: 'proofread',
       num: '02',
-      label: '02 · PROOFREAD',
+      label: {en:'02 · PROOFREAD',hi:'02 · जाँचें',mr:'02 · तपासा'}[language],
       annotation: language === 'hi' ? 'साक्ष्य जोड़ें' : language === 'mr' ? 'पुरावा जोडा' : 'link evidence',
       title: t.landing.step2Title,
       text: t.landing.step2Text,
@@ -221,7 +221,7 @@ export function HowItWorksSection() {
     {
       key: 'agree',
       num: '03',
-      label: '03 · AGREE',
+      label: {en:'03 · AGREE',hi:'03 · सहमति लें',mr:'03 · संमती घ्या'}[language],
       annotation: language === 'hi' ? 'कीमत तय करें' : language === 'mr' ? 'किंमत ठरवा' : 'ready to quote',
       title: t.landing.step5Title,
       text: t.landing.step5Text,

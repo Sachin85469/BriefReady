@@ -1,3 +1,4 @@
+import {exampleText, regionalHighlights} from '../i18n/examples';
 import {
   useCallback,
   useEffect,
@@ -126,7 +127,8 @@ export function InteractiveExamplesSection({
   const displayedExample =
     examples.find((item) => item.id === displayedId) ?? initialItem;
   const displayedCopy = t.examples[displayedExample.id];
-  const highlightPhrase = EXAMPLE_HIGHLIGHT_PHRASE[displayedExample.id];
+  const highlightPhrase = language==='en' ? EXAMPLE_HIGHLIGHT_PHRASE[displayedExample.id] :
+    regionalHighlights[language][displayedExample.id];
 
   const scheduleSettle = useCallback(() => {
     if (settleTimerRef.current !== null) {
@@ -460,7 +462,7 @@ export function InteractiveExamplesSection({
 
             <p className="ex2-preview__quote">
               {renderHighlightedQuote(
-                displayedExample.text,
+                exampleText(displayedExample, language),
                 highlightPhrase,
                 `${displayedExample.id}-${drawKey}`,
                 reducedMotion ? 'settled' : animState

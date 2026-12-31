@@ -1,4 +1,5 @@
 import type { Evidence, Project, ReplyChangeItem, Snapshot, Source } from '../contracts';
+import { sourceLanguage, regionalNegative } from '../analysis/regional';
 import { isPromptInjection } from '../analysis/extractors';
 import { UNSAFE_NOTE_PATTERN } from '../analysis/suggestionValidator';
 import { safePreview } from '../app/integration/reviewApi';
@@ -35,6 +36,12 @@ function previousLine(sent: Snapshot, id: string, subject: string) {
       continue;
     }
     const body = line.slice(2);
+    if (section==='स्पष्ट माँगें' || section==='स्पष्ट मागण्या' ||
+        section==='काम में शामिल नहीं' || section==='कामातून वगळलेले') {
+      const exact = subject === value ? subject : subject+' — '+value;
+      if (body===exact && shareable(body)) return section+' — “'+body+'”';
+      continue;
+    }
     if (body !== prefix && !body.startsWith(prefix + ' (')) continue;
     if (!shareable(body)) continue;
     if (section === 'Confirmed requests:') return 'Listed in the brief: “' + body + '”';
@@ -91,7 +98,7 @@ export function scopeChange(project: Project, changes: readonly ReplyChangeItem[
   // unmatched (including older saved comparisons), even if another item was
   // successfully extracted from that reply.
   const removal = /\b(?:no longer|not (?:needed|required|wanted|in scope)|no need for|cancel(?:led|ed)?|drop|remove|omit|exclude|skip|leave out|without|won['’]t need|shouldn['’]t|(?:do not|don['’]t)\s+(?:want|need|include|add|build))\b/gi;
-  const uncertainRemoval = project.clauses.some(c => {
+  const uncertainRemoval = regionalNegative.test(reply.originalText) || project.clauses.some(c => {
     if (c.sourceId !== reply.sourceId || c.sourceRevision !== reply.sourceRevision) return false;
     const triggers = [...c.text.matchAll(removal)];
     if (!triggers.length) return false;
@@ -121,16 +128,29 @@ export function scopeChange(project: Project, changes: readonly ReplyChangeItem[
           baseline.reviewedFieldValues[id] !== f.value ||
           !baseline.decisions.some(d => d.findingId === id && d.acceptState === 'Accepted' &&
             d.reviewedRevision === f.findingRevision && !d.conflictEvidence.length) ||
-          !previousLine(baseline, id, f.subject)?.startsWith('Listed') ||
+          !/^(?:Listed|स्पष्ट माँगें|स्पष्ट मागण्या)/.test(previousLine(baseline,id,f.subject) ?? '') ||
           !f.evidence.length || !f.evidence.every(e => verified(project, request, e))) continue;
       unchanged.add(f.subject);
     }
   }
-  return {revision:baseline?.draftRevision ?? null, earlier:[...earlier], original:[...original], unchanged:[...unchanged],
+  return {language:sourceLanguage(request.originalText), revision:baseline?.draftRevision ?? null, earlier:[...earlier], original:[...original], unchanged:[...unchanged],
     quotes:quotes.sort((a,b) => a.start - b.start).map(e => e.quote), omitted};
 }
 
 export function changeMessage(data: NonNullable<ReturnType<typeof scopeChange>>, option: ChangeOption) {
+  if(data.language==='hi'||data.language==='mr') {
+    const mr=data.language==='mr';
+    const quote=(lines:string[])=>lines.map(line=>'“'+line+'”').join('\n');
+    return [mr?'संदेशाबद्दल धन्यवाद. कामातील बदल ठरवूया.':'संदेश के लिए धन्यवाद। काम में बदलाव तय कर लें।',
+      data.original.length ? (mr?'आधीची विनंती':'मूल अनुरोध')+'\n'+quote(data.original):'',
+      data.earlier.length ? (mr?'मी पाठवलेल्या ब्रीफमधून':'मेरे भेजे ब्रीफ़ से')+'\n'+data.earlier.join('\n'):'',
+      (mr?'नवीन उत्तर':'नया जवाब')+'\n'+quote(data.quotes),
+      data.unchanged.length ? (mr?'ही कामे तशीच ठेवूया — ':'इन कामों को वैसा ही रखें — ')+data.unchanged.join(', '):'',
+      option==='separate' ? (mr?'अतिरिक्त खर्च आणि वेळेचा वेगळा अंदाज देऊ का?':'क्या अतिरिक्त लागत और समय का अलग अनुमान दें?') :
+      option==='later' ? (mr?'हा बदल पुढील टप्प्यात करूया का?':'क्या यह बदलाव अगले चरण में रखें?') :
+      (mr?'या बदलामुळे आधीच्या कामात काय बदलायचे आहे?':'इस बदलाव से पहले के काम में क्या बदलना है?'),
+      mr?'क्लायंटची मंजुरी पडताळलेली नाही.':'क्लाइंट की मंज़ूरी की पुष्टि नहीं हुई है।'].filter(Boolean).join('\n\n');
+  }
   const parts = ['Thanks for the update. Could we confirm the scope before I adjust the brief?'];
   if (data.original.length) parts.push('From your original request\n' + data.original.map(q => '“' + q + '”').join('\n'));
   if (data.earlier.length) parts.push('From the brief I sent (revision ' + data.revision + ')\n' +

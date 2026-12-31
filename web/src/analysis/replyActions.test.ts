@@ -10,6 +10,44 @@ import { compareReply } from './replyCompare';
 
 const site = 'We need a website with a booking form. No login at launch.';
 
+describe('A page-count revision has its own evidence even alongside another edit', () => {
+  const base = 'We need a five-page website for our student society. No login at launch.';
+  it('keeps a conditional reply out of the one-click replacement route',()=>{
+    const state=reviewReply('मंजुरी मिळाल्यास लॉगिन जोडा.','सुरुवातीला लॉगिन नको. वेबसाइट हवी आहे.');
+    const login=state.replyChanges.find(c=>c.field==='accessTiming')!;
+    expect(login.kind).toBe('conflict');
+    expect(replyOptions(state.project,login)?.canUse).toBe(false);
+    expect(state.checklist).not.toContain('लॉगिन');
+    expect(state.message).toContain('मी पाठवलेल्या ब्रीफमधून');
+    expect(state.message).toContain('सुरुवातीला लॉगिन नको.');
+    expect(state.message).toContain('मंजुरी मिळाल्यास लॉगिन जोडा.');
+  });
+  it('keeps a Marathi reply linked to the original page count and exclusion',()=>{
+    const state=reviewReply('आता सात पाने हवी आहेत. लॉगिन जोडा.','आम्हाला सहा पानांची वेबसाइट हवी आहे. संपर्क फॉर्म जोडा. बजेट ₹२५,००० आहे. १२ जुलैपर्यंत पूर्ण करा. सुरुवातीला लॉगिन नको.');
+    expect(state.replyChanges.filter(c=>c.kind==='conflict').map(c=>c.field)).toEqual(['launchScope','accessTiming']);
+    const file=validateAndParseImport(serializePublicProject({...state.project,replyChanges:state.replyChanges}));
+    expect(file.ok,file.error).toBe(true);
+  });
+  it.each(['Make it six pages instead of five and include login at launch.',
+    'Change five pages to six. Include login at launch.',
+    'Change from five to six pages and include login at launch.'])('retains both changes for %s', reply => {
+    const state = reviewReply(reply, base);
+    expect(state.replyChanges.map(c=>c.field)).toContain('accessTiming');
+    const change = state.replyChanges.find(c=>c.field==='launchScope');
+    expect(change?.kind).toBe('changed');
+    expect(change?.sentValue).toMatch(/5|five/);
+    expect(change?.replyQuote).toMatch(/six/);
+    expect(state.project.findings.find(f=>f.unit==='pages')?.value).toMatch(/6 pages/);
+    expect(state.project.decisions[change!.linkedFindingId!]?.acceptState).not.toBe('Accepted');
+    const restored = validateAndParseImport(serializePublicProject({...state.project,replyChanges:state.replyChanges}));
+    expect(restored.ok,restored.error).toBe(true);
+  });
+  it('does not turn an increment into an absolute replacement', () => {
+    const state = reviewReply('Please add two more pages.',base);
+    expect(state.project.findings.find(f=>f.unit==='pages')?.findingRevision).toBe(1);
+  });
+});
+
 function reviewReply(replyText: string, request = site) {
   let state = appReducer(createInitialState(), {type:'SET_DRAFT_TEXT', text:request});
   state = appReducer(state, {type:'REVIEW_INPUT'});
@@ -241,5 +279,16 @@ describe('independent changes in client replies', () => {
     expect(loaded.project.decisions[gallery.findingId]?.acceptState).toBe('Pending');
     expect(loaded.project.decisions[gallery.findingId]?.agreementState).toBe('Unverified');
     expect(formatChecklist(loaded.project)).not.toMatch(/Stripe/i);
+  });
+
+  it.each([
+    'Make it 6 pages maybe.',
+    'Change five pages to six, probably.',
+    'Make it 6 pages for now, maybe 8 later.',
+  ])('keeps ambiguous trailing page-count reply as conflict without confirming: %s', (reply) => {
+    const res = reviewReply(reply, 'Build a 5-page website.');
+    expect(res.replyChanges.some(c => c.field === 'launchScope' && c.kind === 'conflict')).toBe(true);
+    expect(res.project.findings.some(f => f.field === 'launchScope' && f.evidenceStatus === 'Unclear' && f.evidence.some(e => e.quote.includes(reply)))).toBe(true);
+    expect(res.project.findings.some(f => /6 pages requested/i.test(f.value))).toBe(false);
   });
 });

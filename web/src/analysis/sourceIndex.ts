@@ -256,6 +256,7 @@ function findSentenceBreakEnd(
     return end;
   }
 
+  if (ch === '।' || ch === '॥') return punctIndex + 1;
   if (ch !== '.' && ch !== '!' && ch !== '?') {
     return null;
   }

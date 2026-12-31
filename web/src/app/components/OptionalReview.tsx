@@ -128,7 +128,7 @@ export function OptionalReview({project, api, onAdd, reviewKey, cache}: Props) {
     </button>}
     {ready && <>
       <label className="field-group">{t.passage}
-        <select className="editor-input" value={clauseId} onChange={e=>{
+        <select className="editor-input" style={{height:"auto", minHeight:"44px",maxHeight:"3.5rem",maxWidth:"100%"}} value={clauseId} onChange={e=>{
           const clause = project.clauses.find(c => c.clauseId === e.target.value);
           setClauseId(e.target.value);
           reset(maskContact(clause?.text ?? ''));

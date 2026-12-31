@@ -29,6 +29,14 @@ function parse(text:string, raw:unknown[]) {
 }
 const gap = row({note:'Reference pitch',status:'missing',question});
 describe('Full request analysis',()=>{
+  it('keeps regional negation and conditional fragments open even with an explicit AI label',()=>{
+    for(const [text,quote] of [['लॉगिन नको आहे.','लॉगिन'],['अगर मंजूरी मिले तो भुगतान जोड़ें।','भुगतान']] as const){
+      const item=parse(text,[row({quote,start:text.indexOf(quote),end:text.indexOf(quote)+quote.length,note:quote})])[0]!;
+      expect(item.finding.evidenceStatus).toBe('Unclear');
+      expect(item.finding.kind).not.toBe('deliverable');
+      expect(item.decision?.suggestedQuestion).not.toMatch(/[a-z]/i);
+    }
+  });
   afterEach(()=>vi.unstubAllGlobals());
   it('protects client materials from repeated sourcing questions and incorrect task ownership', () => {
     const quote='Our team will share copy and photographs';

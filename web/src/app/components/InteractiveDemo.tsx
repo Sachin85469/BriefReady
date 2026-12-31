@@ -1,3 +1,4 @@
+import {demos} from '../i18n/examples';
 import { SAMPLE_SOURCE } from '../../contracts';
 import { analyzeRequest } from '../../analysis/extractors';
 import { toQuestionDecisions } from '../../questions/adapter';
@@ -101,6 +102,8 @@ export function InteractiveDemo({
   onPlayingChange,
 }: InteractiveDemoProps) {
   const { t, language } = useLanguage();
+  const demo = language==='en' ? null : demos[language];
+  const typingText = demo?.clauses.join(' ') ?? DEMO_TYPING_TEXT;
   const [stage, setStage] = useState<StageNumber>(3);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isPausedMidRun, setIsPausedMidRun] = useState<boolean>(false);
@@ -184,15 +187,15 @@ export function InteractiveDemo({
 
   useEffect(() => {
     if (!isPlaying || stage !== 1) return;
-    if (typedCount >= DEMO_TYPING_TEXT.length) {
+    if (typedCount >= typingText.length) {
       const pause = window.setTimeout(() => setStage(2), 450);
       return () => window.clearTimeout(pause);
     }
     const timer = window.setTimeout(() => {
-      setTypedCount((count) => Math.min(DEMO_TYPING_TEXT.length, count + 5));
+      setTypedCount((count) => Math.min(typingText.length, count + 5));
     }, 24);
     return () => window.clearTimeout(timer);
-  }, [isPlaying, stage, typedCount]);
+  }, [isPlaying, stage, typedCount, typingText]);
 
   useEffect(() => {
     if (!isPlaying || stage !== 2) return;
@@ -260,7 +263,7 @@ export function InteractiveDemo({
   const isTyping =
     (isPlaying || (isPausedMidRun && stage === 1)) &&
     stage === 1 &&
-    typedCount < DEMO_TYPING_TEXT.length;
+    typedCount < typingText.length;
   const showHighlights = stage >= 2;
   const showBrief = stage === 3;
   const inkColor = TONE_INK[detail.tone] ?? '#3048D8';
@@ -370,16 +373,16 @@ export function InteractiveDemo({
 
         {isTyping ? (
           <p className="ed-doc__message ed-doc__typing">
-            {DEMO_TYPING_TEXT.slice(0, typedCount)}
+            {typingText.slice(0, typedCount)}
             {isPlaying && <span className="typing-cursor" aria-hidden="true" />}
           </p>
         ) : (
           <div key={stage} className="ed-doc__message ed-doc__stage-swap">
             <p>
-              {analysis.clauses.map(c => {
+              {analysis.clauses.map((c,index) => {
                 const hits = rows.filter(r => r.evidence.clauseId === c.clauseId);
                 const row = hits.find(r => r.id === activePhrase) ?? hits[0];
-                if (!row) return <span key={c.clauseId}>{c.text} </span>;
+                if (!row) return <span key={c.clauseId}>{demo?.clauses[index] ?? c.text} </span>;
                 const marker = row.tone === 'excluded' ? 'excl-mark' :
                   row.tone === 'unclear' ? 'wavy-amber' : 'marker-yellow marker-yellow--anim';
                 return <span key={c.clauseId}>
@@ -388,7 +391,7 @@ export function InteractiveDemo({
                     aria-pressed={showHighlights && row.id === activePhrase}
                     className={'phrase-btn' + (row.id === activePhrase && showHighlights ? ' is-active' : '')}
                     onClick={() => handleSelectPhrase(row.id)}>
-                    <span className={showHighlights ? marker : undefined}>{c.text}</span>
+                    <span className={showHighlights ? marker : undefined}>{demo?.clauses[index] ?? c.text}</span>
                   </button>{' '}
                 </span>;
               })}
@@ -449,7 +452,7 @@ export function InteractiveDemo({
           >
             {t.status[detail.tone]}
           </span>
-          <span className="ed-doc__trace">{detail.note}</span>
+          <span className="ed-doc__trace">{demo?.notes[rows.findIndex(r=>r.id===detail.id)] ?? detail.note}</span>
         </div>
       </div>
 
