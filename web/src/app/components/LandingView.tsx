@@ -244,44 +244,28 @@ export function LandingView({
           </div>
 
           <div className="story-stack">
-          <div className="folio-art" aria-hidden="true">
-            <svg viewBox="0 0 600 630" preserveAspectRatio="none">
-              <defs>
-                <linearGradient id="folio-sky" x1="0" y1="0" x2=".55" y2="1">
-                  <stop stopColor="#6f92ee" />
-                  <stop offset=".49" stopColor="#94d9f5" />
-                  <stop offset="1" stopColor="#779cf1" />
-                </linearGradient>
-                <radialGradient id="folio-light">
-                  <stop stopColor="#e4f5ff" stopOpacity=".8" />
-                  <stop offset="1" stopColor="#e4f5ff" stopOpacity="0" />
-                </radialGradient>
-                <radialGradient id="folio-lilac">
-                  <stop stopColor="#b695f4" />
-                  <stop offset="1" stopColor="#ad91f2" stopOpacity="0" />
-                </radialGradient>
-              </defs>
-              <rect width="600" height="630" fill="url(#folio-sky)" />
-              <ellipse cx="558" cy="439" rx="265" ry="187" fill="url(#folio-lilac)" />
-              <ellipse cx="352" cy="7" rx="151" ry="200" fill="url(#folio-light)" />
-              <ellipse cx="552" cy="258" rx="180" ry="89" fill="url(#folio-light)" opacity=".58" />
-              <g className="folio-fold">
-                <circle cx="95" cy="-38" r="315" fill="white" opacity=".16" />
-                <circle cx="95" cy="-38" r="520" fill="none" stroke="white" strokeOpacity=".2" strokeWidth="108" />
-                <g fill="none" stroke="white" strokeOpacity=".25" strokeWidth="1.6">
-                  <circle cx="95" cy="-38" r="129" />
-                  <circle cx="95" cy="-38" r="464" />
-                  <circle cx="95" cy="-38" r="574" />
-                  <circle cx="650" cy="545" r="183" />
+            <div className="folio-art" aria-hidden="true">
+              <svg viewBox="0 0 600 630" preserveAspectRatio="none">
+                <g className="folio-fold">
+                  <path fill="#fff" opacity=".1" d="M-200 208 Q160 214 381 -200 H-200Z" />
+                  <path fill="#11275e" opacity=".34" d="M-200 800 Q540 640 790 138 V900 H-200Z" />
+                  <g fill="none" stroke="#fff" strokeOpacity=".32">
+                    {Array.from({ length: 13 }, (_, i) => (
+                      <path
+                        key={i}
+                        vectorEffect="non-scaling-stroke"
+                        d={`M${75 + 21 * i} -115 Q${660 + 3 * i} 66 ${462 + 20 * i} 541 T835 780`}
+                      />
+                    ))}
+                  </g>
                 </g>
-              </g>
-            </svg>
-          </div>
-          <InteractiveDemo
-            playTrigger={playTrigger}
-            onOpenExample={() => onSelectExample(EXAMPLE_LIBRARY[0]!)}
-            onPlayingChange={setIsDemoPlaying}
-          />
+              </svg>
+            </div>
+            <InteractiveDemo
+              playTrigger={playTrigger}
+              onOpenExample={() => onSelectExample(EXAMPLE_LIBRARY[0]!)}
+              onPlayingChange={setIsDemoPlaying}
+            />
           </div>
         </div>
       </section>

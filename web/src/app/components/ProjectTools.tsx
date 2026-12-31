@@ -1,5 +1,5 @@
 import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
-import {BookOpen,Settings2,Undo2,X} from 'lucide-react';
+import {BookOpen,Settings2,Undo2,X,Search,Pencil} from 'lucide-react';
 import {useLanguage} from '../i18n';
 import {ManageShare} from './ClientLink';
 import {defaults,usePreferences,type Mode,type Preferences} from '../preferences';
@@ -103,6 +103,7 @@ function Options({tab,demo=false}:{tab:'profile'|'settings';demo?:boolean}){
   </div>
   {([['mask',tr('Mask contacts in the export editor','निर्यात में संपर्क छिपाएँ','निर्यातीमध्ये संपर्क लपवा')],['includeOriginal',tr('Include original request in the export editor','निर्यात में मूल अनुरोध जोड़ें','निर्यातीमध्ये मूळ विनंती जोडा')],['reduced',tr('Reduce motion beyond device settings','गतिविधि कम करें','हालचाल कमी करा')]] as const).map(([k,label])=>
     <label key={k}><input type="checkbox" checked={form[k]} onChange={e=>field(k,e.target.checked)}/> {label}</label>)}
+   <label><input type="checkbox" checked={form.largeText} onChange={e=>field('largeText',e.target.checked)}/> {tr('Larger text for requests, quotes and briefs','अनुरोध, उद्धरण और ब्रीफ़ का पाठ बड़ा करें','विनंती, उद्धरणे आणि ब्रीफ मोठ्या अक्षरांत दाखवा')}</label>
    <p>{tr('Existing text and source quotes stay in their original language. Check each export before sharing.','मौजूदा सामग्री व उद्धरण अपनी भाषा में रहते हैं। साझा करने से पहले जाँचें।','मजकूर व संदर्भ मूळ भाषेत राहतात. शेअर करण्यापूर्वी तपासा.')}</p>
   </>}
   </div>
@@ -150,10 +151,50 @@ function Difference({previous,current}:{previous:Project;current:Project}){
  </div>
 }
 
+function SavedVersion({file,current,invalid,load,rename,remove}:{
+ file:FileEntry;current:Project;invalid:string;load:(file:FileEntry)=>void;
+ rename:(file:FileEntry,name:string)=>boolean;remove:(file:FileEntry)=>void;
+}){
+ const {language}=useLanguage(),tr=useText();
+ const [expanded,expand]=useState(false),[draft,edit]=useState<string|null>(null);
+ const renameButton=useRef<HTMLButtonElement>(null);
+ const finish=()=>{
+   edit(null);
+   requestAnimationFrame(()=>renameButton.current?.focus({preventScroll:true}));
+ };
+ return <details className="saved-version" onToggle={e=>{
+   expand(e.currentTarget.open);
+   if(!e.currentTarget.open)edit(null);
+ }}>
+   <summary><strong>{file.name}</strong> <time dateTime={file.at}>{new Date(file.at).toLocaleString(language,{dateStyle:'medium',timeStyle:'short'})}</time></summary>
+   {expanded && <>
+     {draft===null?<div className="studio-actions">
+       <button type="button" onClick={()=>load(file)}>{tr('Open version','संस्करण खोलें','आवृत्ती उघडा')}</button>
+       <button type="button" ref={renameButton} onClick={()=>edit(file.name)}><Pencil size={14} aria-hidden/>{tr('Rename','नाम बदलें','नाव बदला')}</button>
+       <button className="delete-version" type="button" onClick={()=>remove(file)}>{tr('Delete version','संस्करण मिटाएँ','आवृत्ती मिटवा')}</button>
+     </div>:<form className="studio-actions" onSubmit={e=>{
+       e.preventDefault();
+       if(draft.trim() && rename(file,draft.trim()))finish();
+     }} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();finish()}}}>
+       <label>{tr('New version name','संस्करण का नया नाम','आवृत्तीचे नवे नाव')}
+         <input autoFocus autoComplete="off" required maxLength={80} value={draft} onChange={e=>edit(e.target.value)}/>
+       </label>
+       <button type="submit" disabled={!draft.trim()||draft.trim()===file.name}>{tr('Save name','नाम सहेजें','नाव जतन करा')}</button>
+       <button type="button" onClick={finish}>{tr('Cancel','रद्द करें','रद्द करा')}</button>
+     </form>}
+     <Version data={file.data} current={current} invalid={invalid}/>
+   </>}
+ </details>
+}
+
 function Library({record:{past,current:s},dispatch,intake,change,close}:Props & {close:()=>void}){
  const {language}=useLanguage();
  const tr=useText();
  const [name,title]=useState(''),[files,list]=useState<FileEntry[]>([]),[feedback,msg]=useState('');
+ const [query,search]=useState(''),[sort,order]=useState('recent');
+ const term=query.trim().normalize().toLocaleLowerCase(language);
+ const matches=files.filter(f=>f.name.normalize().toLocaleLowerCase(language).includes(term));
+ if(sort==='name')matches.sort((a,b)=>a.name.localeCompare(b.name,language,{numeric:true,sensitivity:'base'}));
  const unavailable=tr('Cannot access browser storage. Use project files in Privacy.','ब्राउज़र में सहेजना संभव नहीं। गोपनीयता में फ़ाइल सहेजें।','ब्राउझर साठा उपलब्ध नाही. गोपनीयतेत फाइल जतन करा.');
  const invalid=tr('This version could not be validated. Your draft is unchanged.','संस्करण की जाँच विफल। मसौदा सुरक्षित है।','आवृत्ती वैध नाही. मसुदा सुरक्षित आहे.');
  const replace=tr('Replace this project, including any private notes and unsaved edits? Save important work first.','निजी नोट और अधूरे बदलाव सहित यह प्रोजेक्ट बदलें? ज़रूरी काम पहले सहेजें।','खाजगी नोंदी व अपूर्ण बदलांसह प्रकल्प बदलायचा? आधी आवश्यक काम जतन करा.');
@@ -167,11 +208,40 @@ function Library({record:{past,current:s},dispatch,intake,change,close}:Props & 
    if(!validateAndParseImport(data).ok){msg(invalid);return}
    const id=key+crypto.randomUUID();
    localStorage.setItem(id,JSON.stringify({name:name.trim(),data,at:new Date().toISOString(),intake}));
+   title('');search('');order('recent');
    msg(tr('Version saved in this browser','संस्करण ब्राउज़र में सहेजा','आवृत्ती ब्राउझरमध्ये जतन केली'));refresh();
   }catch{msg(unavailable)}
  }
  const cancel=()=>hasWorkToProtect(s)&&!window.confirm(replace);
+ // Another tab may have renamed or deleted a version since this dialog opened.
+ function checkFile(file:FileEntry){
+   const raw=localStorage.getItem(file.id);
+   let saved:Record<string,unknown>|null=null;
+   try{saved=raw?JSON.parse(raw):null;}catch{saved=null;}
+   if(saved?.name===file.name && saved.at===file.at && saved.data===file.data)return saved;
+   refresh();
+   msg(tr('Saved versions changed in another tab. Check the refreshed list.','दूसरे टैब में बदलाव हुआ। नई सूची जाँचें।','दुसऱ्या टॅबमध्ये बदल झाला. अद्ययावत यादी तपासा.'));
+   return null;
+ }
+ function rename(file:FileEntry,next:string){
+   try{
+     const saved=checkFile(file);
+     if(!saved)return false;
+     localStorage.setItem(file.id,JSON.stringify({...saved,name:next}));
+     search('');refresh();
+     msg(tr('Version renamed','संस्करण का नाम बदला','आवृत्तीचे नाव बदलले'));
+     return true;
+   }catch{msg(unavailable);return false}
+ }
+ function remove(file:FileEntry){
+   if(!confirm(tr('Permanently delete this saved version?','यह संस्करण मिटाएँ?','ही आवृत्ती मिटवायची?')))return;
+   try{
+     if(!checkFile(file))return;
+     localStorage.removeItem(file.id);msg('');refresh();
+   }catch{msg(unavailable)}
+ }
  function load(file:FileEntry){
+   try{if(!checkFile(file))return}catch{msg(unavailable);return}
    const result=validateAndParseImport(file.data);
    if(!result.ok || !result.project?.activeRequest){msg(invalid);return}
    if(cancel())return;
@@ -181,8 +251,7 @@ function Library({record:{past,current:s},dispatch,intake,change,close}:Props & 
    close();
  }
  const current=s.project;
- return <section className="studio-content">
-   <ManageShare lang={language}/>
+ return <section className="studio-content brief-library">
    <div className="studio-actions"><button className="btn btn-primary" onClick={()=>{
      if(cancel())return;
      dispatch({type:'REQUEST_RESET'});if(hasWorkToProtect(s))dispatch({type:'CONFIRM_PENDING_ACTION'});
@@ -195,16 +264,22 @@ function Library({record:{past,current:s},dispatch,intake,change,close}:Props & 
    </form>:<p>{tr('Review the request and any edited reply before saving a version.','संस्करण सहेजने से पहले अनुरोध और बदले जवाब की समीक्षा करें।','आवृत्ती जतन करण्यापूर्वी विनंती आणि बदललेले उत्तर तपासा.')}</p>}
    <div role="status">{feedback}</div>
    <h3>{tr('Saved on this device','इस डिवाइस पर सहेजे','या उपकरणावर जतन केलेले')} · {files.length}</h3>
-   {files.map(f=><details key={f.id}><summary>{f.name} · {new Date(f.at).toLocaleString()}</summary>
-    <div className="studio-actions">
-     <button type="button" onClick={()=>load(f)}>{tr('Open version','संस्करण खोलें','आवृत्ती उघडा')}</button>
-     <button type="button" onClick={()=>{
-       if(!confirm(tr('Permanently delete this saved version?','यह संस्करण मिटाएँ?','ही आवृत्ती मिटवायची?')))return;
-       try{localStorage.removeItem(f.id);msg('');refresh()}catch{msg(unavailable)}
-     }}>{tr('Delete version','संस्करण मिटाएँ','आवृत्ती मिटवा')}</button>
-    </div>
-    <Version data={f.data} current={current} invalid={invalid}/>
-   </details>)}
+   {!!files.length && <div className="library-find">
+     <label><Search size={16} aria-hidden/>{tr('Find by name','नाम से खोजें','नावाने शोधा')}
+       <input type="search" autoComplete="off" value={query} onChange={e=>search(e.target.value)}/>
+     </label>
+     <label>{tr('Sort by','क्रम','क्रमवारी')}
+       <select value={sort} onChange={e=>order(e.target.value)}>
+         <option value="recent">{tr('Newest first','सबसे नया पहले','नवीन आधी')}</option>
+         <option value="name">{tr('Name','नाम','नाव')}</option>
+       </select>
+     </label>
+   </div>}
+   {!!files.length && term && <div role="status">{matches.length
+     ? tr('Matching versions','मिले संस्करण','जुळणाऱ्या आवृत्त्या')+' · '+matches.length
+     : tr('No names match. Try a shorter search.','कोई नाम नहीं मिला। कम अक्षर लिखें।','नाव सापडले नाही. कमी अक्षरे वापरा.')}</div>}
+   {matches.map(f=><SavedVersion key={f.id} file={f} current={current} invalid={invalid} load={load} rename={rename} remove={remove}/>)}
+   <ManageShare lang={language}/>
    <h3>{tr('History in this tab','इस टैब का इतिहास','या टॅबचा इतिहास')} · {past.length}</h3>
    <p>{tr('Up to 20 recent decisions. Restoring rolls back later edits. Copied and sent records stay unchanged.','पिछले 20 निर्णय। पहले का निर्णय लौटाने से बाद के बदलाव हटेंगे। कॉपी और भेजे रिकॉर्ड सुरक्षित रहेंगे।','शेवटचे २० निर्णय. आधीचे परत आणल्यास नंतरचे बदल काढले जातील. प्रती व पाठवल्याची नोंद कायम राहील.')}</p>
    {[...past].reverse().map((entry,i)=><details key={past.length-i}>

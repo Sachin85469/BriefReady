@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useTabInk } from '../hooks/useMotion';
 import {
   AlertCircle,
   Check,
@@ -112,6 +113,7 @@ export function OutputPreviewPanel({
   const localCopy = OUTPUT_STATUS_COPY[language];
 
   const [activeTab, setActiveTab] = useState<OutputTab>(initialTab);
+  const outputTabs = useTabInk<HTMLDivElement>(activeTab);
   const [printFailed,setPrintFailed]=useState(false);
   const [printLabel,printHint,printError]=printLabels[language];
   const [nonBriefStatus, setNonBriefStatus] = useState<
@@ -394,7 +396,7 @@ export function OutputPreviewPanel({
       </div>
 
       <section className="ws-surface workspace-stack">
-        <div className="output-tabs" role="tablist" aria-label={tx.outputsHeading}>
+        <div ref={outputTabs} className="output-tabs" role="tablist" aria-label={tx.outputsHeading}>
           {TAB_ORDER.map((tab) => {
             const label =
               tab === 'brief'
@@ -419,7 +421,7 @@ export function OutputPreviewPanel({
                 onClick={() => setActiveTab(tab)}
                 onKeyDown={(event) => handleTabKeyDown(event, tab)}
               >
-                {label}
+                {label}<span className="tab-ink" aria-hidden="true" />
               </button>
             );
           })}

@@ -121,6 +121,7 @@ function readFileBytes(file: File): Promise<ArrayBuffer> {
 }
 
 interface PrivacyPanelProps {
+  readonly children?: React.ReactNode;
   readonly state: AppState;
   readonly reviewApi?: ReviewApiAdapter;
   readonly passageReview?: RefObject<PassageReview | null>;
@@ -133,6 +134,7 @@ interface PrivacyPanelProps {
 }
 
 export function PrivacyPanel({
+  children,
   state,
   reviewApi, onAdd, passageReview,
   recoveryAdapter,
@@ -305,6 +307,7 @@ export function PrivacyPanel({
         </div>
       )}
 
+      {children}
       <div className="privacy-split-grid">
       {reviewApi?.available && onAdd ? (
         unreviewed ?

@@ -4,10 +4,10 @@ export type Mode='client'|'own';
 export type Preferences={
   profile:{name:string;role:string;business:string;email:string;phone:string};
   mode:Mode; copyFormat:'plain'|'markdown'|'whatsapp'; clientLanguage:'auto'|'en'|'hi'|'mr';
-  mask:boolean; includeOriginal:boolean; reduced:boolean;
+  mask:boolean; includeOriginal:boolean; reduced:boolean; largeText:boolean;
 };
 export const defaults:Preferences={profile:{name:'',role:'',business:'',email:'',phone:''},mode:'client',
-  copyFormat:'plain',clientLanguage:'auto',mask:true,includeOriginal:false,reduced:false};
+  copyFormat:'plain',clientLanguage:'auto',mask:true,includeOriginal:false,reduced:false,largeText:false};
 const key='briefready:preferences:v1';
 function loadPreferences(){
   try{
@@ -22,19 +22,27 @@ function loadPreferences(){
     prefs.mask=obj.mask!==false;
     prefs.includeOriginal=obj.includeOriginal===true;
     prefs.reduced=obj.reduced===true;
+    prefs.largeText=obj.largeText===true;
     return prefs;
   }catch{return defaults}
 }
 const Context=createContext({prefs:defaults, update:(_next:Partial<Preferences>,_remove=false):boolean=>false});
 export const usePreferences=()=>useContext(Context);
 export function PreferencesProvider({children,demo=false}:{children:ReactNode;demo?:boolean}){
+  const parent=usePreferences();
   const [prefs,set]=useState(()=>demo?defaults:loadPreferences());
   useLayoutEffect(()=>{
     if(demo)return;
     document.documentElement.toggleAttribute('data-quiet',prefs.reduced);
-    return ()=>document.documentElement.removeAttribute('data-quiet');
-  },[prefs.reduced,demo]);
-  return <Context.Provider value={{prefs,update:(patch,remove=false)=>{
+    document.documentElement.toggleAttribute('data-large-reading',prefs.largeText);
+    return ()=>{
+      document.documentElement.removeAttribute('data-quiet');
+      document.documentElement.removeAttribute('data-large-reading');
+    };
+  },[prefs.reduced,prefs.largeText,demo]);
+  // Pass only the accessibility settings into the fictional tour.
+  const visible=demo?{...defaults,reduced:parent.prefs.reduced,largeText:parent.prefs.largeText}:prefs;
+  return <Context.Provider value={{prefs:visible,update:(patch,remove=false)=>{
     if(demo)return false;
     const next=remove?defaults:{...prefs,...patch};
     try{

@@ -3,7 +3,7 @@ import {initHistory,withHistory} from './state/history';
 import {PreferencesProvider,usePreferences} from './preferences';
 import {Studio,type Intake} from './components/ProjectTools';
 import { useTabBackup } from './hooks/useTabBackup';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { SAMPLE_REQUEST_TEXT, SAMPLE_SOURCE, type Project } from '../contracts';
 import type { ExampleRequestItem } from './data/exampleLibrary';
 import type { TeamAdapters } from './integration/adapters';
@@ -24,6 +24,17 @@ import { LandingView } from './components/LandingView';
 import { SiteHeader } from './components/SiteHeader';
 import { WorkspaceView } from './components/WorkspaceView';
 import { TourHost, type TourScene } from './components/ProductTour';
+
+function focusSection(id:string) {
+  const section = document.getElementById(id);
+  if (!section) return;
+  const heading = section.querySelector('h2');
+  if (heading) {
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+  }
+  section.scrollIntoView({behavior:scrollBehavior(),block:'start'});
+}
 
 interface AppProps {
   /** Optional adapter bundle for UI6 integration testing or real teammate modules. */
@@ -135,7 +146,7 @@ function AppShell({ adapters, tour }: { readonly adapters: TeamAdapters; tour?: 
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [state]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tour) return;
     document.title =
       state.activeView === 'landing'
@@ -146,9 +157,7 @@ function AppShell({ adapters, tour }: { readonly adapters: TeamAdapters; tour?: 
       const targetId = pendingSectionRef.current;
       pendingSectionRef.current = null;
       window.requestAnimationFrame(() => {
-        document
-          .getElementById(targetId)
-          ?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+        focusSection(targetId);
       });
       previousView.current = state.activeView;
       return;
@@ -156,7 +165,12 @@ function AppShell({ adapters, tour }: { readonly adapters: TeamAdapters; tour?: 
 
     if (previousView.current !== state.activeView) {
       previousView.current = state.activeView;
-      document.getElementById('main-heading')?.focus();
+      // Start a new screen at its navigation instead of scrolling the new
+      // document from the previous screen's offset to a centred heading.
+      if (window.scrollY && state.activeView === 'workspace') {
+        window.scrollTo({top:0,behavior:'instant'});
+      }
+      document.getElementById('main-heading')?.focus({preventScroll:true});
     }
   }, [state.activeView, t.htmlTitleLanding, t.htmlTitleWorkspace]);
 
@@ -166,9 +180,7 @@ function AppShell({ adapters, tour }: { readonly adapters: TeamAdapters; tour?: 
       dispatch({ type: 'NAVIGATE_VIEW', view: 'landing' });
       return;
     }
-    document
-      .getElementById(sectionId)
-      ?.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
+    focusSection(sectionId);
   };
 
   // Keep Kalpak's controlled QuestionPanel reconciled after edits, acceptances, or replies.

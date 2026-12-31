@@ -6,6 +6,8 @@ import { rankQuestions } from '../../questions/rankQuestions';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react';
 import { useLanguage } from '../i18n';
+import { usePrefersReducedMotion } from '../hooks/useAutoplay';
+import { useTabInk } from '../hooks/useMotion';
 
 interface InteractiveDemoProps {
   readonly playTrigger: number;
@@ -85,13 +87,6 @@ function buildArrowGeometry(width: number, sx: number, ex: number): ArrowGeometr
   };
 }
 
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || !window.matchMedia) {
-    return false;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 /**
  * Single continuous editorial document panel combining the annotated client message,
  * connected royal-blue ink clarification arrow, and evidence-linked structured brief.
@@ -102,9 +97,11 @@ export function InteractiveDemo({
   onPlayingChange,
 }: InteractiveDemoProps) {
   const { t, language } = useLanguage();
+  const reducedMotion = usePrefersReducedMotion();
   const demo = language==='en' ? null : demos[language];
   const typingText = demo?.clauses.join(' ') ?? DEMO_TYPING_TEXT;
   const [stage, setStage] = useState<StageNumber>(3);
+  const stageTabs = useTabInk<HTMLDivElement>(stage);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isPausedMidRun, setIsPausedMidRun] = useState<boolean>(false);
   const [typedCount, setTypedCount] = useState<number>(DEMO_TYPING_TEXT.length);
@@ -155,23 +152,16 @@ export function InteractiveDemo({
   }, [isPlaying, onPlayingChange]);
 
   useEffect(() => {
-    if ((!isPlaying && !isPausedMidRun) || !window.matchMedia) return;
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const settle = () => {
-      if (!media.matches) return;
-      setIsPlaying(false);
-      setIsPausedMidRun(false);
-      setTypedCount(DEMO_TYPING_TEXT.length);
-      setStage(3);
-    };
-    settle();
-    media.addEventListener?.('change', settle);
-    return () => media.removeEventListener?.('change', settle);
-  }, [isPlaying, isPausedMidRun]);
+    if (!reducedMotion || (!isPlaying && !isPausedMidRun)) return;
+    setIsPlaying(false);
+    setIsPausedMidRun(false);
+    setTypedCount(typingText.length);
+    setStage(3);
+  }, [isPlaying, isPausedMidRun, reducedMotion, typingText]);
 
   useEffect(() => {
     if (playTrigger === 0) return;
-    if (prefersReducedMotion()) {
+    if (reducedMotion) {
       setStage(3);
       setActivePhrase(initial.id);
       setTypedCount(DEMO_TYPING_TEXT.length);
@@ -235,7 +225,7 @@ export function InteractiveDemo({
       setIsPlaying(true);
       return;
     }
-    if (prefersReducedMotion()) {
+    if (reducedMotion) {
       setStage(3);
       setActivePhrase(initial.id);
       return;
@@ -247,7 +237,7 @@ export function InteractiveDemo({
   };
 
   const handleReplay = () => {
-    if (prefersReducedMotion()) {
+    if (reducedMotion) {
       setStage(3);
       setActivePhrase(initial.id);
       setIsPlaying(false);
@@ -276,20 +266,24 @@ export function InteractiveDemo({
   useLayoutEffect(() => {
     if (isTyping) return;
     measureArrow();
-  }, [isTyping, stage, activePhrase, measureArrow]);
+  }, [isTyping, stage, activePhrase, language, measureArrow]);
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !connectorRef.current) return;
     const ro = new ResizeObserver(() => measureArrow());
     ro.observe(connectorRef.current);
+    if (noteRef.current) ro.observe(noteRef.current);
+    const phrase = activeClauseId && phraseBtnRefs.current[activeClauseId];
+    if (phrase) ro.observe(phrase);
     return () => ro.disconnect();
-  }, [measureArrow]);
+  }, [measureArrow, activeClauseId, stage, isTyping, language]);
 
   return (
     <div id="product-demo" className="ed-doc" aria-label={t.demo.ariaLabel}>
       {/* Unified Panel Top Bar: Stage Controls + Play / Pause / Resume / Replay */}
       <div className="ed-doc__bar">
         <div
+          ref={stageTabs}
           className="ed-doc__stages"
           role="tablist"
           aria-label={t.demo.stagesAria}
@@ -315,7 +309,7 @@ export function InteractiveDemo({
             className="ed-stage-pill"
             onClick={() => handleSelectStage(1)}
           >
-            {t.demo.stage1}
+            {t.demo.stage1}<span className="tab-ink" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -325,7 +319,7 @@ export function InteractiveDemo({
             className="ed-stage-pill"
             onClick={() => handleSelectStage(2)}
           >
-            {t.demo.stage2}
+            {t.demo.stage2}<span className="tab-ink" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -335,7 +329,7 @@ export function InteractiveDemo({
             className="ed-stage-pill"
             onClick={() => handleSelectStage(3)}
           >
-            {t.demo.stage5}
+            {t.demo.stage5}<span className="tab-ink" aria-hidden="true" />
           </button>
         </div>
 
@@ -383,15 +377,14 @@ export function InteractiveDemo({
                 const hits = rows.filter(r => r.evidence.clauseId === c.clauseId);
                 const row = hits.find(r => r.id === activePhrase) ?? hits[0];
                 if (!row) return <span key={c.clauseId}>{demo?.clauses[index] ?? c.text} </span>;
-                const marker = row.tone === 'excluded' ? 'excl-mark' :
-                  row.tone === 'unclear' ? 'wavy-amber' : 'marker-yellow marker-yellow--anim';
                 return <span key={c.clauseId}>
                   <button type="button"
                     ref={(el) => { phraseBtnRefs.current[c.clauseId] = el; }}
                     aria-pressed={showHighlights && row.id === activePhrase}
-                    className={'phrase-btn' + (row.id === activePhrase && showHighlights ? ' is-active' : '')}
+                    className="phrase-btn"
+                    data-tone={showHighlights ? row.tone : undefined}
                     onClick={() => handleSelectPhrase(row.id)}>
-                    <span className={showHighlights ? marker : undefined}>{demo?.clauses[index] ?? c.text}</span>
+                    <span>{demo?.clauses[index] ?? c.text}</span>
                   </button>{' '}
                 </span>;
               })}

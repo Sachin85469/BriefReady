@@ -341,6 +341,7 @@ export function PrivacyFaqSection({ onCreateBrief }: PrivacyFaqSectionProps) {
                     id={panelId}
                     role="region"
                     aria-labelledby={btnId}
+                    aria-hidden={!isOpen}
                     className="pf-faq-panel"
                     data-open={isOpen ? 'true' : 'false'}
                   >

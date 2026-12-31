@@ -2,7 +2,6 @@ import {exampleText, regionalHighlights} from '../i18n/examples';
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
@@ -13,6 +12,7 @@ import {
 import { ArrowRight } from 'lucide-react';
 import type { ExampleId, ExampleRequestItem } from '../data/exampleLibrary';
 import { useLanguage } from '../i18n';
+import { useTabInk } from '../hooks/useMotion';
 import {
   AUTOPLAY_LABELS,
   useDocumentVisible,
@@ -25,7 +25,6 @@ import {
   ExampleIllustration,
 } from './ExampleIllustration';
 
-const EXIT_DURATION_MS = 160;
 const DRAW_SETTLE_MS = 1480;
 const ROTATION_INTERVAL_MS = 8000;
 const HOVER_RESUME_DELAY_MS = 2000;
@@ -98,8 +97,6 @@ export function InteractiveExamplesSection({
   const isInView = useViewportActive(sectionRef, 0.18);
 
   const [selectedId, setSelectedId] = useState<ExampleId>(initialItem.id);
-  const [displayedId, setDisplayedId] = useState<ExampleId>(initialItem.id);
-  const [isExiting, setIsExiting] = useState(false);
   const [drawKey, setDrawKey] = useState(0);
   const [rotationKey, setRotationKey] = useState(0);
 
@@ -110,22 +107,14 @@ export function InteractiveExamplesSection({
   const [isFocusWithin, setIsFocusWithin] = useState(false);
   const [animState, setAnimState] = useState<'pending' | 'draw' | 'settled'>('settled');
 
-  const tablistRef = useRef<HTMLDivElement | null>(null);
+  const tablistRef = useTabInk<HTMLDivElement>(selectedId);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const exitTimerRef = useRef<number | null>(null);
   const settleTimerRef = useRef<number | null>(null);
   const hoverResumeTimerRef = useRef<number | null>(null);
   const hasEnteredOnceRef = useRef(false);
 
-  const [indicator, setIndicator] = useState<{
-    left: number;
-    top: number;
-    width: number;
-    ready: boolean;
-  }>({ left: 0, top: 0, width: 0, ready: false });
-
   const displayedExample =
-    examples.find((item) => item.id === displayedId) ?? initialItem;
+    examples.find((item) => item.id === selectedId) ?? initialItem;
   const displayedCopy = t.examples[displayedExample.id];
   const highlightPhrase = language==='en' ? EXAMPLE_HIGHLIGHT_PHRASE[displayedExample.id] :
     regionalHighlights[language][displayedExample.id];
@@ -142,7 +131,6 @@ export function InteractiveExamplesSection({
 
   useEffect(() => {
     return () => {
-      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
       if (settleTimerRef.current !== null) window.clearTimeout(settleTimerRef.current);
       if (hoverResumeTimerRef.current !== null) window.clearTimeout(hoverResumeTimerRef.current);
     };
@@ -162,44 +150,6 @@ export function InteractiveExamplesSection({
     }
   }, [isInView, reducedMotion, scheduleSettle]);
 
-  // Measure gliding royal-blue underline cleanly across columns, rows, resizes, and language switches.
-  const updateIndicator = useCallback(() => {
-    const list = tablistRef.current;
-    const idx = examples.findIndex((item) => item.id === selectedId);
-    const activeTab = idx >= 0 ? tabRefs.current[idx] : null;
-    if (!list || !activeTab) return;
-
-    const listRect = list.getBoundingClientRect();
-    const tabRect = activeTab.getBoundingClientRect();
-    if (tabRect.width === 0) return;
-
-    setIndicator({
-      left: tabRect.left - listRect.left,
-      top: tabRect.bottom - listRect.top - 2,
-      width: tabRect.width,
-      ready: true,
-    });
-  }, [examples, selectedId]);
-
-  useLayoutEffect(() => {
-    updateIndicator();
-  }, [updateIndicator, language]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const handleResize = () => updateIndicator();
-    window.addEventListener('resize', handleResize);
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined' && tablistRef.current) {
-      ro = new ResizeObserver(() => updateIndicator());
-      ro.observe(tablistRef.current);
-    }
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      ro?.disconnect();
-    };
-  }, [updateIndicator]);
-
   const transitionToExample = useCallback(
     (nextId: ExampleId, resetRotation: boolean) => {
       setSelectedId(nextId);
@@ -207,28 +157,15 @@ export function InteractiveExamplesSection({
         setRotationKey((k) => k + 1);
       }
 
-      if (exitTimerRef.current !== null) {
-        window.clearTimeout(exitTimerRef.current);
-        exitTimerRef.current = null;
-      }
-
+      // Change the quote and its workspace action together, even on rapid clicks.
       if (reducedMotion) {
-        setDisplayedId(nextId);
-        setIsExiting(false);
         setAnimState('settled');
         return;
       }
-
-      setIsExiting(true);
-      exitTimerRef.current = window.setTimeout(() => {
-        exitTimerRef.current = null;
-        hasEnteredOnceRef.current = true;
-        setDisplayedId(nextId);
-        setIsExiting(false);
-        setDrawKey((k) => k + 1);
-        setAnimState('draw');
-        scheduleSettle();
-      }, EXIT_DURATION_MS);
+      hasEnteredOnceRef.current = true;
+      setDrawKey((k) => k + 1);
+      setAnimState('draw');
+      scheduleSettle();
     },
     [reducedMotion, scheduleSettle]
   );
@@ -404,26 +341,17 @@ export function InteractiveExamplesSection({
               >
                 <span className="ex2-tab__icon">{renderIcon(item.id)}</span>
                 <span className="ex2-tab__label">{copy?.title ?? item.id}</span>
+                <span className="tab-ink" aria-hidden="true" />
               </button>
             );
           })}
-          {indicator.ready && (
-            <span
-              className="ex2-tab-indicator"
-              aria-hidden="true"
-              style={{
-                width: `${indicator.width}px`,
-                transform: `translate3d(${indicator.left}px, ${indicator.top}px, 0)`,
-              }}
-            />
-          )}
         </div>
 
         <div
           id="ex2-preview-panel"
           role="tabpanel"
           aria-labelledby={`ex-tab-${selectedId}`}
-          className={`ex2-preview${isExiting ? ' is-exiting' : ''}`}
+          className="ex2-preview"
           data-example-id={displayedExample.id}
           data-anim={animState}
           onPointerEnter={handlePreviewPointerEnter}
