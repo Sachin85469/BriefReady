@@ -202,10 +202,10 @@ async function unavailableReview() {
     .selectOption({index:1});
   const masked = await p.locator('#masked-preview-input').inputValue();
   await p.getByRole('checkbox',{name:/age and region/}).check();
-  const permission = p.getByRole('checkbox',{name:/allow one Gemini/});
+  const permission = p.getByRole('checkbox',{name:/allow one AI/});
   await permission.check();
   await click('Review masked passage');
-  await p.getByText(/Gemini review is temporarily unavailable/).waitFor();
+  await p.getByText(/AI review is temporarily unavailable/).waitFor();
   assert.equal(await permission.isChecked(),false);
   assert.equal(await p.getByRole('button',{name:'Review masked passage'}).isDisabled(),true);
   assert.equal(await p.locator('#masked-preview-input').inputValue(),masked);
@@ -244,7 +244,7 @@ async function fullRequestReview() {
       }],
     }});
   });
-  await click('Review full request with Gemini');
+  await click('Review full request with AI');
   const panel=p.locator('.brief-analysis');
   const box=panel.locator('textarea');
   await box.evaluate(el=>el.setSelectionRange(el.value.indexOf('Dana'),el.value.indexOf('Dana')+4));
@@ -262,6 +262,13 @@ async function fullRequestReview() {
   await permission.check();
   await submit.click();
   await panel.getByText(question,{exact:true}).waitFor();
+  await step('Request');
+  await step('Review');
+  await panel.getByText(question,{exact:true}).waitFor();
+  await click('Close AI review');
+  await click('Show AI suggestions');
+  await panel.getByText(question,{exact:true}).waitFor();
+  assert.equal(calls,2, 'Navigation and collapsing must not send another review');
   await fit();
   await click('Apply reviewed items');
   await step('Outputs');
@@ -310,7 +317,7 @@ async function mockReview() {
   assert.ok(!(await p.locator('#masked-preview-input').inputValue()).includes('example.test'));
   await select.selectOption({index:1});
   await fit();
-  const permission = p.getByRole('checkbox',{name:/allow one Gemini/});
+  const permission = p.getByRole('checkbox',{name:/allow one AI/});
   assert.equal(await permission.isDisabled(),true);
   await p.getByRole('checkbox',{name:/age and region/}).check();
   assert.equal(calls,0);
@@ -320,13 +327,25 @@ async function mockReview() {
   assert.equal(await permission.isChecked(),false);
   await permission.check();
   await click('Review masked passage');
+  const suggestion = p.getByRole('button',{name:'Add as unclear',exact:true});
+  await suggestion.waitFor();
+  await step('Request');
+  await step('Privacy');
+  await suggestion.waitFor();
+  assert.match(await p.locator('#masked-preview-input').inputValue(), /fleet pricing/);
+  assert.equal(await permission.isChecked(),false);
+  assert.equal(await p.getByRole('checkbox',{name:/age and region/}).isChecked(),false);
+  assert.equal(await permission.isDisabled(),true);
+  assert.equal(calls,2);
   await click('Add as unclear');
+  await p.getByRole('button',{name:'Check availability'}).waitFor();
+  assert.equal(await suggestion.count(),0);
   await step('Outputs');
   assert.match(await preview('Client brief'), /Which vehicle categories affect the price/);
   assert.doesNotMatch(await preview('Deliverables checklist'), /Which vehicle categories/);
   assert.equal(calls,2);
   await context.close();
-  console.log('PASS simulated Gemini only: masking, opt-in, stale response rejection and human review');
+  console.log('PASS simulated passage review: masking, stale rejection, tab retention without consent, add and invalidate');
 }
 
 async function estimatesAndChanges() {
@@ -358,7 +377,272 @@ async function estimatesAndChanges() {
   console.log('PASS estimates, no false sent baseline, clipboard fallback, stale edits and acknowledgement');
 }
 
+async function delayedReview() {
+  const {p,context,step,click,fit} = await workspace('Please transcribe the interview.',true);
+  const panel = p.locator('.brief-analysis');
+  const question = 'Should timestamps be included?';
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  await p.route(api + '/review', async route => {
+    calls++;
+    const body = route.request().postDataJSON();
+    const quote = 'interview', start = body.clauses[0].text.indexOf(quote);
+    await gate;
+    await route.fulfill({json:{request_id:body.request_id,draft_revision:body.draft_revision,
+      mask_revision:body.mask_revision,source_revision:body.source_revision,status:'ok',simulated:false,
+      store:false,requires_human_review:true,rejected_count:0,suggestions:[{
+        tool_name:'check_scope',clause_id:'c1',field:'featureScope',note:'Timestamps',
+        quote,start,end:start+quote.length,kind:'fact',status:'missing',question,release:'unknown',
+        owner:'unknown',requires_human_review:true,
+      }]}});
+  });
+  await click('Review full request with AI');
+  await panel.getByRole('checkbox').first().check();
+  await panel.getByRole('checkbox').nth(1).check();
+  const arrived = p.waitForRequest(api+'/review');
+  await click('Analyze masked request');
+  await arrived;
+  await step('Request');
+  release();
+  await step('Review');
+  await panel.getByText(question,{exact:true}).waitFor();
+  await step('Privacy');
+  const [download] = await Promise.all([p.waitForEvent('download'),click('Save project file')]);
+  const buffer = await readFile(await download.path());
+  assert.ok(!buffer.includes(question),'Unapplied suggestions stay out of saved files');
+  await step('Review');
+  await panel.getByText(question,{exact:true}).waitFor();
+  await step('Request');
+  await p.locator('#client-request-input').fill('Proofread three chapters for our publisher.');
+  await click('Review request');
+  await click('Review full request with AI');
+  assert.equal(await panel.getByText(question).count(),0);
+  assert.equal(await panel.getByRole('checkbox').first().isChecked(),false);
+  assert.equal(await panel.getByRole('checkbox').nth(1).isChecked(),false);
+  assert.match(await panel.locator('textarea').inputValue(),/three chapters/);
+  assert.equal(calls,1);
+  await fit();
+  await context.close();
+  console.log('PASS delayed simulated review, draft-only storage, stale invalidation, fresh consent');
+}
+
+async function evidenceAndRetention() {
+  const text = 'Build a website with five pages. No login at launch. Customers must sign in at launch.';
+  const {p,context,step,click,preview,fit} = await workspace(text);
+  const panel = p.locator('.brief-analysis');
+  const cards = p.locator('.decision-card');
+  const count = await cards.count();
+  let calls = 0;
+  const numberOfGaps = await p.locator('.decision-card--missing').count();
+  assert.ok(numberOfGaps >= 6);
+  await p.route(api + '/review', async route => {
+    calls++;
+    const {request_id,draft_revision,mask_revision,source_revision,clauses} = route.request().postDataJSON();
+    const item = (i,quote,field,note,status,question) => {
+      const start = clauses[i].text.indexOf(quote);
+      return {tool_name:'check_scope',clause_id:'c'+(i+1),field,quote,start,end:start+quote.length,
+        note,kind:'fact',status,question,release:'unknown',owner:'unknown',requires_human_review:true};
+    };
+    return route.fulfill({json:{request_id,draft_revision,mask_revision,source_revision,status:'ok',
+      simulated:false,store:false,requires_human_review:true,rejected_count:0,suggestions:[
+        item(0,'five pages','launchScope','Page count','unclear','How many pages are needed?'),
+        item(1,'No login at launch','accessTiming','User access','conflict','Is login required?'),
+        item(0,'website','budget','Spending limit','missing','What is the maximum project spend?'),
+        item(0,'website','featureScope','Content formats','missing','Which file formats will you supply?'),
+      ]}});
+  });
+  await click('Review full request with AI');
+  await panel.getByRole('checkbox').first().check();
+  await panel.getByRole('checkbox').nth(1).check();
+  await click('Analyze masked request');
+  await panel.getByText('Kept as stated in the request').waitFor();
+  await panel.getByText('Conflict stays open').waitFor();
+  assert.doesNotMatch(await panel.innerText(), /How many pages are needed/);
+  const budget = panel.getByRole('checkbox',{name:/Spending limit/}).first();
+  await budget.check();
+  const replacement = panel.getByRole('checkbox',{name:/Replace Project budget/});
+  assert.equal(await replacement.isChecked(),false);
+  await replacement.check();
+  await panel.getByText(/Replace 1 · Keep/).waitFor();
+  await step('Request');
+  await click('Review request');
+  assert.ok(await replacement.isChecked());
+  await p.locator('header .brand-button').click();
+  await click('Create a brief');
+  assert.ok(await replacement.isChecked(), 'A home visit must keep the same proposal and selection');
+  for (const i of [1,2,0]) {
+    await p.locator('.lang-select__trigger:visible').first().click();
+    await p.getByRole('menuitemradio').nth(i).click();
+    assert.doesNotMatch(await p.locator('body').innerText(),/gemini/i);
+    await fit();
+  }
+  assert.ok(await replacement.isChecked());
+  await budget.uncheck();
+  assert.equal(await replacement.count(),0);
+  await panel.getByText(/Replace 0 · Keep/).waitFor();
+  await click('Apply reviewed items');
+  assert.equal(calls,1);
+  assert.equal(await cards.count(),count+1);
+  assert.equal(await p.locator('.decision-card--missing').count(),numberOfGaps+1);
+  assert.equal(await cards.filter({hasText:'Conflict'}).count(),2);
+  assert.equal(await cards.filter({hasText:'Conflict'}).getByRole('button',{name:/^Accept /}).count(),0);
+  await step('Brief');
+  await p.locator('.brief-box').filter({hasText:'Conflict'}).getByText(/Customers must sign in/).waitFor();
+  await step('Outputs');
+  const brief = await preview('Client brief');
+  assert.match(brief,/5 pages/);
+  assert.match(brief,/conflict to resolve/i);
+  assert.doesNotMatch(await preview('Deliverables checklist'), /login|sign in|pages/i);
+  await context.close();
+  console.log('PASS simulated AI evidence checks, conflict display, explicit replacements, tab and language changes');
+}
+
+async function projectBoundaries() {
+  const {p,context,click,step,preview,saveReply} = await workspace('Please build a multilingual website for a community garden. Include an event calendar and volunteer signup form, but no online payments. We will provide the copy and photos. We need it by 30 June and have a budget of ₹45,000.');
+  await step('Outputs');
+  const brief = await preview('Client brief');
+  assert.match(brief,/multilingual website/i);
+  assert.match(brief,/Image licences/);
+  assert.doesNotMatch(brief,/Images sourcing and licences/);
+  await click('Copy text');
+  await p.waitForFunction(text=>navigator.clipboard.readText().then(v=>v.replace(/\r\n/g,'\n')===text),brief);
+  await click('Mark brief as sent');
+  await click('Mark as sent');
+  await saveReply('Keep the original plan.');
+  await p.locator('#private-notes-input').fill(marker);
+  await step('Request');
+  const input = p.locator('#client-request-input');
+  const revised = 'Please build a five-page website for a local chess club. We need member login, but please do not include login in the first release. Provide English and Hindi versions. Our team will supply photographs. Launch no later than 1 September; budget is not decided yet.';
+  await input.fill(revised);
+  await step('Outputs');
+  assert.equal(await p.locator('#output-preview-textarea').count(),0);
+  await click('Restore previous request');
+  assert.equal(await preview('Client brief'),brief);
+  await step('Reply');
+  assert.equal(await p.locator('#private-notes-input').inputValue(),marker);
+  await step('Request');
+  await input.fill(revised);
+  p.once('dialog', dialog=>dialog.dismiss());
+  await click('Review request');
+  assert.equal(await input.inputValue(),revised);
+  p.once('dialog', dialog=>dialog.accept());
+  await click('Review request');
+  await step('Outputs');
+  const second = await preview('Client brief');
+  assert.match(second,/no later than 1 September/);
+  assert.match(second,/budget is not decided yet/);
+  assert.match(second,/conflict to resolve/i);
+  assert.match(second,/at launch/i);
+  assert.doesNotMatch(second,/Images sourcing and licences|garden|volunteer|45,000/);
+  await p.getByText('Not copied yet',{exact:true}).waitFor();
+  await p.getByText('Not marked sent yet',{exact:true}).waitFor();
+  await step('Reply');
+  for (const id of ['private-notes-input','client-reply-input']) assert.equal(await p.locator('#'+id).inputValue(),'');
+  await context.close();
+  console.log('PASS material supply, pending budget, bounds, conflict, cancel, restore and replace project');
+}
+
+async function navigationChecks() {
+  const {p,context,click,fit} = await workspace(request);
+  await p.locator('header .brand-button').click();
+  await click('See privacy & masking controls');
+  await p.locator('.stepper [aria-current="step"]').filter({hasText:'Privacy'}).waitFor();
+  await p.setViewportSize({width:667,height:320});
+  await click('Open menu');
+  const drawer = p.locator('#mobile-nav-drawer');
+  await drawer.locator('button:visible').last().focus();
+  await p.keyboard.press('Tab');
+  await drawer.waitFor({state:'hidden'});
+  assert.ok(await p.evaluate(()=>{
+    const el = document.activeElement, rect = el.getBoundingClientRect();
+    return el !== document.body && rect.top >= 0 && rect.bottom <= innerHeight &&
+      el.contains(document.elementFromPoint(rect.left + rect.width/2, rect.top + rect.height/2));
+  }), 'Focus must be visible after leaving the menu');
+  for (const [lang,width] of [[1,320],[2,390],[0,1024]]) {
+    await p.setViewportSize({width,height:780});
+    await p.locator('.lang-select__trigger:visible').first().click();
+    await p.getByRole('menuitemradio').nth(lang).click();
+    for (let i=0;i<6;i++) {
+      await p.locator('.stepper button').nth(i).click();
+      await fit();
+      const text = await p.locator('main').innerText();
+      assert.doesNotMatch(text,/gemini|View f-proj-/i);
+      if (lang) assert.doesNotMatch(text,/Current draft|Draft rev|Reset selection and wording|Selected questions|Before you quote|Copy text|Save reply for review/i);
+      if(i===3) {
+        const tabs = p.getByRole('tab');
+        assert.equal(await tabs.count(),3);
+        for(const tab of await tabs.all()) {
+          await tab.click();
+          await fit();
+          assert.equal(await tab.getAttribute('aria-selected'),'true');
+        }
+      }
+    }
+  }
+  await context.close();
+  console.log('PASS privacy shortcut, keyboard focus, six steps and three output tabs in each language');
+}
+
+async function explore() {
+  const {p,context,step,click,fit,preview} = await workspace('Create a podcast website for listeners.');
+  await p.emulateMedia({reducedMotion:'reduce'});
+  await p.locator('header .brand-button').click();
+  for (const selector of ['.ed-stage-pill','.phrase-btn','.ed-doc__row','.ex2-tab','.ba-src','.ba-req']) {
+    const controls = p.locator(selector + ':visible');
+    const count = await controls.count();
+    assert.ok(count,selector);
+    for (let i=0;i<count;i++) await controls.nth(i).click();
+    await fit();
+  }
+  for (const lang of [1,2,0]) {
+    await p.locator('.lang-select__trigger:visible').first().click();
+    await p.getByRole('menuitemradio').nth(lang).click();
+    assert.match(await p.locator('.pf-lead').innerText(),/AI/);
+    const questions = p.locator('.pf-faq-trigger');
+    for (const q of await questions.all()) {
+      if (await q.getAttribute('aria-expanded') !== 'true') await q.click();
+      assert.equal(await q.getAttribute('aria-expanded'),'true');
+      await q.click();
+      assert.equal(await q.getAttribute('aria-expanded'),'false');
+    }
+    await fit();
+  }
+  await click('Create a brief');
+  const examples = p.locator('.example-item-btn:visible');
+  const unique = new Set();
+  await step('Request');
+  const count = await examples.count();
+  assert.equal(count,9);
+  for (let i=0;i<count;i++) {
+    await examples.nth(i).click();
+    if (i===0) {
+      await click('Keep my draft');
+      assert.match(await p.locator('#client-request-input').inputValue(),/podcast/);
+      await examples.nth(i).click();
+    }
+    await click('Replace draft');
+    await p.locator('dialog').waitFor({state:'hidden'});
+    await step('Request');
+    await click('Review request');
+    await p.locator('.decision-card').first().waitFor();
+    await step('Outputs');
+    const brief = await preview('Client brief');
+    assert.ok(brief.includes('Project Brief'));
+    unique.add(brief);
+    await step('Request');
+  }
+  assert.equal(unique.size,count);
+  await context.close();
+  console.log('PASS interactive landing sections, all FAQs in three languages and nine distinct example briefs');
+}
+
 try {
+  await explore();
+  await navigationChecks();
+  await projectBoundaries();
+  await evidenceAndRetention();
+  await delayedReview();
   await estimatesAndChanges();
   await journey(false);
   await journey(true);

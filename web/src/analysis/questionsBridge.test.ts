@@ -516,10 +516,11 @@ describe('Questions Bridge — Sachin analysis through Kalpak merged PR #3 adapt
     );
 
     const selectedSection = screen.getByRole('region', { name: /selected questions/i });
-    const focusBtn = within(selectedSection).getByRole('button', {
-      name: new RegExp(`view finding ${banner!.findingId}, revision ${evalResult.updatedFinding.findingRevision}`, 'i'),
-    });
-    fireEvent.click(focusBtn);
+    const focusBtn = within(selectedSection).getAllByRole('button', {name:/view finding/i})
+      .find(button => button.dataset.findingId === banner!.findingId);
+    expect(focusBtn).toBeDefined();
+    expect(focusBtn!.getAttribute('aria-label')).not.toContain(banner!.findingId);
+    fireEvent.click(focusBtn!);
 
     expect(capturedEvents).toHaveLength(1);
     expect(capturedEvents[0]).toMatchObject({

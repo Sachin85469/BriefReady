@@ -1,7 +1,8 @@
-import { OptionalReview } from './OptionalReview';
+import { OptionalReview, type PassageReview } from './OptionalReview';
+import { PASSAGE } from '../i18n/passageReview';
 import type { ReviewApiAdapter } from '../integration/adapters';
 import type { AddFindingPayload } from '../state/reducer';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type RefObject } from 'react';
 import { Download, Info, ShieldCheck, Upload, X } from 'lucide-react';
 import type { Project } from '../../contracts';
 import { MAX_RECOVERY_FILE_BYTES } from '../../recovery/schema';
@@ -104,6 +105,7 @@ function readFileBytes(file: File): Promise<ArrayBuffer> {
 interface PrivacyPanelProps {
   readonly state: AppState;
   readonly reviewApi?: ReviewApiAdapter;
+  readonly passageReview?: RefObject<PassageReview | null>;
   readonly onAdd?: (finding: AddFindingPayload) => void;
   readonly recoveryAdapter: RecoveryAdapter;
   readonly onMaskedTextChange: (text: string) => void;
@@ -114,13 +116,16 @@ interface PrivacyPanelProps {
 
 export function PrivacyPanel({
   state,
-  reviewApi, onAdd,
+  reviewApi, onAdd, passageReview,
   recoveryAdapter,
   onMaskedTextChange,
   onConsentChange,
   onDismissSuggestion,
   onImportProject,
 }: PrivacyPanelProps) {
+  const reviewKey = JSON.stringify([state.project.projectId, state.project.draftRevision,
+    state.project.activeRequest?.sourceRevision, state.project.reply?.sourceRevision,
+    state.nextRequestCounter]);
   const { language } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
   const localCopy = PRIVACY_LOCAL_COPY[language];
@@ -293,10 +298,9 @@ export function PrivacyPanel({
       {reviewApi?.available && onAdd ? (
         state.draftText !== state.project.activeRequest?.originalText ||
           state.replyText !== (state.project.reply?.originalText ?? '') ?
-          <p className="decision-note">Review your request and save any changed reply before optional Gemini review.</p> :
-          <OptionalReview key={[state.project.projectId, state.project.draftRevision,
-            state.project.activeRequest?.sourceRevision, state.project.reply?.sourceRevision,
-            state.nextRequestCounter].join(':')} project={state.project} api={reviewApi} onAdd={onAdd} />
+          <p className="decision-note">{PASSAGE[language].blocked}</p> :
+          <OptionalReview key={reviewKey} reviewKey={reviewKey} cache={passageReview}
+            project={state.project} api={reviewApi} onAdd={onAdd} />
       ) : (
       /* Optional masked preview & unchecked-by-default consent */
       <section className="ws-surface workspace-stack">

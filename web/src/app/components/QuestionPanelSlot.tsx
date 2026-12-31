@@ -38,6 +38,7 @@ export function QuestionPanelSlot({
     return (
       <div className="ws-surface brq-theme-bridge">
         <QuestionPanel
+          language={language}
           decisions={questionDecisions}
           draftRevision={draftRevision}
           state={questionState}

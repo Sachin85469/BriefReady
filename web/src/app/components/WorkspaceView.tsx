@@ -1,4 +1,5 @@
 import { EvidenceQuote } from './EvidenceQuote';
+import { WorkflowGuide } from './WorkflowGuide';
 import { scrollBehavior } from '../hooks/useMotion';
 import type { TabBackup } from '../hooks/useTabBackup';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -46,18 +47,21 @@ import type {
 import {
   canAcceptDeliverableInUi,
   getAcceptedDeliverables,
+  getDisputedIds,
   hasUnreviewedTextEdits,
   isDeliverableChecklistEligible,
 } from '../state/selectors';
 import { ExampleLibrary } from './ExampleLibrary';
 import { OutputPreviewPanel } from './OutputPreviewPanel';
 import { PrivacyPanel } from './PrivacyPanel';
+import type { PassageReview } from './OptionalReview';
 import { QuestionPanelSlot } from './QuestionPanelSlot';
 import type { QuestionPanelEvent } from '../../questions/QuestionPanel';
 import { getReviewedSelection } from '../../questions/adapter';
 import { ReplyPanel } from './ReplyPanel';
 import { StatusBadge } from './StatusBadge';
 import { FullRequestReview, type ApplyBrief } from './FullRequestReview';
+import { REVIEW } from '../i18n/review';
 
 export type WorkspaceStep =
   | 'request'
@@ -68,6 +72,7 @@ export type WorkspaceStep =
   | 'privacy';
 
 interface WorkspaceViewProps {
+  readonly openPrivacy?: boolean;
   readonly backup?: TabBackup;
   readonly state: AppState;
   readonly adapters: TeamAdapters;
@@ -158,6 +163,7 @@ function renderHighlightedText(
 }
 
 export function WorkspaceView({
+  openPrivacy,
   backup,
   state,
   adapters,
@@ -189,9 +195,13 @@ export function WorkspaceView({
   const { language, t } = useLanguage();
   const tx = WORKSPACE_EXTRA[language];
 
-  const [step, setStep] = useState<WorkspaceStep>(() =>
+  const [currentStep, setStep] = useState<WorkspaceStep>(() =>
     state.project.activeRequest ? 'review' : 'request'
   );
+  const step = state.activeView === 'workspace' ? currentStep : null;
+  useEffect(() => {
+    if (openPrivacy) setStep('privacy');
+  }, [openPrivacy]);
   const [pasteNote, setPasteNote] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [manualClause, setManualClause] = useState<Clause | null>(null);
@@ -220,12 +230,29 @@ export function WorkspaceView({
   const pendingFocusFindingIdRef = useRef<string | null>(null);
   const prevAnalysisMode = useRef(state.analysisMode);
   const previousStep = useRef(step);
+  const passageReview = useRef<PassageReview | null>(null);
+  useEffect(() => {
+    setEditingId(null);
+    setRelinkingId(null);
+    setShowAddForm(false);
+    setManualClause(null);
+    setNewSubject('');
+    setNewValue('');
+    setPasteNote(null);
+  }, [state.project.projectId, state.project.activeRequest]);
+  // Tab switches keep verified suggestions. Editing either source, accepting work
+  // or importing a project (even the same revision) invalidates them.
+  useEffect(() => {
+    passageReview.current = null;
+  }, [state.project.projectId, state.project.draftRevision, state.project.activeRequest,
+    state.project.reply, state.draftText, state.replyText, state.nextRequestCounter]);
 
   // A transition from the bottom of a long review should land at the next heading.
   // Leave focus on the navigation when it was used, or on a requested finding.
   useEffect(() => {
     if (previousStep.current === step) return;
     previousStep.current = step;
+    if (!step) return;
     if (pendingFocusFindingIdRef.current || document.activeElement?.closest('.stepper')) return;
     const heading = document.getElementById('main-heading');
     heading?.focus({preventScroll:true});
@@ -274,6 +301,8 @@ export function WorkspaceView({
   }, [state.analysisMode]);
 
   const acceptedDeliverables = getAcceptedDeliverables(state);
+  const disputed = getDisputedIds(state.project);
+  const conflicts = state.project.findings.filter(f => disputed.has(f.findingId));
   const isDirtySinceReview = hasUnreviewedTextEdits(state);
   const requestClauses = state.project.activeRequest
     ? state.project.clauses.filter(
@@ -286,7 +315,7 @@ export function WorkspaceView({
       )
     : [];
   const excludedItems = state.project.findings.filter(
-    (f) => f.kind === 'exclusion'
+    (f) => f.kind === 'exclusion' && !disputed.has(f.findingId)
   );
   const missingItems = state.project.findings.filter(
     (f) => f.evidenceStatus === 'Missing'
@@ -374,6 +403,10 @@ export function WorkspaceView({
     setPasteNote(null);
     const isBlank = state.draftText.trim().length === 0;
     const isTooLong = state.draftText.length > MAX_REQUEST_LENGTH;
+    if (isDirtySinceReview && !isBlank && !isTooLong &&
+        (state.project.lastCopy || state.project.sentCopy || state.replyText || state.privateNotes ||
+          Object.values(state.project.decisions).some(d => d.acceptState !== 'Pending')) &&
+        !window.confirm(tx.replaceWarning)) return;
     onReviewSubmit();
     if (isBlank || isTooLong) {
       textareaRef.current?.focus();
@@ -510,7 +543,7 @@ export function WorkspaceView({
   ];
 
   return (
-    <main className="workspace-main">
+    <main className="workspace-main" hidden={!step} style={!step ? {display:'none'} : undefined}>
       <div className="container workspace-stack">
         {/* Progress stepper */}
         <div className="stepper-bar">
@@ -535,7 +568,9 @@ export function WorkspaceView({
               </li>
             ))}
           </ol>
-
+        </div>
+        <WorkflowGuide step={currentStep} steps={steps} onStep={setStep}
+          reviewed={!!state.project.activeRequest} changed={isDirtySinceReview} sent={!!state.project.sentCopy}>
           <div className="workspace-actions-top">
             {state.analysisMode === 'sample_fixture' && (
               <span className="example-pill">{t.workspace.exampleTag}</span>
@@ -549,23 +584,31 @@ export function WorkspaceView({
               <span>{t.workspace.clearDraft}</span>
             </button>
           </div>
-        </div>
+        </WorkflowGuide>
+        {isDirtySinceReview && step !== 'privacy' && <div className="ws-surface draft-boundary">
+          <p>{tx.replaceWarning}</p>
+          <div className="ws-action-row">
+            <button type="button" className="btn btn-secondary btn-sm"
+              onClick={() => onDraftTextChange(state.project.activeRequest!.originalText)}>{tx.undoRequest}</button>
+            {step !== 'request' && <button type="button" className="btn btn-primary btn-sm"
+              onClick={() => setStep('request')}>{t.workspace.stepRequest}</button>}
+          </div>
+        </div>}
           {backup?.saved && !backup.active && step !== 'privacy' &&
             <button className="btn btn-secondary btn-sm" type="button" onClick={() => setStep('privacy')}>
-              A tab backup is available · Review recovery options
+              {tx.tabBackupAvailable}
             </button>}
           {backup?.error && <p role="alert">{backup.error}</p>}
-          {backup && adapters.recovery.available && step === 'privacy' && <section className="ws-surface workspace-stack" aria-label="Tab recovery">
-            <div><strong>Tab recovery</strong>
-              <p className="decision-note">Keep a readable copy of the reviewed request and saved reply in this tab for reloads.
-                Private notes, permissions and unreviewed typing are excluded. Use a project file before closing the tab.</p>
+          {backup && adapters.recovery.available && step === 'privacy' && <section className="ws-surface workspace-stack" aria-label={tx.tabRecoveryHeading}>
+            <div><strong>{tx.tabRecoveryHeading}</strong>
+              <p className="decision-note">{tx.tabRecoveryBody}</p>
             </div>
             <div className="decision-actions">
-              {backup.active ? <span role="status">Tab recovery on</span> :
+              {backup.active ? <span role="status">{tx.tabRecoveryOn}</span> :
                 <button type="button" className="btn btn-secondary btn-sm"
-                  disabled={!state.project.activeRequest} onClick={backup.enable}>Enable tab recovery</button>}
-              {backup.saved && !backup.active && <button type="button" className="btn btn-primary btn-sm" onClick={backup.reopen}>Restore tab backup</button>}
-              {backup.saved && <button type="button" className="btn btn-ghost btn-sm" onClick={backup.remove}>Delete tab backup</button>}
+                  disabled={!state.project.activeRequest} onClick={backup.enable}>{tx.tabRecoveryEnable}</button>}
+              {backup.saved && !backup.active && <button type="button" className="btn btn-primary btn-sm" onClick={backup.reopen}>{tx.tabRecoveryRestore}</button>}
+              {backup.saved && <button type="button" className="btn btn-ghost btn-sm" onClick={backup.remove}>{tx.tabRecoveryDelete}</button>}
             </div>
           </section>}
 
@@ -696,23 +739,26 @@ export function WorkspaceView({
         )}
 
         {/* Step 2: Interactive Review Editor (UI2) */}
-        {step === 'review' && (
-          <section className="workspace-stack ws-step-enter" aria-labelledby="main-heading">
+        {/* Only the AI draft stays mounted across steps. A new source, draft
+            revision, import or reset must invalidate even an in-flight review. */}
+          <section className="workspace-stack ws-step-enter" aria-labelledby={step === 'review' ? 'main-heading' : undefined}
+            hidden={step !== 'review'} style={step !== 'review' ? {display:'none'} : undefined}>
+            {step === 'review' && <>
             <div className="ws-heading ws-heading--row">
               <div>
                 <h1 id="main-heading" className="ws-title" tabIndex={-1}>
                   {t.workspace.reviewHeading}
                 </h1>
-                <p className="ws-subtitle">{t.workspace.reviewSubtitle}</p>
               </div>
-              <span className="mono-tag">Draft rev {state.project.draftRevision}</span>
+              <span className="mono-tag">{tx.draft} · {state.project.draftRevision}</span>
             </div>
 
             {state.project.findings.length > 0 && (
               <div className="review-index" role="group" aria-label={t.workspace.reviewHeading}>
                 {(['confirmed', 'unclear', 'missing', 'excluded'] as const).map(status => {
                   const items = state.project.findings.filter(f =>
-                    (f.kind === 'exclusion' ? 'excluded' : f.evidenceStatus.toLowerCase()) === status);
+                    (disputed.has(f.findingId) ? 'unclear' :
+                      f.kind === 'exclusion' ? 'excluded' : f.evidenceStatus.toLowerCase()) === status);
                   const first = items[0];
                   if (!first) return null;
                   return (
@@ -724,16 +770,25 @@ export function WorkspaceView({
                     </button>
                   );
                 })}
+                <button className="review-skip" type="button" aria-controls="review-questions"
+                  onClick={() => {
+                    const target = document.getElementById('review-questions');
+                    target?.focus({preventScroll:true});
+                    target?.scrollIntoView?.({behavior:scrollBehavior(), block:'start'});
+                  }}>{tx.questionSlotTitle} <ArrowRight size={14} aria-hidden="true" /></button>
               </div>
             )}
 
-            {onApplyBrief && !isDirtySinceReview && (
+            </>}
+            {onApplyBrief && state.project.activeRequest && !state.project.reply && !state.replyText && !isDirtySinceReview && (
               <FullRequestReview
                 key={JSON.stringify([state.project.projectId,state.project.draftRevision,state.nextRequestCounter,
-                  state.project.activeRequest?.sourceRevision,state.project.questions])}
+                  state.project.activeRequest?.sourceRevision])}
+                visible={step === 'review'}
                 api={adapters.reviewApi} state={state} apply={onApplyBrief}
               />
             )}
+            {step === 'review' && <>
             <div className="mobile-review-jumps">
               <button
                 type="button"
@@ -762,12 +817,13 @@ export function WorkspaceView({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() =>
+                onClick={() => {
+                  document.getElementById('review-questions')?.focus({preventScroll:true});
                   document.getElementById('review-questions')?.scrollIntoView({
                     behavior: scrollBehavior(),
                     block: 'start',
-                  })
-                }
+                  });
+                }}
               >
                 {tx.questionSlotTitle}
               </button>
@@ -1108,8 +1164,9 @@ export function WorkspaceView({
                     {state.project.findings.map((finding) => {
                       const decision = state.project.decisions[finding.findingId];
                       const acceptState = decision?.acceptState ?? 'Pending';
+                      const hasConflict = disputed.has(finding.findingId);
                       const eligible = isAcceptanceEligible(finding);
-                      const checklistEligible = isDeliverableChecklistEligible(
+                      const checklistEligible = !hasConflict && isDeliverableChecklistEligible(
                         finding,
                         decision
                       );
@@ -1117,7 +1174,7 @@ export function WorkspaceView({
                         checklistEligible &&
                         acceptState === 'Accepted' &&
                         decision?.reviewedRevision === finding.findingRevision;
-                      const canAccept = canAcceptDeliverableInUi(
+                      const canAccept = !hasConflict && canAcceptDeliverableInUi(
                         finding,
                         decision
                       );
@@ -1169,12 +1226,17 @@ export function WorkspaceView({
                                       c.sourceRevision ===
                                         primaryEvidence.sourceRevision &&
                                       c.clauseId === primaryEvidence.clauseId
-                                  )?.displayLabel ?? primaryEvidence.clauseId}
+                                  )?.displayLabel ?? t.workspace.clientMessageTitle}
                                 </span>
                               )}
                             </div>
                             <div className="decision-card__badges">
-                              {finding.kind === 'exclusion' ? (
+                              {finding.findingId.startsWith('F-ai-') && (
+                                <span className="mono-tag">{REVIEW[language].suggested}</span>
+                              )}
+                              {hasConflict ? (
+                                <StatusBadge variant="unclear" label={tx.kindConflict} />
+                              ) : finding.kind === 'exclusion' ? (
                                 <StatusBadge
                                   variant="excluded"
                                   label={t.status.excluded}
@@ -1199,7 +1261,7 @@ export function WorkspaceView({
                               {isAcceptedAtCurrentRevision && (
                                 <StatusBadge
                                   variant="accepted"
-                                  label={t.status.accepted}
+                                  label={REVIEW[language].accepted}
                                 />
                               )}
                               {eligible && acceptState === 'Declined' && (
@@ -1246,7 +1308,7 @@ export function WorkspaceView({
                             <div className="decision-meta-item">
                               <dt>{t.workspace.clientSaid}</dt>
                               <dd>
-                                {finding.kind === 'exclusion'
+                                {hasConflict ? tx.kindConflict : finding.kind === 'exclusion'
                                   ? t.workspace.confirmedExclusion
                                   : getStatusText(finding.evidenceStatus)}
                               </dd>
@@ -1268,6 +1330,8 @@ export function WorkspaceView({
                           {/* Inline edit form */}
                           {isEditing && (
                             <div className="inline-form-box">
+                              <p className="decision-note">{tx.evidenceHint}</p>
+                              {primaryEvidence && <blockquote>{primaryEvidence.quote}</blockquote>}
                               <div className="form-grid-2">
                                 <div className="field-group">
                                   <label htmlFor={`edit-subj-${finding.findingId}`}>
@@ -1373,7 +1437,7 @@ export function WorkspaceView({
                           {isRelinking && finding.evidenceStatus !== 'Missing' && (
                             <div className="inline-form-box">
                               <p className="decision-note">
-                                {tx.selectPhrasePrompt}
+                                {tx.evidenceHint} {tx.selectPhrasePrompt}
                               </p>
                               <ul className="phrase-picker">
                                 {state.project.clauses.map((clause) => (
@@ -1545,14 +1609,17 @@ export function WorkspaceView({
                             )}
                           </div>
 
-                          {eligible && !canAccept && (
+                          {hasConflict && (
+                            <p className="decision-note">{state.project.openDecisions.find(d =>
+                              d.hasConflict && d.affectedFindingIds.includes(finding.findingId))?.suggestedQuestion || tx.kindConflict}</p>
+                          )}
+                          {!hasConflict && eligible && !canAccept && (
                             <p className="decision-note">
-                              Confirm this item with a matching client quote
-                              before accepting it into the checklist.
+                              {tx.confirmWithQuote}
                             </p>
                           )}
 
-                          {!eligible && finding.kind === 'exclusion' && (
+                          {!hasConflict && !eligible && finding.kind === 'exclusion' && (
                             <p className="decision-note">
                               <Ban
                                 size={14}
@@ -1581,7 +1648,7 @@ export function WorkspaceView({
             </div>
 
             {/* Controlled real QuestionPanel from Kalpak (Q4) */}
-            <div id="review-questions" style={{ scrollMarginBlockStart: '5.5rem' }}>
+            <div id="review-questions" tabIndex={-1} style={{ scrollMarginBlockStart: '5.5rem' }}>
             <QuestionPanelSlot
               questions={state.project.questions}
               questionState={state.questionState}
@@ -1616,11 +1683,11 @@ export function WorkspaceView({
                 <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
+            </>}
           </section>
-        )}
 
         {/* Step 3: Brief Summary */}
-        {step === 'brief' && (
+        {step === 'brief' && !isDirtySinceReview && (
           <section
             className="ws-surface brief-sheet ws-step-enter"
             aria-labelledby="main-heading"
@@ -1650,7 +1717,7 @@ export function WorkspaceView({
               </div>
             ) : (
               <>
-                <div className="brief-stats-strip" role="region" aria-label="Brief summary counts">
+                <div className="brief-stats-strip" role="region" aria-label={tx.briefSummaryCountsAria}>
                   <div className="brief-stat">
                     <span className="brief-stat__label">{t.workspace.acceptedDeliverables}</span>
                     <span className="brief-stat__value">{String(acceptedDeliverables.length).padStart(2, '0')}</span>
@@ -1671,6 +1738,12 @@ export function WorkspaceView({
 
                 <div className="brief-split-52-48">
                   <div className="brief-col-stack">
+                    {conflicts.length > 0 && <div className="brief-box">
+                      <h3>{tx.kindConflict} · {t.status.unclear}</h3>
+                      <ul>{conflicts.map(f => <li key={f.findingId}>
+                        <strong>{getSubjectLabel(f.subject)}</strong> — {f.evidence[0]?.quote || f.value}
+                      </li>)}</ul>
+                    </div>}
                     <div className="brief-box">
                       <h3>
                         {t.workspace.acceptedDeliverables} (
@@ -1777,7 +1850,7 @@ export function WorkspaceView({
         )}
 
         {/* Step 4: Output previews & clipboard (UI3) */}
-        {step === 'outputs' && (
+        {step === 'outputs' && !isDirtySinceReview && (
           <div className="ws-step-enter">
             <OutputPreviewPanel
               project={state.project}
@@ -1788,11 +1861,15 @@ export function WorkspaceView({
               onSetCopyStatus={onSetCopyStatus}
               onRequestMarkSent={onRequestMarkSent}
             />
+            <nav className="ws-action-row step-next">
+              <button className="btn btn-secondary" onClick={() => setStep('brief')}>{t.workspace.stepBrief}</button>
+              <button className="btn btn-primary" onClick={() => setStep('reply')}>{tx.stepReply} <ArrowRight size={16} aria-hidden="true"/></button>
+            </nav>
           </div>
         )}
 
         {/* Step 5: Reply, Mark sent baseline & Private notes (UI4) */}
-        {step === 'reply' && (
+        {step === 'reply' && !isDirtySinceReview && (
           <div className="ws-step-enter">
             <ReplyPanel
               state={state}
@@ -1802,6 +1879,10 @@ export function WorkspaceView({
               onAddManualChange={onAddManualChange}
               onResolveChange={onResolveChange}
             />
+            <nav className="ws-action-row step-next">
+              <button className="btn btn-secondary" onClick={() => setStep('outputs')}>{tx.stepOutputs}</button>
+              <button className="btn btn-primary" onClick={() => setStep('review')}>{t.workspace.stepReview} <ArrowRight size={16} aria-hidden="true"/></button>
+            </nav>
           </div>
         )}
 
@@ -1810,6 +1891,7 @@ export function WorkspaceView({
           <div className="ws-step-enter">
             <PrivacyPanel
               state={state}
+              passageReview={passageReview}
               recoveryAdapter={adapters.recovery}
               reviewApi={adapters.reviewApi}
               onAdd={onAddFinding}

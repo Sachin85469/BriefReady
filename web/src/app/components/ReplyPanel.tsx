@@ -104,8 +104,8 @@ export function ReplyPanel({
       field: 'scope',
       subject: cleanedSubject,
       kind: manualKind,
-      sentValue: state.project.sentCopy ? 'In sent brief' : null,
-      currentDraftValue: 'In current draft',
+      sentValue: state.project.sentCopy ? tx.inSentBrief : null,
+      currentDraftValue: tx.inCurrentDraft,
       replyQuote: cleanedQuote || null,
       evidence: null,
       linkedFindingId: null,
@@ -324,26 +324,26 @@ export function ReplyPanel({
                                 : tx.openStatus
                           }
                         />
-                        {item.choice && <small>{item.choice === 'original' ? 'Original kept' : 'Reply used'}</small>}
+                        {item.choice && <small>{item.choice === 'original' ? tx.originalKept : tx.replyUsed}</small>}
                         {item.resolution !== 'resolved' && options && (
                           <>
                             <button type="button" className="btn btn-secondary btn-sm"
                               onClick={() => onResolveChange(item.changeId, 'resolved', 'original')}>
-                              Keep original
+                              {tx.keepOriginal}
                             </button>
                             {options.canUse && <button type="button" className="btn btn-secondary btn-sm"
                               onClick={() => onResolveChange(item.changeId, 'resolved', 'reply')}>
-                              Use reply in draft
+                              {tx.useReply}
                             </button>}
-                            <small>Tasks still need your acceptance.</small>
+                            <small>{tx.acceptanceHint}</small>
                           </>
                         )}
                         {item.resolution !== 'resolved' && !options && (
                           item.kind === 'conflict' && item.evidence
-                            ? <small>Review the linked wording before choosing.</small>
+                            ? <small>{tx.reviewEvidence}</small>
                             : <button type="button" className="btn btn-secondary btn-sm"
                                 onClick={() => onResolveChange(item.changeId, 'resolved')}>
-                                {item.evidence ? 'Mark reviewed' : tx.resolveBtn}
+                                {item.evidence ? tx.markReviewed : tx.resolveBtn}
                               </button>
                         )}
                         {item.resolution === 'open' && (

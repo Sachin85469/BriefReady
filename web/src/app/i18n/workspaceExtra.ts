@@ -1,6 +1,12 @@
 import type { LanguageCode } from './translations';
 
 export interface WorkspaceExtraDict {
+  readonly replaceWarning: string;
+  readonly undoRequest: string;
+  readonly draft: string;
+  readonly manualCopy: string;
+  readonly evidenceHint: string;
+  readonly outputHint: string;
   readonly deferLabel: string;
   readonly deferredStatus: string;
   readonly addRequirement: string;
@@ -26,6 +32,7 @@ export interface WorkspaceExtraDict {
   readonly kindDate: string;
   readonly materialChangeLabel: string;
   readonly materialChangeHint: string;
+  readonly confirmWithQuote: string;
   readonly pickOccurrenceLabel: string;
   readonly selectPhrasePrompt: string;
   readonly priorValuePrefix: string;
@@ -65,6 +72,14 @@ export interface WorkspaceExtraDict {
   readonly colCurrent: string;
   readonly colReply: string;
   readonly resolveBtn: string;
+  readonly originalKept: string;
+  readonly replyUsed: string;
+  readonly keepOriginal: string;
+  readonly useReply: string;
+  readonly acceptanceHint: string;
+  readonly reviewEvidence: string;
+  readonly markReviewed: string;
+  readonly needsClarification: string;
   readonly resolvedStatus: string;
   readonly openStatus: string;
   readonly addManualChangeBtn: string;
@@ -96,6 +111,16 @@ export interface WorkspaceExtraDict {
   readonly stepReply: string;
   readonly stepOutputs: string;
   readonly stepPrivacy: string;
+  readonly inSentBrief: string;
+  readonly inCurrentDraft: string;
+  readonly tabBackupAvailable: string;
+  readonly tabRecoveryHeading: string;
+  readonly tabRecoveryBody: string;
+  readonly tabRecoveryOn: string;
+  readonly tabRecoveryEnable: string;
+  readonly tabRecoveryRestore: string;
+  readonly tabRecoveryDelete: string;
+  readonly briefSummaryCountsAria: string;
 }
 
 export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
@@ -124,7 +149,14 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     kindBudget: 'Budget',
     kindDate: 'Date',
     materialChangeLabel: 'This changes scope, quantity, owner, or timing',
-    materialChangeHint: 'Reopens this item for review while keeping unrelated decisions intact.',
+    materialChangeHint: 'Changes to the work always reopen it for review.',
+    replaceWarning: 'Reviewing a different message starts a new brief. It clears decisions, private notes, replies, copied and sent versions. Save the old project first if needed. Private notes are never saved.',
+    undoRequest: 'Restore previous request',
+    draft: 'Current draft',
+    manualCopy: 'Manual',
+    evidenceHint: 'The quote shows what the client said. Changing the link reopens your decision. It does not mean the client agreed.',
+    outputHint: 'Copy puts text on your clipboard. You send it yourself. Mark only a brief you actually sent. This records a version for Reply, not client approval.',
+    confirmWithQuote: 'Confirm this item with a matching client quote before accepting it into the checklist.',
     pickOccurrenceLabel: 'Choose the exact phrase from the client message',
     selectPhrasePrompt: 'Highlight a phrase below to link it to this item:',
     priorValuePrefix: 'Previous value:',
@@ -164,6 +196,14 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     colCurrent: 'Current draft',
     colReply: 'Client reply',
     resolveBtn: 'Resolve',
+    originalKept: 'Original kept',
+    replyUsed: 'Reply used',
+    keepOriginal: 'Keep original',
+    useReply: 'Use reply in draft',
+    acceptanceHint: 'Tasks still need your acceptance.',
+    reviewEvidence: 'Review the linked wording before choosing.',
+    markReviewed: 'Mark reviewed',
+    needsClarification: 'Needs clarification',
     resolvedStatus: 'Resolved',
     openStatus: 'Open',
     addManualChangeBtn: 'Add change manually',
@@ -195,6 +235,16 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     stepReply: 'Reply',
     stepOutputs: 'Outputs',
     stepPrivacy: 'Privacy',
+    inSentBrief: 'In sent brief',
+    inCurrentDraft: 'In current draft',
+    tabBackupAvailable: 'A tab backup is available · Review recovery options',
+    tabRecoveryHeading: 'Tab recovery',
+    tabRecoveryBody: 'Keep a readable copy of the reviewed request and saved reply in this tab for reloads. Private notes, permissions and unreviewed typing are excluded. Use a project file before closing the tab.',
+    tabRecoveryOn: 'Tab recovery on',
+    tabRecoveryEnable: 'Enable tab recovery',
+    tabRecoveryRestore: 'Restore tab backup',
+    tabRecoveryDelete: 'Delete tab backup',
+    briefSummaryCountsAria: 'Brief summary counts',
   },
 
   hi: {
@@ -222,7 +272,14 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     kindBudget: 'बजट',
     kindDate: 'तारीख',
     materialChangeLabel: 'यह दायरा, संख्या, ज़िम्मेदारी या समय बदलता है',
-    materialChangeHint: 'सिर्फ़ यही बिंदु फिर से समीक्षा के लिए खुलेगा; बाकी निर्णय सुरक्षित रहेंगे।',
+    materialChangeHint: 'काम में बदलाव होने पर दोबारा जाँच ज़रूरी है।',
+    replaceWarning: 'बदला हुआ संदेश जाँचने से नया मसौदा बनेगा। पुराने निर्णय, निजी नोट्स, जवाब, कॉपी और भेजे गए संस्करण हट जाएँगे। ज़रूरत हो तो पहले पुरानी फ़ाइल सहेजें। निजी नोट्स नहीं सहेजे जाते।',
+    undoRequest: 'पुराना अनुरोध वापस लाएँ',
+    draft: 'मौजूदा मसौदा',
+    manualCopy: 'मैन्युअल',
+    evidenceHint: 'उद्धरण क्लाइंट के शब्द हैं। लिंक बदलने पर आपको दोबारा निर्णय लेना होगा। यह क्लाइंट की मंज़ूरी नहीं है।',
+    outputHint: 'कॉपी से टेक्स्ट क्लिपबोर्ड पर जाता है। इसे आप खुद भेजें। भेजने के बाद ही उसे भेजा हुआ दर्ज करें। यह जवाब की तुलना के लिए है, क्लाइंट की मंज़ूरी नहीं।',
+    confirmWithQuote: 'इस काम को सूची में स्वीकार करने से पहले क्लाइंट के संदेश में इसकी पुष्टि करने वाला अंश जोड़ें।',
     pickOccurrenceLabel: 'क्लाइंट के संदेश से सटीक वाक्यांश चुनें',
     selectPhrasePrompt: 'इस बिंदु से जोड़ने के लिए नीचे का कोई वाक्यांश चुनें:',
     priorValuePrefix: 'पिछला मान:',
@@ -262,6 +319,14 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     colCurrent: 'वर्तमान ड्राफ़्ट',
     colReply: 'क्लाइंट का जवाब',
     resolveBtn: 'सुलझाएँ',
+    originalKept: 'मूल विवरण रखा गया',
+    replyUsed: 'जवाब इस्तेमाल किया गया',
+    keepOriginal: 'मूल विवरण रखें',
+    useReply: 'ड्राफ़्ट में जवाब इस्तेमाल करें',
+    acceptanceHint: 'आपको अब भी हर काम अलग से स्वीकार करना है।',
+    reviewEvidence: 'चुनने से पहले मूल संदेश का संबंधित अंश जाँचें।',
+    markReviewed: 'समीक्षा पूरी हुई',
+    needsClarification: 'स्पष्टीकरण ज़रूरी है',
     resolvedStatus: 'सुलझा हुआ',
     openStatus: 'खुला',
     addManualChangeBtn: 'बदलाव खुद जोड़ें',
@@ -293,6 +358,16 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     stepReply: 'जवाब',
     stepOutputs: 'आउटपुट',
     stepPrivacy: 'गोपनीयता',
+    inSentBrief: 'भेजे हुए ब्रीफ़ में',
+    inCurrentDraft: 'वर्तमान ड्राफ़्ट में',
+    tabBackupAvailable: 'टैब बैकअप उपलब्ध है · रिकवरी विकल्प देखें',
+    tabRecoveryHeading: 'टैब रिकवरी',
+    tabRecoveryBody: 'रिलोड होने पर समीक्षित अनुरोध और सहेजे गए जवाब की पठनीय कॉपी इस टैब में रखें। निजी नोट्स, अनुमतियाँ और असमीक्षित लेखन शामिल नहीं होते। टैब बंद करने से पहले प्रोजेक्ट फ़ाइल सहेजें।',
+    tabRecoveryOn: 'टैब रिकवरी चालू है',
+    tabRecoveryEnable: 'टैब रिकवरी चालू करें',
+    tabRecoveryRestore: 'टैब बैकअप पुनर्स्थापित करें',
+    tabRecoveryDelete: 'टैब बैकअप हटाएँ',
+    briefSummaryCountsAria: 'ब्रीफ़ सारांश संख्या',
   },
 
   mr: {
@@ -320,7 +395,14 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     kindBudget: 'बजेट',
     kindDate: 'तारीख',
     materialChangeLabel: 'यामुळे व्याप्ती, संख्या, जबाबदारी किंवा वेळ बदलते',
-    materialChangeHint: 'फक्त हा मुद्दा पुन्हा तपासणीसाठी उघडेल; इतर निर्णय सुरक्षित राहतील.',
+    materialChangeHint: 'काम बदलल्यास पुन्हा तपासणी आवश्यक आहे.',
+    replaceWarning: 'बदललेला संदेश तपासल्यावर नवीन मसुदा तयार होईल. आधीचे निर्णय, खासगी नोंदी, उत्तरे, कॉपी केलेल्या व पाठवलेल्या आवृत्त्या हटतील. गरज असल्यास आधी जुनी फाइल जतन करा. खासगी नोंदी जतन होत नाहीत.',
+    undoRequest: 'आधीची विनंती परत आणा',
+    draft: 'सध्याचा मसुदा',
+    manualCopy: 'स्वतः कॉपी',
+    evidenceHint: 'उतारा क्लायंटचे शब्द दाखवतो. जोडलेला उतारा बदलल्यावर पुन्हा निर्णय घ्या. याचा अर्थ क्लायंटने मंजुरी दिली असा नाही.',
+    outputHint: 'कॉपी केलेला मजकूर क्लिपबोर्डवर जातो. तुम्ही तो स्वतः पाठवा. पाठवल्यावरच तशी नोंद करा. ती उत्तराची तुलना करण्यासाठी आहे, क्लायंटची मंजुरी नाही.',
+    confirmWithQuote: 'हे काम यादीत स्वीकारण्यापूर्वी क्लायंटच्या संदेशातील त्याची पुष्टी करणारा मजकूर जोडा.',
     pickOccurrenceLabel: 'क्लायंट संदेशातील नेमका वाक्यांश निवडा',
     selectPhrasePrompt: 'हा मुद्दा जोडण्यासाठी खालील वाक्यांश निवडा:',
     priorValuePrefix: 'पूर्वीचे मूल्य:',
@@ -360,6 +442,14 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     colCurrent: 'सध्याचा ड्राफ्ट',
     colReply: 'क्लायंटचे उत्तर',
     resolveBtn: 'सोडवा',
+    originalKept: 'मूळ तपशील कायम ठेवला',
+    replyUsed: 'उत्तर वापरले',
+    keepOriginal: 'मूळ तपशील ठेवा',
+    useReply: 'मसुद्यात उत्तर वापरा',
+    acceptanceHint: 'प्रत्येक काम अजूनही स्वतंत्रपणे स्वीकारावे लागेल.',
+    reviewEvidence: 'निवड करण्यापूर्वी मूळ संदेशातील संबंधित मजकूर तपासा.',
+    markReviewed: 'तपासणी पूर्ण झाली',
+    needsClarification: 'स्पष्टीकरण आवश्यक',
     resolvedStatus: 'सोडवलेले',
     openStatus: 'उघडे',
     addManualChangeBtn: 'बदल स्वतः जोडा',
@@ -391,5 +481,15 @@ export const WORKSPACE_EXTRA: Record<LanguageCode, WorkspaceExtraDict> = {
     stepReply: 'उत्तर',
     stepOutputs: 'आउटपुट',
     stepPrivacy: 'गोपनीयता',
+    inSentBrief: 'पाठवलेल्या ब्रीफमध्ये',
+    inCurrentDraft: 'सध्याच्या ड्राफ्टमध्ये',
+    tabBackupAvailable: 'टॅब बॅकअप उपलब्ध आहे · रिकव्हरी पर्याय पहा',
+    tabRecoveryHeading: 'टॅब रिकव्हरी',
+    tabRecoveryBody: 'रीलोडसाठी तपासलेली विनंती आणि जतन केलेल्या उत्तराची वाचनीय प्रत या टॅबमध्ये ठेवा. खाजगी नोंदी, परवानग्या आणि न तपासलेला मजकूर यात समाविष्ट नाही. टॅब बंद करण्यापूर्वी प्रोजेक्ट फाइल जतन करा.',
+    tabRecoveryOn: 'टॅब रिकव्हरी सुरू आहे',
+    tabRecoveryEnable: 'टॅब रिकव्हरी सुरू करा',
+    tabRecoveryRestore: 'टॅब बॅकअप परत आणा',
+    tabRecoveryDelete: 'टॅब बॅकअप हटवा',
+    briefSummaryCountsAria: 'ब्रीफ सारांश संख्या',
   },
 };

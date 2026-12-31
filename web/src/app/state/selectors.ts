@@ -4,10 +4,7 @@ import {
   type Finding,
   type ReviewDecision,
 } from '../../contracts';
-import {
-  extractQuantityTokens,
-  parseQuantityNumber,
-} from '../../analysis/quantity';
+import { extractQuantityTokens } from '../../analysis/quantity';
 import { sanitizePublicLine } from '../../outputs/publicFields';
 import { estimates } from '../../analysis/uncertainty';
 import type { AppState } from './reducer';
@@ -19,26 +16,43 @@ export function hasUnreviewedTextEdits(state: AppState): boolean {
   return state.draftText !== state.project.activeRequest.originalText;
 }
 
-/**
- * Returns true when non-empty evidence supports the quantitative value of a
- * finding (e.g., "10 banner images requested" requires "10" or "ten" in at
- * least one attached quote). Non-quantitative values pass whenever evidence
- * is non-empty.
- */
+// Compare whole phrases, including the work itself, units and quantities.
+// "two" and "2" may be equivalent. A matching number alone proves nothing.
+function normalisePhrase(text: string): string {
+  let out = '';
+  let cursor = 0;
+  for (const token of extractQuantityTokens(text)) {
+    out += text.slice(cursor, token.start) + String(token.value);
+    cursor = token.end;
+  }
+  return (out + text.slice(cursor)).normalize('NFC').toLowerCase()
+    .replace(/(\d)-(?=\p{L})/gu, '$1 ').replace(/\s+/gu,' ').trim().replace(/[.,;!]+$/u,'');
+}
+
+function containsPhrase(text: string, phrase: string) {
+  const words = (s: string) => s.match(/[\p{L}\p{M}\p{N}]+|[^\s]/gu) ?? [];
+  const source = words(text);
+  const wanted = words(phrase);
+  return wanted.length > 0 && source.some((word, i) =>
+    word === wanted[0] && wanted.every((w, j) => source[i+j] === w));
+}
+
 export function isEvidenceSupportingValue(
   value: string,
   evidence: readonly Evidence[]
 ): boolean {
-  if (evidence.length === 0) {
-    return false;
-  }
-  const qty = parseQuantityNumber(value);
-  if (qty === null) {
+  const wanted = normalisePhrase(value).replace(/\s+requested$/u,'');
+  if (!wanted || estimates(value).length) return false;
+  return evidence.some(({quote}) => {
+    if (estimates(quote).length ||
+        /\b(?:if|unless|maybe|possibly|optional|might|only after|pending|subject to|no|not|never|without|excluding|exclude|remove|cancel(?:led|ed)?|drop|skip|omit|leave out|don['’]t)\b|[?？]/iu.test(quote)) return false;
+    const source = normalisePhrase(quote);
+    if (!containsPhrase(source, wanted)) return false;
+    // A clipped value must not turn a range or a cap into a fixed amount.
+    if (/\d/u.test(wanted) && source !== wanted &&
+        /\b(?:at least|at most|up to|under|between|over|maximum|minimum)\b|\d\s*[-–]\s*\d/iu.test(source)) return false;
     return true;
-  }
-  return evidence.some((ev) =>
-    extractQuantityTokens(ev.quote).some((token) => token.value === qty)
-  );
+  });
 }
 
 /**
@@ -64,38 +78,29 @@ export function isDeliverableChecklistEligible(
 }
 
 /**
- * True when the freelancer may click Accept in the UI: either the finding is
- * already checklist-eligible, or it is an unconditional non-conflicting
- * freelancer deliverable whose attached client quote directly supports the
- * value (e.g., a DEV-07 reply-quoted quantity change).
+ * Acceptance is a freelancer decision. Reopened work needs a separate
+ * evidence review (or a choice in Reply) before it can be accepted.
  */
 export function canAcceptDeliverableInUi(
   finding: Finding,
   decision: ReviewDecision | undefined
 ): boolean {
-  // A matching number in an approximate reply does not support a firm quantity.
-  if (finding.evidenceStatus === 'Unclear' && finding.evidence.some(e => estimates(e.quote).length)) {
-    return false;
-  }
-  if (isDeliverableChecklistEligible(finding, decision)) {
-    return true;
-  }
-  const hasNoCondition =
-    finding.condition === null ||
-    sanitizePublicLine(finding.condition).length === 0;
-  return (
-    isAcceptanceEligible(finding) &&
-    hasNoCondition &&
-    (decision?.conflictEvidence.length ?? 0) === 0 &&
-    isEvidenceSupportingValue(finding.value, finding.evidence)
-  );
+  return isDeliverableChecklistEligible(finding, decision);
+}
+
+export function getDisputedIds(project: AppState['project']) {
+  return new Set([
+    ...project.openDecisions.filter(d => d.hasConflict).flatMap(d => d.affectedFindingIds),
+    ...Object.values(project.decisions).filter(d => d.conflictEvidence.length).map(d => d.findingId),
+  ]);
 }
 
 export function getAcceptedDeliverables(state: AppState): readonly Finding[] {
+  const disputed = getDisputedIds(state.project);
   return state.project.findings.filter((finding) => {
     const decision = state.project.decisions[finding.findingId];
     return (
-      isDeliverableChecklistEligible(finding, decision) &&
+      !disputed.has(finding.findingId) && isDeliverableChecklistEligible(finding, decision) &&
       decision?.acceptState === 'Accepted' &&
       decision.reviewedRevision === finding.findingRevision
     );
@@ -113,9 +118,12 @@ export function getFindingCounts(state: AppState): {
   let unclear = 0;
   let missing = 0;
   let excluded = 0;
+  const disputed = getDisputedIds(state.project);
 
   for (const finding of state.project.findings) {
-    if (finding.kind === 'exclusion') {
+    if (disputed.has(finding.findingId)) {
+      unclear += 1;
+    } else if (finding.kind === 'exclusion') {
       excluded += 1;
     } else if (finding.evidenceStatus === 'Confirmed') {
       confirmed += 1;

@@ -19,6 +19,7 @@ import { BeforeAfterSection } from './BeforeAfterSection';
 import { PrivacyFaqSection } from './PrivacyFaqSection';
 
 interface LandingViewProps {
+  readonly onOpenPrivacy?: () => void;
   readonly onCreateBrief: () => void;
   readonly onSelectExample: (item: ExampleRequestItem) => void;
   readonly isEntranceActive?: boolean;
@@ -123,6 +124,7 @@ const HERO_EXAMPLE_IDS: readonly {
 ];
 
 export function LandingView({
+  onOpenPrivacy,
   onCreateBrief,
   onSelectExample,
   isEntranceActive = false,
@@ -260,7 +262,7 @@ export function LandingView({
       <BeforeAfterSection onCreateBrief={onCreateBrief} />
 
       {/* PRIVACY & FAQ: DESIGN 3 — SPLIT EDITORIAL LAYOUT */}
-      <PrivacyFaqSection onCreateBrief={onCreateBrief} />
+      <PrivacyFaqSection onCreateBrief={onOpenPrivacy ?? onCreateBrief} />
     </main>
   );
 }

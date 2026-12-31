@@ -54,7 +54,7 @@ describe('estimate evidence', () => {
   it('keeps neighbouring fixed quantities and the exact deadline separate', () => {
     const p = request('Deliver around 50 prints and 4 posters. Deliver by 7 March.');
     const firm = p.findings.filter(f=>f.evidenceStatus==='Confirmed').map(f=>f.value);
-    expect(firm).toEqual(expect.arrayContaining(['4 posters','7 March']));
+    expect(firm).toEqual(expect.arrayContaining(['4 posters','by 7 March']));
     expect(firm.join(' ')).not.toContain('50');
   });
 

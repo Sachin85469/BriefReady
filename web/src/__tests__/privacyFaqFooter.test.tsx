@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 
@@ -174,8 +174,8 @@ describe('Design 3 — Split Editorial Privacy, FAQ & Footer', () => {
     expect(privacy.querySelector('.pf-heading-hl')?.textContent).toBe('याच डिव्हाइसवर');
 
     // Clicking Privacy controls link opens workspace
-    fireEvent.click(within(privacy).getByRole('button', { name: /see privacy & masking controls/i }));
-    expect(screen.getByRole('textbox')).toBeInTheDocument();
+    fireEvent.click(within(privacy).getByRole('button', { name: /गोपनीयता व माहिती लपवण्याचे पर्याय/ }));
+    expect(document.querySelector('.stepper [aria-current="step"]')).toHaveTextContent('गोपनीयता');
   });
 
   it('stays settled statically under prefers-reduced-motion: reduce', () => {

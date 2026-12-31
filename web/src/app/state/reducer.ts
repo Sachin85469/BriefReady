@@ -1,5 +1,7 @@
 import { applyReplyChoice } from './replyResolution';
+import { analyzeRequest, clientInputs, photoNoun } from '../../analysis/extractors';
 import type { BriefRow } from '../integration/briefAnalysis';
+import { planChanges } from '../integration/reviewPlan';
 import {
   MAX_REQUEST_LENGTH,
   SAMPLE_CLAUSES,
@@ -30,6 +32,7 @@ import {
 import {
   canAcceptDeliverableInUi,
   isEvidenceSupportingValue,
+  getDisputedIds,
 } from './selectors';
 
 import {
@@ -129,7 +132,7 @@ export interface AppState {
 
 export type AppAction =
   | { readonly type:'APPLY_BRIEF_REVIEW'; readonly base: Project;
-      readonly rows: readonly BriefRow[]; readonly keep: readonly string[] }
+      readonly rows: readonly BriefRow[]; readonly replace: readonly string[] }
   | { readonly type: 'NAVIGATE_VIEW'; readonly view: AppView }
   | { readonly type: 'SET_DRAFT_TEXT'; readonly text: string }
   | { readonly type: 'REVIEW_INPUT' }
@@ -312,7 +315,7 @@ export function hasWorkToProtect(state: AppState): boolean {
   const hasDecisionChange = Object.values(state.project.decisions).some(
     (decision) => decision.acceptState !== 'Pending'
   );
-  return hasText || hasActiveSource || hasReply || hasDecisionChange;
+  return hasText || hasActiveSource || hasReply || hasDecisionChange || !!state.privateNotes.trim();
 }
 
 function buildSnapshot(
@@ -383,6 +386,8 @@ function applyExample(state: AppState, openWorkspace: boolean, analysis?: Exampl
     questionState: null,
     questionDecisions: [],
     draftText: SAMPLE_REQUEST_TEXT,
+    privateNotes: '',
+    initialAnalysis: undefined,
     replyText: '',
     replyChanges: [],
     maskedPreviewText: '',
@@ -416,6 +421,8 @@ function applyTemplateText(
     questionState: null,
     questionDecisions: [],
     draftText: text,
+    privateNotes: '',
+    initialAnalysis: undefined,
     replyText: '',
     replyChanges: [],
     maskedPreviewText: '',
@@ -480,7 +487,75 @@ export function canRefineInitialDraft(state: AppState) {
     Object.values(p.decisions).every(d => d.acceptState === 'Pending' && d.agreementState === 'Unverified');
 }
 
+function currentQuote(project: Project, ev: Evidence): boolean {
+  const source = [project.activeRequest, project.reply].find(s =>
+    s?.sourceId === ev.sourceId && s.sourceRevision === ev.sourceRevision);
+  return !!source && ev.start >= 0 && ev.end > ev.start && ev.end <= source.originalText.length &&
+    source.originalText.slice(ev.start,ev.end) === ev.quote &&
+    project.clauses.some(c => c.sourceId === ev.sourceId && c.sourceRevision === ev.sourceRevision &&
+      c.clauseId === ev.clauseId && c.start <= ev.start && ev.end <= c.end &&
+      c.text.slice(ev.start - c.start, ev.end - c.start) === ev.quote);
+}
+
+function supportsEdit(project: Project, item: Pick<Finding,'subject'|'value'|'kind'|'release'>,
+  quotes: readonly Evidence[]): boolean {
+  return quotes.some(ev => {
+    if (!currentQuote(project, ev) || !isEvidenceSupportingValue(item.value, [ev])) return false;
+    if (item.kind !== 'deliverable') return true;
+    // Checklist text comes from the title, so matching the details alone is insufficient.
+    if (!isEvidenceSupportingValue(item.subject, [ev])) return false;
+    return !/\b(?:we|i|our team|the client)(?:['’]ll|\s+(?:will|can|shall|must))\s+(?:provide|supply|send|share|handle)\b/iu.test(ev.quote)
+      && !(item.release === 'launch' && /\b(?:later|phase (?:two|2)|after launch)\b/iu.test(ev.quote));
+  });
+}
+
 export function appReducer(state: AppState, action: AppAction): AppState {
+  const next = reduceAction(state, action);
+  if (next.project === state.project || ![
+    'ADD_FINDING', 'EDIT_FINDING', 'APPLY_BRIEF_REVIEW', 'SUBMIT_REPLY', 'APPLY_VALIDATED_IMPORT',
+  ].includes(action.type)) return next;
+  return reconcileImageGap(next);
+}
+
+// Narrow only the automatically generated question. Never replace a manually
+// edited item, the original evidence, a sent snapshot or a disputed decision.
+function reconcileImageGap(state: AppState): AppState {
+  const p = state.project;
+  const gap = p.findings.find(f => f.findingId.startsWith('f-') &&
+    f.evidenceStatus === 'Missing' && (f.field === 'images' || f.field === 'licences'));
+  if (!gap || !p.activeRequest || (gap.findingRevision !== 1 &&
+      !p.openDecisions.some(d => d.decisionId.endsWith('-asset-gap') && d.affectedFindingIds.includes(gap.findingId)))) return state;
+  const supplied = p.findings.some(f => f.evidenceStatus === 'Confirmed' && !f.condition &&
+    (f.kind === 'asset' || f.kind === 'fact') && f.owner !== 'freelancer' &&
+    !p.openDecisions.some(d => d.hasConflict && d.affectedFindingIds.includes(f.findingId)) &&
+    f.evidence.some(e => {
+      if (!currentQuote(p,e) || !photoNoun.test(e.quote)) return false;
+      if (f.field === 'imageSupply' && f.owner === 'client') return true;
+      if (!photoNoun.test(f.value) || /\b(?:not|never|if|unless|maybe|might|may|could|can)\b|\?/i.test(e.quote)) return false;
+      return clientInputs(e.quote).some(input => !input.tentative && photoNoun.test(input.name)) ||
+        /\b(?:from|by)\s+(?:me|us|our\b|the client\b)/i.test(e.quote);
+    }));
+  if (supplied === (gap.field === 'licences')) return state;
+  // A new reply may have replaced the only evidence of supply.
+  const base = analyzeRequest(p.activeRequest);
+  const original = base.findings.find(f => f.findingId === gap.findingId && f.field === 'images' && f.evidenceStatus === 'Missing');
+  const decision = base.openDecisions.find(d => d.affectedFindingIds.includes(gap.findingId));
+  if (!original || !decision) return state;
+  const updated: Finding = {...original, findingRevision:gap.findingRevision + 1,
+    ...(supplied ? {field:'licences', subject:'Image licences', kind:'fact' as const} : {})};
+  const openDecisions = p.openDecisions.filter(d =>
+    !d.affectedFindingIds.includes(gap.findingId) && !(d.field === 'licences' && !d.affectedFindingIds.length && !d.hasConflict));
+  openDecisions.push({...decision, decisionId:decision.decisionId + '-asset-gap',
+    field:supplied ? 'licences' : 'images', subject:updated.subject,
+    affectedFindingRevisions:{[updated.findingId]:updated.findingRevision}});
+  const old = p.decisions[gap.findingId];
+  return {...state, project:{...p, openDecisions,
+    decisions:old ? {...p.decisions, [gap.findingId]:{...old, reviewedRevision:updated.findingRevision,
+      acceptState:'Pending', agreementState:'Unverified'}} : p.decisions,
+    findings:p.findings.map(f => f === gap ? updated : f)}};
+}
+
+function reduceAction(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'NAVIGATE_VIEW':
       return {
@@ -521,18 +596,12 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         };
       }
 
-      const isUnchangedSample =
-        state.analysisMode === 'sample_fixture' &&
-        state.project.activeRequest?.sourceId === SAMPLE_SOURCE.sourceId &&
-        state.draftText === SAMPLE_REQUEST_TEXT;
-
-      if (isUnchangedSample) {
+      if (state.project.activeRequest?.originalText === state.draftText && state.project.clauses.length) {
         return {
           ...state,
           activeView: 'workspace',
           validationError: null,
-          announcement:
-            'Showing the labelled fictional sample fixtures (F01, F03, F04). Automated analysis is not connected in UI1.',
+          announcement: 'Showing the existing review.',
         };
       }
 
@@ -553,6 +622,8 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ...state.project,
           draftRevision: state.project.draftRevision + 1,
           activeRequest: nextSource,
+          lastCopy: null,
+          sentCopy: null,
           clauses: [],
           reply: null,
           findings: [],
@@ -561,6 +632,10 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           questions: [],
         },
         replyChanges: [],
+        replyText: '',
+        privateNotes: state.project.activeRequest ? '' : state.privateNotes,
+        initialAnalysis: undefined,
+        lastCopyToken: null,
         maskedPreviewText: '',
         lastCopyStatus: 'idle',
         analysisMode: 'unanalysed_live_input',
@@ -568,7 +643,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         questionDecisions: [],
         selectedFindingId: null,
         validationError: null,
-        announcement: `Captured your request locally as source revision ${nextSourceRevision}. Automated extraction is not wired in UI1, so no fictional sample findings are shown.`,
+        announcement: 'Captured your request locally for review.',
       };
     }
 
@@ -706,55 +781,24 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       if (!isAcceptanceEligible(finding)) {
         return {
           ...state,
-          announcement: `${finding.findingId} (${finding.subject}) cannot be accepted as a deliverable task.`,
+          announcement: `${finding.subject} cannot be accepted as a deliverable task.`,
         };
       }
 
       const existing = state.project.decisions[finding.findingId];
       if (
         action.acceptState === 'Accepted' &&
-        !canAcceptDeliverableInUi(finding, existing)
+        (getDisputedIds(state.project).has(finding.findingId) ||
+          !canAcceptDeliverableInUi(finding, existing))
       ) {
         return {
           ...state,
-          announcement: `${finding.findingId} (${finding.subject}) must match a supporting client quote before it can be accepted into the checklist.`,
+          announcement: `${finding.subject} must match a supporting client quote before it can be accepted into the checklist.`,
         };
       }
 
-      let nextFindings = state.project.findings;
-      let nextOpenDecisions = state.project.openDecisions;
-      let activeFinding = finding;
-
-      // If accepting a quote-supported deliverable that was reopened/pending confirmation
-      // (e.g. a DEV-07 reply-quoted quantity change), promote it cleanly so screen and
-      // checklist agree.
-      if (
-        action.acceptState === 'Accepted' &&
-        (finding.evidenceStatus !== 'Confirmed' ||
-          finding.priorSupportedValue !== null)
-      ) {
-        const cleanedValue = finding.value.replace(
-          /\s*\(pending confirmation\)\s*$/i,
-          ''
-        );
-        activeFinding = {
-          ...finding,
-          value: cleanedValue,
-          evidenceStatus: 'Confirmed',
-          priorSupportedValue: null,
-        };
-        nextFindings = state.project.findings.map((item) =>
-          item.findingId === finding.findingId ? activeFinding : item
-        );
-        nextOpenDecisions = state.project.openDecisions.filter(
-          (od) =>
-            !(
-              od.field === 'imageCount' &&
-              od.affectedFindingIds.length === 1 &&
-              od.affectedFindingIds[0] === finding.findingId
-            )
-        );
-      }
+      // An acceptance never edits the client's statement or resolves a question.
+      const activeFinding = finding;
 
       const nextDecision = {
         findingId: activeFinding.findingId,
@@ -780,15 +824,13 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         project: {
           ...state.project,
           draftRevision: state.project.draftRevision + 1,
-          findings: nextFindings,
-          openDecisions: nextOpenDecisions,
           decisions: {
             ...state.project.decisions,
             [activeFinding.findingId]: nextDecision,
           },
         },
         lastCopyStatus: 'idle',
-        announcement: `${activeFinding.findingId} (${activeFinding.subject}) ${label}. Client agreement remains unverified.`,
+        announcement: `${activeFinding.subject} ${label}. Client agreement remains unverified.`,
       };
     }
 
@@ -801,7 +843,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           ? []
           : [payload.evidence];
       const safeEvidenceStatus: EvidenceStatus =
-        payload.evidenceStatus === 'Confirmed' && safeEvidence.length === 0
+        payload.evidenceStatus === 'Confirmed' && !supportsEdit(state.project,payload,safeEvidence)
           ? 'Unclear'
           : payload.evidenceStatus;
 
@@ -855,42 +897,32 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       if (idx === -1) return state;
 
       const current = state.project.findings[idx]!;
-      const nextRevision = payload.isMaterialChange
-        ? current.findingRevision + 1
-        : current.findingRevision;
-
       const nextValue = payload.value.trim();
-      const hasNewEvidence =
-        payload.evidence !== undefined && payload.evidence.length > 0;
+      const subject = payload.subject.trim() || current.subject;
+      const changed = nextValue !== current.value || subject !== current.subject ||
+        payload.unit !== current.unit || payload.release !== current.release ||
+        payload.owner !== current.owner || payload.condition !== current.condition ||
+        payload.evidenceStatus !== current.evidenceStatus || payload.evidence !== undefined;
+      // The optional checkbox cannot override an actual change to the commitment.
+      const material = payload.isMaterialChange || changed;
+      const nextRevision = current.findingRevision + Number(material);
+      const hasNewEvidence = payload.evidence !== undefined;
       const candidateEvidence =
         payload.evidenceStatus === 'Missing'
           ? []
           : hasNewEvidence
             ? payload.evidence!
             : current.evidence;
-      const supportedByQuote = isEvidenceSupportingValue(
-        nextValue,
-        candidateEvidence
-      );
-      // Material or unsupported edits without matching supporting evidence reopen as Unclear (AT08).
-      const downgradedToUnclear =
-        payload.evidenceStatus === 'Confirmed' &&
-        !hasNewEvidence &&
-        !supportedByQuote;
+      if (hasNewEvidence && !candidateEvidence.every(ev => currentQuote(state.project,ev))) {
+        return {...state, announcement:'Evidence link rejected. Select a quote from the current request or reply.'};
+      }
+      const supportedByQuote = !changed || (!payload.condition &&
+        payload.owner === current.owner && payload.unit === current.unit &&
+        supportsEdit(state.project,{subject, value:nextValue, kind:current.kind, release:payload.release}, candidateEvidence));
       const nextEvidenceStatus: EvidenceStatus =
-        (payload.isMaterialChange &&
-          !hasNewEvidence &&
-          payload.evidenceStatus === 'Confirmed' &&
-          !supportedByQuote) ||
-        downgradedToUnclear
+        payload.evidenceStatus === 'Confirmed' && !supportedByQuote
           ? 'Unclear'
-          : payload.isMaterialChange &&
-              !hasNewEvidence &&
-              payload.evidenceStatus === 'Confirmed' &&
-              nextValue !== current.priorSupportedValue &&
-              current.evidenceStatus === 'Confirmed'
-            ? 'Unclear'
-            : payload.evidenceStatus;
+          : payload.evidenceStatus;
       const nextEvidence =
         nextEvidenceStatus === 'Missing' ? [] : candidateEvidence;
 
@@ -900,7 +932,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const updated: Finding = {
         ...current,
         findingRevision: nextRevision,
-        subject: payload.subject.trim() || current.subject,
+        subject,
         value: nextValue,
         unit: payload.unit,
         owner: payload.owner,
@@ -910,7 +942,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         evidence: nextEvidence,
         priorSupportedValue: clearingPriorSupported
           ? null
-          : payload.isMaterialChange
+          : material
             ? current.priorSupportedValue ?? current.value
             : current.priorSupportedValue,
       };
@@ -921,7 +953,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       const prevDecision = state.project.decisions[current.findingId];
       // Material edits clear acceptance and agreement for ONLY the edited finding.
       // Unrelated decisions stay completely intact.
-      const nextDecision = payload.isMaterialChange
+      const nextDecision = material
         ? {
             findingId: current.findingId,
             reviewedRevision: nextRevision,
@@ -939,7 +971,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
             dependencyIds: [],
           };
 
-      const nextOpenDecisions = payload.isMaterialChange
+      const nextOpenDecisions = material
         ? state.project.openDecisions.map((od) =>
             od.affectedFindingIds.includes(current.findingId)
               ? {
@@ -967,7 +999,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
           },
         },
         lastCopyStatus: 'idle',
-        announcement: payload.isMaterialChange
+        announcement: material
           ? `Updated ${updated.subject} and reopened it for review.`
           : `Updated ${updated.subject}.`,
       };
@@ -984,43 +1016,11 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return state;
       }
 
-      // Verify exact substring matches parent activeRequest or reply if provided.
-      if (action.evidence) {
-        const parent =
-          state.project.activeRequest?.sourceId === action.evidence.sourceId
-            ? state.project.activeRequest
-            : state.project.reply?.sourceId === action.evidence.sourceId
-              ? state.project.reply
-              : null;
-        if (
-          parent &&
-          parent.originalText.slice(action.evidence.start, action.evidence.end) !==
-            action.evidence.quote
-        ) {
-          return {
-            ...state,
-            announcement: 'Evidence link rejected because the selected phrase does not match the original text.',
-          };
-        }
-      }
-
-      const nextFindings = [...state.project.findings];
-      nextFindings[idx] = {
-        ...current,
-        evidence: action.evidence ? [action.evidence] : [],
-      };
-
-      return {
-        ...state,
-        ...invalidatePendingAi(),
-        project: {
-          ...state.project,
-          draftRevision: state.project.draftRevision + 1,
-          findings: nextFindings,
-        },
-        lastCopyStatus: 'idle',
-        announcement: `Updated evidence link for ${current.subject}.`,
-      };
+      // A relink invalidates prior acceptance. Verify it via the edit gate.
+      return appReducer(state, {type:'EDIT_FINDING', payload:{
+        ...current, isMaterialChange:true, evidence:action.evidence ? [action.evidence] : [],
+        evidenceStatus:current.evidenceStatus === 'Missing' ? 'Missing' : 'Unclear',
+      }});
     }
 
     case 'RECORD_BRIEF_COPY_SUCCESS': {
@@ -1133,12 +1133,22 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       // Strip evidence from any superseded reply revision; drop reply-only findings with no remaining evidence.
       const mergedFindings: Finding[] = [];
       const supersededReplyFindingIds = new Set<string>();
+      // An estimate is an open question, but no longer an absent detail.
+      // Only retire untouched automatic gaps actually addressed by this reply.
+      const answeredFields = new Set(action.newFindings?.filter(f =>
+        (f.field === 'budget' || f.field === 'launchDate' ||
+          (f.field === 'copy' && f.evidenceStatus === 'Confirmed' && f.owner === 'client')) && f.owner !== 'freelancer' &&
+        f.evidence.some(ev => ev.sourceId === replySource.sourceId &&
+          ev.sourceRevision === replySource.sourceRevision &&
+          ev.quote === replySource.originalText.slice(ev.start, ev.end))).map(f => f.field));
       for (const finding of candidateFindings) {
         const hadStaleReplyEvidence = finding.evidence.some(isStaleReplyEvidence);
         const remainingEvidence = hadStaleReplyEvidence
           ? finding.evidence.filter((ev) => !isStaleReplyEvidence(ev))
           : finding.evidence;
-        if (hadStaleReplyEvidence && remainingEvidence.length === 0) {
+        const answeredGap = finding.evidenceStatus === 'Missing' && finding.findingRevision === 1 &&
+          !/^F-(?:manual|ai)-/.test(finding.findingId) && answeredFields.has(finding.field);
+        if (answeredGap || (hadStaleReplyEvidence && remainingEvidence.length === 0)) {
           supersededReplyFindingIds.add(finding.findingId);
           delete mergedDecisions[finding.findingId];
           continue;
@@ -1405,7 +1415,42 @@ export function appReducer(state: AppState, action: AppAction): AppState {
 
     case 'APPLY_VALIDATED_IMPORT': {
       // Never restore consent, pending requests, private notes, mask maps, or secrets.
-      const {replyChanges: restored = [], ...imported} = action.project;
+      const {replyChanges: restored = [], ...importedRaw} = action.project;
+      // Recreate locally normalized labels and units from the saved source.
+      // A valid "five-page" -> "5 pages" must survive recovery, but a saved
+      // number, title or finding ID alone never verifies a deliverable.
+      const request = importedRaw.activeRequest;
+      const original = request ? analyzeRequest(request).findings : [];
+      const known = request?.sourceId === SAMPLE_SOURCE.sourceId && request.originalText === SAMPLE_REQUEST_TEXT
+        ? [...original, ...UI1_SAMPLE_FINDINGS] : original;
+      const tamperedIds = new Set<string>();
+      const checkedFindings = importedRaw.findings.map((f) => {
+        if (f.kind !== 'deliverable' || f.evidenceStatus !== 'Confirmed') return f;
+        const exact = known.some(old => old.kind === f.kind && old.evidenceStatus === 'Confirmed' &&
+          old.subject === f.subject && old.field === f.field && old.value === f.value && old.owner === f.owner &&
+          old.release === f.release && old.unit === f.unit && old.evidence.length === f.evidence.length &&
+          old.evidence.every((e,i) => e.sourceId === f.evidence[i]?.sourceId &&
+            e.sourceRevision === f.evidence[i]?.sourceRevision && e.start === f.evidence[i]?.start &&
+            e.end === f.evidence[i]?.end && e.quote === f.evidence[i]?.quote));
+        if (!f.evidence.length || !f.evidence.every(ev => currentQuote(importedRaw,ev)) ||
+            (!exact && !supportsEdit(importedRaw, f, f.evidence))) {
+          tamperedIds.add(f.findingId);
+          return { ...f, evidenceStatus: 'Unclear' as const };
+        }
+        return f;
+      });
+      const checkedDecisions = tamperedIds.size === 0
+        ? importedRaw.decisions
+        : Object.fromEntries(
+            Object.entries(importedRaw.decisions).map(([id, dec]) =>
+              tamperedIds.has(id)
+                ? [id, { ...dec, acceptState: 'Pending' as const, agreementState: 'Unverified' as const }]
+                : [id, dec]
+            )
+          );
+      const imported = tamperedIds.size === 0
+        ? importedRaw
+        : { ...importedRaw, findings: checkedFindings, decisions: checkedDecisions };
       const nextFindingCounter = nextCounterAfterIds(
         state.nextFindingCounter,
         imported.findings.map((f) => f.findingId),
@@ -1471,21 +1516,32 @@ export function appReducer(state: AppState, action: AppAction): AppState {
       if (p !== action.base || !p.activeRequest || p.activeRequest.originalText !== state.draftText ||
           !action.rows.length || p.reply || state.replyText) return state;
       const fresh = canRefineInitialDraft(state);
-      const protectedIds = new Set(p.openDecisions.filter(d => d.hasConflict).flatMap(d => d.affectedFindingIds));
-      const kept = p.findings.filter(f => !fresh || f.kind === 'exclusion' || protectedIds.has(f.findingId) ||
-        action.keep.includes(f.findingId));
+      const {kept, additions} = planChanges(p, action.rows, fresh, action.replace);
+      if (!additions.length || additions.some(({row}) => !currentQuote(p, row.anchor))) return state;
       const keepIds = new Set(kept.map(f => f.findingId));
-      const incoming = action.rows.map(r => r.finding);
+      const incoming = additions.map(({row}) => row.finding);
+      if (new Set(incoming.map(f => f.findingId)).size !== incoming.length) return state;
       if (incoming.some(f => p.findings.some(old => old.findingId === f.findingId))) return state;
       const findings = [...kept, ...incoming];
       const openDecisions = [
         ...p.openDecisions.filter(d => d.affectedFindingIds.every(id => keepIds.has(id))),
-        ...action.rows.flatMap(row => row.decision ? [row.decision] : []),
+        ...additions.flatMap(({row, related}) => row.decision ? [{
+          ...row.decision,
+          affectedFindingIds: [...row.decision.affectedFindingIds, ...related.map(f => f.findingId)],
+          affectedFindingRevisions: {...row.decision.affectedFindingRevisions,
+            ...Object.fromEntries(related.map(f => [f.findingId, f.findingRevision]))},
+        }] : []),
       ];
       const decisions = Object.fromEntries(findings.map(f => [f.findingId, p.decisions[f.findingId] ?? {
         findingId:f.findingId, reviewedRevision:f.findingRevision, acceptState:'Pending' as const,
         agreementState:'Unverified' as const, dependencyIds:[], conflictEvidence:[],
       }]));
+      for (const {row, related} of additions) {
+        for (const f of related) {
+          const old = decisions[f.findingId]!;
+          decisions[f.findingId] = {...old, conflictEvidence:[...old.conflictEvidence, row.anchor]};
+        }
+      }
       const draftRevision = p.draftRevision + 1;
       const questionDecisions = toQuestionDecisions({findings,openDecisions});
       const questionState = fresh || !state.questionState
@@ -1562,7 +1618,7 @@ export function appReducer(state: AppState, action: AppAction): AppState {
         return {
           ...state,
           selectedFindingId: event.findingId,
-          announcement: `Focused ${event.findingId} in review.`,
+          announcement: state.project.findings.find(f => f.findingId === event.findingId)?.subject ?? '',
         };
       }
       if (!state.questionState) {

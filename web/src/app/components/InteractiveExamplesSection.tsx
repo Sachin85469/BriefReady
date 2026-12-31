@@ -353,7 +353,7 @@ export function InteractiveExamplesSection({
       <div className="container ex2-stack">
         <div className="ed-section-row">
           <div>
-            <span className="ed-eyebrow">Interactive Examples</span>
+            <span className="ed-eyebrow">{language === "en" ? "Interactive Examples" : t.nav.examples}</span>
             <h2 id="examples-heading" className="ed-h2">
               {t.landing.examplesHeading}
             </h2>
@@ -379,7 +379,7 @@ export function InteractiveExamplesSection({
           ref={tablistRef}
           className="ex2-tabs"
           role="tablist"
-          aria-label="Client brief examples"
+          aria-label={t.nav.examples}
         >
           {examples.map((item, idx) => {
             const copy = t.examples[item.id];
@@ -475,7 +475,7 @@ export function InteractiveExamplesSection({
                 className="btn btn-primary ed-btn-jakarta"
                 onClick={() => onSelectExample(displayedExample)}
               >
-                <span>Load in workspace</span>
+                <span>{language === 'hi' ? 'कार्यस्थल में खोलें' : language === 'mr' ? 'कार्यक्षेत्रात उघडा' : 'Load in workspace'}</span>
                 <ArrowRight size={17} aria-hidden="true" />
               </button>
             </div>

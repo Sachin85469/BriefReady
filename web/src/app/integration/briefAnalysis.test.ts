@@ -5,6 +5,9 @@ import { getReviewedSelection } from '../../questions/adapter';
 import { recoveryAdapter } from '../../recovery/adapter';
 import { maskRequest, readBriefRows, requestClauses } from './briefAnalysis';
 import { createReviewApi } from './reviewApi';
+import { planChanges } from './reviewPlan';
+import { formatChecklist } from '../../outputs/checklistFormatter';
+import { getAcceptedDeliverables } from '../state/selectors';
 import type { AiRequest } from '../../contracts';
 
 function draft(text: string) {
@@ -27,6 +30,106 @@ function parse(text:string, raw:unknown[]) {
 const gap = row({note:'Reference pitch',status:'missing',question});
 describe('Full request analysis',()=>{
   afterEach(()=>vi.unstubAllGlobals());
+  it('protects client materials from repeated sourcing questions and incorrect task ownership', () => {
+    const quote='Our team will share copy and photographs';
+    const material = {...gap,quote,end:quote.length,field:'imageSupply',kind:'asset'};
+    const rows = parse(quote,[
+      {...material,note:'Photo supply',question:'Who will provide the photos?'},
+      {...material,field:'licences',note:'Rights',question:'Who will arrange licences?'},
+      row({quote:'photographs',start:quote.indexOf('photographs'),end:quote.length,note:'Photography'}),
+    ]);
+    expect(rows).toHaveLength(3);
+    expect(rows[2]?.finding.evidenceStatus).toBe('Unclear');
+    const changes=planChanges(draft(quote).project,rows,true,[]);
+    expect(changes.additions.map(x=>x.row.finding.subject)).toEqual(['Rights','Photography']);
+  });
+
+  it('retains a deadline qualifier even for a clipped AI date suggestion', () => {
+    const text='Deliver no earlier than 17 April';
+    const item=row({kind:'date',field:'launchDate',quote:'17 April',start:text.indexOf('17'),end:text.length,note:'Delivery'});
+    expect(parse(text,[item])[0]?.anchor.quote).toBe('no earlier than 17 April');
+  });
+  it('distinguishes known quantity from genuinely missing content on the same source phrase', () => {
+    const text = 'Build a site with eleven pages.';
+    const quote = 'eleven pages', start = text.indexOf(quote);
+    const same = {...gap, quote, start, end:start+quote.length, field:'launchScope'};
+    const rows = parse(text,[{...same,note:'Page count',question:'How many pages are needed?'},
+      {...same,note:'Page list',question:'Which pages should we include?'}]);
+    const result = planChanges(draft(text).project,rows,true,[]);
+    expect(result.additions.map(a=>a.row.finding.subject)).toEqual(['Page list']);
+  });
+  it('shows only explicit replacements and protects gaps on different topics', () => {
+    const text = 'Build a website with a booking form and no login.';
+    const state = draft(text);
+    const {project} = state;
+    const quote = 'website', start = text.indexOf(quote);
+    const rows = parse(text,[row({quote,start,end:start+quote.length,status:'missing',kind:'budget',
+      note:'Spending limit',question:'What is the total budget?',field:'budget'})]);
+    const budget = project.findings.find(f=>f.field==='budget')!;
+    const ids = project.findings.map(f=>f.findingId);
+    const prior = project.findings.filter(f=>f.evidenceStatus==='Missing').length;
+    expect(prior).toBeGreaterThan(5);
+    expect(planChanges(project,rows,true,[]).missing).toBe(prior+1);
+    expect(planChanges(project,[],true,ids).kept).toEqual(project.findings);
+    const intended = planChanges(project,rows,true,ids);
+    expect([...intended.replacements.keys()]).toEqual([budget.findingId]);
+    expect(intended.missing).toBe(prior);
+    const next = appReducer(state,{type:'APPLY_BRIEF_REVIEW',base:project,rows,replace:ids});
+    expect(next.project.findings).toEqual([...intended.kept,rows[0]!.finding]);
+    for (const old of project.openDecisions.filter(d=>d.field!=='budget'))
+      expect(next.project.openDecisions).toContainEqual(old);
+    expect(recoveryAdapter.validateAndParseImport(recoveryAdapter.serializePublicProject(next.project)).ok).toBe(true);
+  });
+
+  it.each(['five pages', '12 pages'])('protects %s without settling the conflicting login request', quote => {
+    const text = 'Build a website with ' + quote + '. No login at launch. Customers must sign in at launch.';
+    const state = draft(text), start = text.indexOf(quote);
+    const rows = parse(text,[row({quote,start,end:start+quote.length,status:'unclear',
+      field:'launchScope',question:'How many pages?',note:'Page count'}),
+      row({quote:'No login',start:0,end:8,clause_id:'c2',field:'accessTiming',status:'conflict',
+        note:'Login',question:'Is login required?'})]);
+    expect(rows).toHaveLength(2);
+    expect(planChanges(state.project,rows,true,[]).additions).toHaveLength(0);
+    const page = state.project.findings.find(f=>f.field==='launchScope')!;
+    const login = state.project.findings.find(f=>f.kind==='deliverable' && f.field==='accessTiming')!;
+    const selected = [page,login].reduce((s,f) => appReducer(s,
+      {type:'SET_FINDING_ACCEPTANCE',findingId:f.findingId,acceptState:'Accepted'}),state);
+    expect(getAcceptedDeliverables(selected)).toEqual([page]);
+    const saved = recoveryAdapter.validateAndParseImport(recoveryAdapter.serializePublicProject(selected.project));
+    expect(saved.ok).toBe(true);
+    const loaded = appReducer(createInitialState(),{type:'APPLY_VALIDATED_IMPORT',project:saved.project!});
+    expect(getAcceptedDeliverables(loaded)).toEqual([page]);
+    expect(loaded.project.openDecisions.some(d => d.hasConflict && d.affectedFindingIds.includes(login.findingId))).toBe(true);
+  });
+
+  it('does not reapprove either a changed title or changed work without evidence', () => {
+    const state = draft('Build a website with a booking form.');
+    const task = state.project.findings.find(f=>f.subject==='Booking form')!;
+    const accept = {type:'SET_FINDING_ACCEPTANCE',findingId:task.findingId,acceptState:'Accepted'} as const;
+    const approved = appReducer(state,accept);
+    expect(formatChecklist(approved.project)).toContain('Booking form');
+    for (const field of ['subject','value']) {
+      const {evidence:_,...payload} = task;
+      const edited = appReducer(approved,{type:'EDIT_FINDING',payload:{...payload,
+        [field]:'Booking form with Stripe checkout',isMaterialChange:false}});
+      const next = appReducer(edited,accept);
+      expect(next.project.findings.find(f=>f.findingId===task.findingId)?.evidenceStatus).toBe('Unclear');
+      expect(formatChecklist(next.project)).toBe('');
+      const forged = {...approved.project,findings:approved.project.findings.map(f=>f===task ?
+        {...task,[field]:'Booking form with Stripe checkout'} : f)};
+      expect(getAcceptedDeliverables(appReducer(state,{type:'APPLY_VALIDATED_IMPORT',project:forged}))).toEqual([]);
+    }
+  });
+
+  it('keeps an unsupported AI title off the checklist and questions false exclusions', () => {
+    const state = draft(sample);
+    const rows = parse(sample,[row({note:'Tune piano and replace pedals'})]);
+    const proposed = appReducer(state,{type:'APPLY_BRIEF_REVIEW',base:state.project,rows,replace:[]});
+    const next = appReducer(proposed,{type:'SET_FINDING_ACCEPTANCE',findingId:rows[0]!.finding.findingId,acceptState:'Accepted'});
+    expect(formatChecklist(next.project)).toContain(sample);
+    expect(formatChecklist(next.project)).not.toContain('pedals');
+    expect(parse(sample,[row({status:'excluded'})])[0]?.status).toBe('unclear');
+  });
   it('binds a unique quote after masking and maps UTF-16 offsets to the local source',()=>{
     const text = '🎼 owner@example.test — ' + sample;
     const start = '🎼 [redacted] — '.length;
@@ -66,7 +169,7 @@ describe('Full request analysis',()=>{
     const state=draft(sample);
     const rows=parse(sample,[row(),gap]);
     expect(rows[1]!.finding.evidence).toEqual([]);
-    const next=appReducer(state,{type:'APPLY_BRIEF_REVIEW',base:state.project,rows,keep:[]});
+    const next=appReducer(state,{type:'APPLY_BRIEF_REVIEW',base:state.project,rows,replace:[]});
     expect(next.project.decisions[rows[0]!.finding.findingId]?.acceptState).toBe('Pending');
     expect(next.project.questions[0]?.wording).toBe(question);
     const loaded=recoveryAdapter.validateAndParseImport(recoveryAdapter.serializePublicProject(next.project));
@@ -82,7 +185,7 @@ describe('Full request analysis',()=>{
     const quote='booking form',start=text.indexOf(quote);
     const rows=parse(text,[{...gap,quote,start,end:start+quote.length}]);
     expect(rows.length).toBe(1);
-    const action={type:'APPLY_BRIEF_REVIEW' as const,base:base.project,rows,keep:[]};
+    const action={type:'APPLY_BRIEF_REVIEW' as const,base:base.project,rows,replace:[]};
     expect(appReducer(approved,action)).toBe(approved);
     const edited=appReducer(base,{type:'SET_DRAFT_TEXT',text:'Discard this quote.'});
     expect(appReducer(edited,action)).toBe(edited);

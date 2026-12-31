@@ -210,6 +210,7 @@ function formatOpenFindingLine(
   }
 
   const tags: string[] = [];
+  if (finding.kind === 'exclusion' && finding.release === 'launch') pushUnique(tags, 'at launch');
   if (condition.length > 0 || hasMalformedCondition) {
     pushUnique(tags, finding.evidenceStatus === 'Unclear' ? 'unclear' : 'conditional');
   } else if (finding.evidenceStatus === 'Unclear') {

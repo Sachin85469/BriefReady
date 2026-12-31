@@ -1,7 +1,7 @@
 import type { Clause, Evidence, Finding, OpenDecision, Project } from '../../contracts';
 import { isQuestionField } from '../../analysis/types';
 import { estimateForRange, estimateQuestion } from '../../analysis/uncertainty';
-import { isPromptInjection } from '../../analysis/extractors';
+import { clientInputs, deadlineStart, isPromptInjection } from '../../analysis/extractors';
 import { UNSAFE_NOTE_PATTERN } from '../../analysis/suggestionValidator';
 import { maskContact, safePreview } from './reviewApi';
 
@@ -88,7 +88,8 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
     seen.add(key);
     const estimate = estimateForRange(c.text, original, original + quote.length);
     // Re-anchor only when the whole span is also visible in the approved preview.
-    const left = estimate ? Math.min(original, estimate.start) : original;
+    const bound = kind === 'date' || field === 'launchDate' ? deadlineStart(c.text,original) : original;
+    const left = estimate ? Math.min(bound, estimate.start) : bound;
     const right = estimate ? Math.max(original + quote.length, estimate.end) : original + quote.length;
     const complete = c.text.slice(left, right);
     if (complete !== quote && (complete.length > 500 || unsafe.test(complete) ||
@@ -99,14 +100,19 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
     const anchor = {sourceId:c.sourceId, sourceRevision:c.sourceRevision, clauseId:c.clauseId,
       start, end:start + complete.length, quote:complete};
     const missing = status === 'missing';
-    const excluded = status === 'excluded' && !/\b(?:if|unless|but|except|have no|has no)\b/i.test(c.text);
+    const excluded = status === 'excluded' &&
+      /\b(?:no|not|never|without|exclude[ds]?|omit|skip|remove|drop|don['’]t)\b/i.test(complete) &&
+      !/\b(?:if|unless|but|except|have no|has no|no more than|no later than)\b/i.test(c.text);
     let context = c.text;
     if (owner === 'client' && (kind === 'fact' || kind === 'asset')) {
       const prefix = context.split(/\s+but\s+(?:(?:we|i|they)\s+)?(?:have|has)\s+no\b/i, 1)[0]!;
       if (prefix.includes(quote) && !/\b(?:if|unless|except|pending|provided|subject to)\b|[?？]/i.test(context))
         context = prefix;
     }
-    const explicit = status === 'explicit' && !estimate && !qualifying.test(context);
+    const explicit = status === 'explicit' && !estimate && !qualifying.test(context) &&
+      !(kind === 'deliverable' && owner === 'freelancer' &&
+        (clientInputs(c.text).some(input => input.start < right && input.end > left) ||
+          /\b(?:we|i|the client)\s+(?:will|can|shall|must|['’]ll)?\s*(?:provide|supply|send|share|handle)\b/iu.test(context)));
     const open = !explicit && !excluded;
     if ((!open && question) || (['conditional','conflict','missing'].includes(status) && !question)) continue;
     // A quote from one side of a contradiction cannot settle the other side.
@@ -116,7 +122,10 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
 
     const findingId = 'F-ai-' + project.draftRevision + '-' + (index + 1);
     const finding: Finding = {
-      findingId, findingRevision:1, field, subject:note,
+      findingId, findingRevision:1, field,
+      // The checklist prints the title. A generated title cannot add a service
+      // or technology to an otherwise genuine deliverable quotation.
+      subject:explicit && kind === 'deliverable' ? complete : note,
       // The client wording is the value. A generated label or question is never evidence.
       value:missing ? 'Not specified' : complete, unit:null,
       kind:excluded ? 'exclusion' : open && kind === 'deliverable' ? 'constraint' : kind as Finding['kind'],

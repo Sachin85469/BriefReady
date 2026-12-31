@@ -1,5 +1,5 @@
 import { useTabBackup } from './hooks/useTabBackup';
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { SAMPLE_REQUEST_TEXT, SAMPLE_SOURCE } from '../contracts';
 import type { ExampleRequestItem } from './data/exampleLibrary';
 import type { TeamAdapters } from './integration/adapters';
@@ -103,6 +103,10 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [replayEntrance]);
   const previousView = useRef(state.activeView);
+  const [openPrivacy, setOpenPrivacy] = useState(false);
+  useEffect(() => {
+    if (state.activeView === 'landing') setOpenPrivacy(false);
+  }, [state.activeView]);
   const pendingSectionRef = useRef<string | null>(null);
 
   // UI5: Browser navigation warning when unsaved work exists in memory.
@@ -279,16 +283,22 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
         onJumpToSection={handleJumpToSection}
       />
 
-      {state.activeView === 'landing' ? (
+      {state.activeView === 'landing' && (
         <LandingView
+          onOpenPrivacy={() => {
+            setOpenPrivacy(true);
+            dispatch({ type: 'NAVIGATE_VIEW', view: 'workspace' });
+          }}
           isEntranceActive={entrancePhase === 'play'}
           onCreateBrief={() =>
             dispatch({ type: 'NAVIGATE_VIEW', view: 'workspace' })
           }
           onSelectExample={handleSelectExample}
         />
-      ) : (
+      )}
+      {(state.activeView === 'workspace' || state.project.activeRequest) && (
         <WorkspaceView
+          openPrivacy={openPrivacy}
           backup={backup}
           state={state}
           adapters={adapters}
@@ -296,7 +306,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
             dispatch({ type: 'SET_DRAFT_TEXT', text })
           }
           onReviewSubmit={handleReviewSubmit}
-          onApplyBrief={(base,rows,keep) => dispatch({type:'APPLY_BRIEF_REVIEW',base,rows,keep})}
+          onApplyBrief={(base,rows,replace) => dispatch({type:'APPLY_BRIEF_REVIEW',base,rows,replace})}
           onSelectExample={handleSelectExample}
           onRequestReset={() => dispatch({ type: 'REQUEST_RESET' })}
           onSelectFinding={(findingId) =>
@@ -409,7 +419,7 @@ function AppShell({ adapters }: { readonly adapters: TeamAdapters }) {
             </button>
           </nav>
 
-          <div className="sf-editorial__langs" role="group" aria-label="Footer language selector">
+          <div className="sf-editorial__langs" role="group" aria-label={t.nav.language}>
             {(
               [
                 { code: 'en', label: 'English' },

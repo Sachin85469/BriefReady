@@ -435,7 +435,7 @@ export function BeforeAfterSection({ onCreateBrief }: BeforeAfterSectionProps) {
           </button>
         </div>
 
-        <div className="ba-grid" role="group" aria-label="Before and after evidence comparison">
+        <div className="ba-grid" role="group" aria-label={language === "en" ? "Before and after evidence comparison" : copy.beforeLabel + " / " + copy.afterLabel}>
           {/* Desktop Column Headers */}
           <div className="ba-col-head ba-col-head--before">
             <span className="mono-meta">{copy.beforeLabel}</span>

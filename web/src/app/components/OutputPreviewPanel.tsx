@@ -272,7 +272,7 @@ export function OutputPreviewPanel({
         <h1 id="main-heading" className="ws-title" tabIndex={-1}>
           {tx.outputsHeading}
         </h1>
-        <p className="ws-subtitle">{tx.outputsSubtitle}</p>
+        <p className="ws-subtitle">{tx.outputHint}</p>
       </div>
 
       {bundle?.sourceLabel === 'supplied_preview' && (
@@ -285,14 +285,14 @@ export function OutputPreviewPanel({
       {/* Separate snapshot indicators: current draft vs last copied vs marked sent */}
       <div className="snapshot-strip">
         <div className="snapshot-card">
-          <strong>Current draft</strong>
-          <span>rev {project.draftRevision}</span>
+          <strong>{tx.draft}</strong>
+          <span>{project.draftRevision}</span>
         </div>
         <div className="snapshot-card">
           <strong>{tx.lastCopiedLabel}</strong>
           <span>
             {project.lastCopy
-              ? `${project.lastCopy.copyMethod === 'manual_confirmed' ? 'Manual · ' : ''}${project.lastCopy.exactClientText.slice(0, 48)}...`
+              ? `${project.lastCopy.copyMethod === 'manual_confirmed' ? tx.manualCopy + ' · ' : ''}${project.lastCopy.exactClientText.slice(0, 48)}...`
               : tx.notCopiedYet}
           </span>
         </div>
@@ -350,10 +350,9 @@ export function OutputPreviewPanel({
           </label>
           <div className="output-paper-wrap">
             <div className="output-sheet-meta">
-              <span>{activeTabLabel}</span>
-              <span>Draft rev {bundle?.draftRevision ?? project.draftRevision}</span>
+              <h2 className="output-doc-title">{activeTabLabel}</h2>
+              <span>{tx.draft} · {bundle?.draftRevision ?? project.draftRevision}</span>
             </div>
-            <h2 className="output-doc-title" aria-hidden="true">{activeTabLabel}</h2>
             <textarea
               ref={previewTextareaRef}
               id="output-preview-textarea"

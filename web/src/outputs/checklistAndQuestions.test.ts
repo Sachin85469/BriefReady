@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { analyzeRequest } from '../analysis/extractors';
 import {
   SAMPLE_CLAUSES,
   SAMPLE_SOURCE,
@@ -362,6 +363,26 @@ describe('checklistFormatter (M1–M2 isolated checks)', () => {
     expect(reopenedBrief).toContain('(to be confirmed)');
   });
 
+  it.each([
+    ['No login, but customers must sign in to track orders.', 'Login / user accounts'],
+    ['No payments but support Stripe.', 'Payments'],
+  ])('shows both sides of %s in the open brief and neither as accepted work', (originalText, subject) => {
+    const activeRequest = { ...SAMPLE_SOURCE, originalText };
+    const { findings, clauses, openDecisions } = analyzeRequest(activeRequest);
+    const candidate = findings.find(f => f.subject === subject && f.kind === 'deliverable')!;
+    const project = makeProject({
+      activeRequest, clauses, findings, openDecisions,
+      decisions: { [candidate.findingId]: makeDecision(candidate.findingId, candidate.findingRevision,
+        { agreementState: 'Agreed' }) },
+    });
+    const brief = formatBrief(project);
+    const [settled, open] = brief.split('Open items to confirm:');
+    expect(settled).not.toContain(subject);
+    expect(open?.split('\n').filter(line => line.includes(subject) && line.includes('conflict to resolve')))
+      .toHaveLength(2);
+    expect(formatChecklist(project)).toBe('');
+  });
+
   it('uses "Client agreement: agreed" only when agreementState === Agreed and no conflicts affect that deliverable', () => {
     const f01 = UI1_SAMPLE_FINDINGS[0]!;
     const f02 = makeDeliverable('F02', 'Landing copy');
@@ -406,7 +427,6 @@ describe('checklistFormatter (M1–M2 isolated checks)', () => {
       [
         'Accepted Deliverables Checklist',
         '- [x] Website build (Client agreement: agreed)',
-        '- [x] Landing copy (Client agreement: unverified)',
       ].join('\n')
     );
   });
@@ -493,7 +513,7 @@ describe('checklistFormatter (M1–M2 isolated checks)', () => {
     );
   });
 
-  it('propagates openDecision conflicts transitively across dependencyIds when labeling client agreement', () => {
+  it('withholds accepted work that depends transitively on an open conflict', () => {
     const f01 = UI1_SAMPLE_FINDINGS[0]!;
     const f02 = makeDeliverable('F02', 'Landing copy');
     const f03 = makeDeliverable('F03', 'Hero design');
@@ -534,9 +554,6 @@ describe('checklistFormatter (M1–M2 isolated checks)', () => {
       [
         'Accepted Deliverables Checklist',
         '- [x] Website build (Client agreement: agreed)',
-        '- [x] Landing copy (Client agreement: unverified)',
-        '- [x] Hero design (Client agreement: unverified)',
-        '- [x] Final QA (Client agreement: unverified)',
       ].join('\n')
     );
   });

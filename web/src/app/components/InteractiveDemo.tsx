@@ -21,7 +21,7 @@ const rows = analysis.findings.filter(f => f.evidence.length > 0).map(f => {
   const question = questions.find(q => q.affectedDecisions.some(d =>
     d.affectedFindings.some(ref => ref.findingId === f.findingId)));
   const status = f.kind === 'exclusion' ? 'Excluded' : f.evidenceStatus;
-  const tone = status === 'Excluded' ? 'excluded' : status === 'Confirmed' ? 'confirmed' : 'unclear';
+  const tone: 'excluded' | 'confirmed' | 'unclear' = status === 'Excluded' ? 'excluded' : status === 'Confirmed' ? 'confirmed' : 'unclear';
   const evidence = f.evidence[0]!;
   return {id:f.findingId, evidence, status, tone, title:f.subject,
     note:question?.wording ?? f.value, handNote:status,
@@ -100,7 +100,7 @@ export function InteractiveDemo({
   onOpenExample,
   onPlayingChange,
 }: InteractiveDemoProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [stage, setStage] = useState<StageNumber>(3);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [isPausedMidRun, setIsPausedMidRun] = useState<boolean>(false);
@@ -336,7 +336,7 @@ export function InteractiveDemo({
           </button>
         </div>
 
-        <div className="ed-doc__controls" aria-label="Playback controls">
+        <div className="ed-doc__controls" aria-label={t.demo.play + " / " + t.demo.pause}>
           <button
             type="button"
             className="icon-ctrl"
@@ -364,8 +364,8 @@ export function InteractiveDemo({
       {/* Section 1: Annotated Client Message */}
       <div className="ed-doc__section">
         <div className="ed-doc__meta">
-          <span className="mono-meta">EXAMPLE REQUEST · LOCAL ANALYSIS</span>
-          <span className="ed-hand-tag" aria-hidden="true">proofread</span>
+          <span className="mono-meta">{language === 'hi' ? 'उदाहरण · स्थानीय जाँच' : language === 'mr' ? 'उदाहरण · स्थानिक तपासणी' : 'EXAMPLE REQUEST · LOCAL ANALYSIS'}</span>
+          <span className="ed-hand-tag" aria-hidden="true">{t.workspace.stepReview}</span>
         </div>
 
         {isTyping ? (
@@ -447,7 +447,7 @@ export function InteractiveDemo({
             ref={noteRef}
             className={`ed-hand-note ed-txt-${detail.tone}`}
           >
-            {detail.handNote}
+            {t.status[detail.tone]}
           </span>
           <span className="ed-doc__trace">{detail.note}</span>
         </div>
@@ -456,7 +456,7 @@ export function InteractiveDemo({
       {/* Section 2: Structured Project Brief */}
       <div className={`ed-doc__section ed-doc__section--brief${showBrief ? '' : ' is-dimmed'}`}>
         <div className="ed-doc__meta">
-          <span className="ed-brief-title">Structured Project Brief</span>
+          <span className="ed-brief-title">{language === 'hi' ? 'प्रोजेक्ट का ब्रीफ़' : language === 'mr' ? 'प्रकल्पाचा ब्रीफ' : 'Structured Project Brief'}</span>
           <span className="status-badge status-badge--confirmed">
             <svg
               width="13"
@@ -474,7 +474,7 @@ export function InteractiveDemo({
                 strokeLinejoin="round"
               />
             </svg>
-            <span>Ready</span>
+            <span>{language === 'hi' ? 'तैयार' : language === 'mr' ? 'तयार' : 'Ready'}</span>
           </span>
         </div>
 
@@ -487,9 +487,9 @@ export function InteractiveDemo({
               <span className={'ed-dot ed-dot--' + row.tone} aria-hidden="true">
                 {row.tone === 'confirmed' ? '✓' : row.tone === 'excluded' ? '–' : '?'}
               </span>
-              <span>{row.title}</span>
+              <span>{t.workspace.subjects[row.title] ?? row.title}</span>
             </span>
-            <span className={'mono-meta ed-txt-' + row.tone}>{row.status}</span>
+            <span className={'mono-meta ed-txt-' + row.tone}>{t.status[row.tone]}</span>
           </button>)}
         </div>
       </div>

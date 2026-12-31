@@ -26,10 +26,15 @@ questions, you/your refer to the client. Preserve who offered or requested each 
 an offer of an input as a client fact, not a promise of delivery or a task for the freelancer.
 Use owner freelancer only for clearly assigned work. Classify each item as follows:
 explicit = stated and unconditional. excluded = expressly out of scope, including "No" and "do not".
-Approximate quantities, budgets, target dates and vague timing are unclear. Include the
-modifier (e.g. "around", "~", "ideally", "ASAP") and ask for a firm quantity, limit or date.
-Separate independent fixed requirements from estimates.
-For both, question is "". Use the subject label for the item, not its status.
+For explicit and excluded rows, question is "". Use the subject label for the item, not its status.
+Separate each definite quantity and its unit from decisions about content, design or timing.
+If the number is clear, do not ask the client to supply that number again. Anchor questions
+to the specific missing detail. A disagreement about another task does not change this count.
+For exclusions include the negative words in the quote. Never add new work to a title.
+Approximate quantities, budgets, target dates and vague timing are unclear. Include modifiers
+even after a value ("12 March, ideally", "ten or so", "around", "~", "ASAP") and ask for a firm
+quantity, limit or date. Separate independent fixed requirements from estimates, including
+coordinated lists. A client's business type alone never implies an extra deliverable.
 conditional = uncertain, optional or dependent. unclear = ambiguous. conflict = directly inconsistent
 (mark BOTH sides as conflict). missing = an important unstated decision, anchored to a relevant
 real quote for context only. Never turn a missing decision into a fact. For these four types
@@ -88,10 +93,33 @@ _TOPIC = re.compile(r"\b(?:article|post|story|presentation|video|book|guide|blog
                     r"information|report|documentary|page|content|infographic|details|film|essay|podcast)s?\s*$", re.I)
 
 
+_POSTFIX = re.compile(
+    r"\b(?:or\s+so|give\s+or\s+take|(?:approximately|approx|roughly|tentative(?:ly)?|"
+    r"preferably|ideally|if possible|subject to confirmation)(?=\s*(?:$|[),.;!?]|(?:and|but|then|before|for|in)\b)))\b", re.I)
+_BEFORE_POSTFIX = re.compile(
+    r"(?:(?:[$₹€£¥]|\b(?:rs\.?|inr|usd|eur|gbp|cad|aud))\s*\d[\d,.]*(?:\s*(?:k|m|lakhs?|crores?))?|"
+    r"\d[\d,.]*\s*(?:[$₹€£¥]|\b(?:k|m|lakhs?|crores?)\b)|"
+    r"\b(?:\d{1,4}[-/:]\d{1,2}(?:[-/]\d{1,4})?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|today|tomorrow|"
+    r"(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|jun(?:e)?|"
+    r"jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    r"(?:\s+\d{1,2}(?:st|nd|rd|th)?)?(?:,?\s+\d{4})?|"
+    r"(?:\d[\d,.]*|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand)"
+    r"(?:[\s-]+(?!(?:and|or|but|by|for|with|on|in|to|if|without)\b)[a-z-]+){0,3}))$", re.I)
+_BEFORE_POSTFIX_MAY = re.compile(r"(?:\b\d{1,2}(?:st|nd|rd|th)?\s+)?May(?:\s+\d{1,2}(?:st|nd|rd|th)?)?(?:,?\s+\d{4})?$")
+
+
 def _estimated(text: str, quote: str) -> bool:
     # Provider offsets use UTF-16. Work entirely in Python indices for this check.
     start = text.index(quote)
     end = start + len(quote)
+    for trigger in _POSTFIX.finditer(text):
+        offset = max(0, trigger.start() - 100)
+        before = text[offset:trigger.start()].rstrip(" \t,(-–—")
+        value = _BEFORE_POSTFIX.search(before) or _BEFORE_POSTFIX_MAY.search(before)
+        if value and offset + value.start() < end and start < trigger.end():
+            return True
     for match in _ESTIMATE.finditer(text):
         if match.start() >= end or match.end() <= start:
             continue
