@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowRight, ChevronDown, ListChecks } from 'lucide-react';
 import { useLanguage } from '../i18n';
 import { deskCopy } from '../i18n/decisionDesk';
+import { focusAndReveal } from '../hooks/useMotion';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
 import { decisionView, previewAnswer, type AuditRow } from '../state/decisionDesk';
 import { hasUnreviewedTextEdits } from '../state/selectors';
@@ -162,7 +163,7 @@ function Tools({state,jump,openReply,onReply,onQuestion,demoView}:Props) {
         <button type="button" onClick={()=>{
           const target=document.getElementById('review-questions');
           const editor=Array.from(target?.querySelectorAll<HTMLTextAreaElement>('textarea')??[]).find(el=>el.id.endsWith('-wording-'+encodeURIComponent(id)));
-          (editor??target)?.focus();
+          focusAndReveal(editor ?? target);
         }}>{translate('Review wording')}</button></div>
       <h4>{l('options')}</h4>
       <div className="dd-options">{[...approaches(q.field),'notSure' as const].map(choice=>

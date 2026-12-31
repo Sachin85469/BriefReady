@@ -3,6 +3,7 @@ import {AudioLines, ChevronDown, FileText, Mic, ScanText, SlidersHorizontal} fro
 import {MAX_REQUEST_LENGTH} from '../../contracts';
 import {useLanguage, LANGUAGE_OPTIONS} from '../i18n';
 import {intakeCopy} from '../intake/copy';
+import {focusAndReveal} from '../hooks/useMotion';
 import {parseChat, selectedText, transcriptText, type ChatLine} from '../intake/messages';
 import '../../styles/intake.css';
 
@@ -223,7 +224,7 @@ export function IntakeTools({text,onChange,mode,onModeChange,projectType,onProje
           <button type="button" className="btn btn-primary btn-sm" disabled={!!stage || over || !draft.trim()} onClick={()=>{
             if(tour)return;
             onChange(nextText);clear();choose(null);expand(false);
-            document.getElementById('client-request-input')?.focus();
+            focusAndReveal(document.getElementById('client-request-input'));
           }}>{text?t.append:t.apply}</button>
         </div>}
       </div>}

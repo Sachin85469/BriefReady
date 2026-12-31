@@ -129,12 +129,12 @@
 }
 @media(prefers-reduced-motion:no-preference){
   .tour-clock{animation:br-clock linear}
-  .tour-copy,.quote-check{animation:br-arrive .21s ease-out}
+  .tour-copy,.quote-check{animation:br-arrive var(--motion-panel) var(--ease-settle)}
   .tour-target{animation:br-spot .55s ease-out}
   .br-tour progress::-webkit-progress-value{transition:width .32s ease}
   .tour-start svg{transition:transform .24s ease}
   .tour-start:is(:hover,:focus-visible) svg{transform:rotate(32deg)}
 }
-@keyframes br-arrive{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes br-arrive{from{opacity:.86;transform:translateY(5px)}to{opacity:1;transform:none}}
 @keyframes br-clock{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes br-spot{from{outline-color:transparent;outline-offset:11px}}

@@ -1,4 +1,4 @@
-html[data-quiet] *,html[data-quiet] *::before,html[data-quiet] *::after{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+html[data-quiet] *,html[data-quiet] *::before,html[data-quiet] *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;animation-delay:0s!important;transition:none!important;scroll-behavior:auto!important}
 
 .studio-buttons,.studio-actions,.studio-nav,.studio-head,.rail-controls{display:flex;flex-wrap:wrap;align-items:center;gap:.45rem}
 .studio-buttons>button,.rail-controls button,.studio-modal button:not(.btn),.studio-demo button:not(.btn){
@@ -10,11 +10,35 @@ html[data-quiet] *,html[data-quiet] *::before,html[data-quiet] *::after{animatio
 .studio-buttons>button:first-child,.studio-nav button[aria-pressed=true],.studio-modal button:hover,.studio-buttons>button:hover,.rail-controls button:hover{background:#eef3ff;color:#233bb8;border-color:#bdcaff}
 .studio-buttons>button:is(:hover,:focus-visible),.studio-modal button:not(.btn):is(:hover,:focus-visible),.studio-modal .studio-nav button[aria-pressed=true]{border-color:#3048d8;color:#233bb8;background:#eef3ff}
 .studio-modal{margin:auto;position:fixed;inset:0;max-height:88dvh;overscroll-behavior:contain;width:min(650px,94vw);border:0;border-radius:15px;box-shadow:0 24px 100px #0c153745;padding:0;color:#101828}
-.studio-modal::backdrop{background:#10182875}
+.studio-modal::backdrop{background:#0d1b395e}
 .studio-head{position:sticky;top:0;background:white;z-index:1;justify-content:space-between;border-bottom:1px solid #dce3f1;padding:16px 22px}
 .studio-head h2,.studio-demo h2{font:600 1.65rem/1.2 var(--font-heading);margin:0}
 .studio-nav,.studio-content{padding:16px 22px}
-.studio-nav{border-bottom:1px solid #dce3f1;background:#f7f9fd}
+.studio-nav{border-bottom:1px solid #dce3f1;background:var(--paper);justify-content:space-between;gap:5px}
+.studio-modal .studio-nav button{flex:1;border-color:transparent;background:transparent;min-height:41px}
+.studio-modal .studio-nav button[aria-pressed=true]{border-color:#bac8f5;color:#1a339e;background:white;box-shadow:inset 0 -2px #536ada}
+.studio-modal .studio-nav button:hover{background:var(--color-blue-soft)}
+.studio-modal .studio-head h2 {font-size:1.72rem}
+.studio-modal .studio-content {align-content:start;min-width:0}
+.studio-modal .studio-actions button {white-space:normal}
+.studio-modal .studio-actions .delete-version {color:#932e24;margin-inline-start:auto}
+.studio-modal .studio-options .studio-actions {align-items:center;background:#fffefa;justify-content:space-between}
+.studio-modal .studio-options .studio-actions button:not(.btn) {border-color:transparent;background:transparent;color:#8f3025}
+.studio-modal .studio-options .studio-actions button:not(.btn):hover {background:#fff1ec}
+.studio-modal .studio-options label:has(input[type=checkbox]) {display:flex;align-items:center;gap:10px;min-height:34px;cursor:pointer}
+.studio-modal .studio-options input[type=checkbox] {flex:none;margin:0}
+.studio-modal .library-find {display:grid;grid-template-columns:minmax(0,1fr) minmax(9rem,32%);gap:12px}
+.studio-modal .library-find svg {display:inline-block;vertical-align:-3px;margin-inline-end:6px;color:var(--color-blue)}
+.studio-modal .library-find input,.studio-modal .library-find select {min-height:44px;box-sizing:border-box}
+.studio-modal .saved-version {padding-block:8px;min-width:0}
+.studio-modal .saved-version summary {padding:9px 5px;line-height:1.5;color:var(--navy);border-radius:6px}
+.studio-modal .saved-version summary::marker {color:var(--color-blue)}
+.studio-modal .saved-version summary:is(:hover,:focus-visible),.studio-modal .saved-version[open] summary:first-child {background:var(--color-blue-soft)}
+.studio-modal .saved-version time {font-size:.85rem;font-weight:400;color:#495b77;display:inline-block;margin-inline-start:8px}
+.studio-modal .brief-library h3 {padding-top:6px;color:var(--navy)}
+.studio-modal .studio-content .br-share {padding:10px 14px;box-shadow:none}
+.studio-modal :is(.studio-content,.studio-actions,.studio-fields) > * {min-width:0}
+.studio-modal .studio-fields input,.studio-modal .studio-fields select {border-radius:8px}
 .studio-content,.studio-lines,.phrase-focus{display:grid;gap:14px;overflow-wrap:anywhere;line-height:1.55}
 .studio-content p,.studio-content h3,.studio-lines h4{margin:0}
 .studio-content p{font-size:.95rem;color:#415270}
@@ -49,14 +73,28 @@ html:has(.studio-modal[open]){overflow:hidden}
 @media(max-width:680px){
  .studio-content,.studio-nav,.studio-head{padding:14px}
  .studio-content{display:flex;flex-direction:column}
- .studio-nav button{flex:1 0 40%}
+ .studio-modal .studio-nav button{flex:1 0 40%}
  .mobile-drawer__cta .studio-buttons{display:flex;justify-content:space-between;margin-bottom:10px}
  .mobile-drawer__cta .studio-buttons button{min-height:42px}
  .studio-buttons>button{min-height:40px}
  .workspace-actions-top{width:100%;gap:.5rem}
 }
+@media(max-width:480px) {
+  .studio-modal .library-find {grid-template-columns:1fr}
+  .studio-modal .studio-options .studio-actions {justify-content:center;gap:4px}
+  .studio-modal .studio-options .studio-actions .btn-primary {width:100%}
+  .studio-modal .saved-version time {display:block;margin-inline-start:1rem}
+  .studio-modal .studio-actions .delete-version {margin:0}
+  .studio-modal .studio-actions label {flex-basis:100%}
+}
+@media(max-width:680px) and (min-height:461px) {
+  .studio-modal .studio-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .studio-modal .studio-nav button {min-width:0;height:100%;overflow-wrap:anywhere}
+}
+@media(max-height:460px) {
+  .studio-modal .studio-nav button {flex:1 0 auto}
+}
 @media(prefers-reduced-motion:no-preference){
-  .studio-modal[open]{animation:br-arrive .18s ease-out}
   .studio-buttons button,.studio-modal button{transition:background-color .14s ease,border-color .14s ease}
 }
 

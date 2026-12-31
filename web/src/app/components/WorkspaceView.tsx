@@ -7,9 +7,9 @@ import {IntakeTools} from './IntakeTools';
 import {StudioButton, StudioPreview, type Intake} from './ProjectTools';
 import {canRemove} from '../state/history';
 import type { TourScene } from './ProductTour';
-import { scrollBehavior } from '../hooks/useMotion';
+import { focusAndReveal, scrollBehavior, useTabInk } from '../hooks/useMotion';
 import type { TabBackup } from '../hooks/useTabBackup';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -212,6 +212,7 @@ export function WorkspaceView({
     state.project.activeRequest ? 'review' : 'request'
   );
   const step = tour ? tour.step.page : state.activeView === 'workspace' ? currentStep : null;
+  const stepTabs = useTabInk<HTMLOListElement>(tour ? null : step);
   useEffect(() => {
     if (openPrivacy) setStep('privacy');
   }, [openPrivacy]);
@@ -269,7 +270,7 @@ export function WorkspaceView({
 
   // A transition from the bottom of a long review should land at the next heading.
   // Leave focus on the navigation when it was used, or on a requested finding.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (tour || previousStep.current === step) return;
     previousStep.current = step;
     if (!step) return;
@@ -277,7 +278,9 @@ export function WorkspaceView({
     const heading = document.getElementById('main-heading');
     heading?.focus({preventScroll:true});
     if (heading && heading.getBoundingClientRect().top < 72) {
-      document.querySelector('.stepper-bar')?.scrollIntoView?.({block:'start', behavior:'instant'});
+      // Avoid scrolling through an unrelated long document on a change of page.
+      const behavior = window.scrollY > window.innerHeight ? 'instant' : scrollBehavior();
+      stepTabs.current?.closest('.stepper-bar')?.scrollIntoView?.({block:'start', behavior});
     }
   }, [step]);
 
@@ -287,8 +290,7 @@ export function WorkspaceView({
     const target = findingRefs.current[pendingId];
     if (target) {
       pendingFocusFindingIdRef.current = null;
-      target.scrollIntoView({ behavior: 'instant', block: 'nearest' });
-      target.focus();
+      focusAndReveal(target);
     }
   }, [step, state.selectedFindingId, state.project.findings]);
 
@@ -305,7 +307,7 @@ export function WorkspaceView({
 
   useEffect(() => {
     if (showAddForm && step === 'review' && !pendingFocusFindingIdRef.current) {
-      addSubjectRef.current?.focus();
+      focusAndReveal(addSubjectRef.current);
     }
   }, [showAddForm, step]);
 
@@ -477,11 +479,7 @@ export function WorkspaceView({
     }
     const target = findingRefs.current[findingId];
     if (target) {
-      target.scrollIntoView?.({
-        behavior: scrollBehavior(),
-        block: 'nearest',
-      });
-      target.focus({preventScroll:true});
+      focusAndReveal(target);
     } else {
       pendingFocusFindingIdRef.current = findingId;
     }
@@ -491,13 +489,10 @@ export function WorkspaceView({
     onSelectFinding(findingId);
     if(collapsed){
       collapse(false);
-      requestAnimationFrame(()=>sourcePanelRef.current?.focus());
+      requestAnimationFrame(()=>focusAndReveal(sourcePanelRef.current,'start'));
       return;
     }
-    sourcePanelRef.current?.scrollIntoView({
-      behavior: scrollBehavior(),
-      block: 'nearest',
-    });
+    focusAndReveal(sourcePanelRef.current);
   };
 
   const startEdit = (finding: Finding) => {
@@ -586,7 +581,7 @@ export function WorkspaceView({
       <div className="container workspace-stack">
         {/* Progress stepper */}
         <div className="stepper-bar">
-          <ol className="stepper" aria-label={t.workspace.stepsAria}>
+          <ol className="stepper" ref={stepTabs} aria-label={t.workspace.stepsAria}>
             {steps.map((s, idx) => (
               <li
                 key={s.key}
@@ -600,6 +595,7 @@ export function WorkspaceView({
                 >
                   <span className="stepper__num">{s.num}</span>
                   <span>{s.label}</span>
+                  <span className="tab-ink" aria-hidden="true" />
                 </button>
                 {idx < steps.length - 1 && (
                   <ChevronRight className="stepper__sep" size={14} aria-hidden="true" />
@@ -664,18 +660,7 @@ export function WorkspaceView({
               {tx.tabBackupAvailable}
             </button>}
           {backup?.error && <p role="alert">{backup.error}</p>}
-          {backup && adapters.recovery.available && step === 'privacy' && <section className="ws-surface workspace-stack" aria-label={tx.tabRecoveryHeading}>
-            <div><strong>{tx.tabRecoveryHeading}</strong>
-              <p className="decision-note">{tx.tabRecoveryBody}</p>
-            </div>
-            <div className="decision-actions">
-              {backup.active ? <span role="status">{tx.tabRecoveryOn}</span> :
-                <button type="button" className="btn btn-secondary btn-sm"
-                  disabled={!state.project.activeRequest} onClick={backup.enable}>{tx.tabRecoveryEnable}</button>}
-              {backup.saved && !backup.active && <button type="button" className="btn btn-primary btn-sm" onClick={backup.reopen}>{tx.tabRecoveryRestore}</button>}
-              {backup.saved && <button type="button" className="btn btn-ghost btn-sm" onClick={backup.remove}>{tx.tabRecoveryDelete}</button>}
-            </div>
-          </section>}
+
 
         {/* Step 1: Request editor + categorised example library */}
         {step === 'request' && (
@@ -848,11 +833,8 @@ export function WorkspaceView({
                   );
                 })}
                 <button className="review-skip" type="button" aria-controls="review-questions"
-                  onClick={() => {
-                    const target = document.getElementById('review-questions');
-                    target?.focus({preventScroll:true});
-                    target?.scrollIntoView?.({behavior:scrollBehavior(), block:'start'});
-                  }}>{tx.questionSlotTitle} <ArrowRight size={14} aria-hidden="true" /></button>
+                  onClick={() => focusAndReveal(document.getElementById('review-questions'), 'start')}>
+                  {tx.questionSlotTitle} <ArrowRight size={14} aria-hidden="true" /></button>
                 <button className="review-skip" type="button" onClick={()=>setStep('brief')}>
                   {{en:'Check before quoting',hi:'कीमत से पहले जाँचें',mr:'दर देण्यापूर्वी तपासा'}[language]}
                   <ArrowRight size={14} aria-hidden/>
@@ -885,12 +867,7 @@ export function WorkspaceView({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() =>
-                  findingsPanelRef.current?.scrollIntoView({
-                    behavior: scrollBehavior(),
-                    block: 'start',
-                  })
-                }
+                onClick={() => focusAndReveal(findingsPanelRef.current, 'start')}
               >
                 {t.workspace.keyPointsTitle} ({state.project.findings.length})
               </button>
@@ -899,10 +876,7 @@ export function WorkspaceView({
                 className="btn btn-secondary btn-sm"
                   onClick={() =>{
                     collapse(false);
-                    requestAnimationFrame(()=>sourcePanelRef.current?.scrollIntoView({
-                    behavior: scrollBehavior(),
-                    block: 'start',
-                    }));
+                    requestAnimationFrame(()=>focusAndReveal(sourcePanelRef.current, 'start'));
                   }}
               >
                 {t.workspace.clientMessageTitle}
@@ -910,13 +884,7 @@ export function WorkspaceView({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => {
-                  document.getElementById('review-questions')?.focus({preventScroll:true});
-                  document.getElementById('review-questions')?.scrollIntoView({
-                    behavior: scrollBehavior(),
-                    block: 'start',
-                  });
-                }}
+                onClick={() => focusAndReveal(document.getElementById('review-questions'), 'start')}
               >
                 {tx.questionSlotTitle}
               </button>
@@ -1130,7 +1098,7 @@ export function WorkspaceView({
               </div>
 
               {/* Right: Editable requirements, decisions, relinking, and Add item */}
-              <div className="ws-surface" ref={findingsPanelRef}>
+              <div className="ws-surface" ref={findingsPanelRef} tabIndex={-1}>
                 <div className="ws-panel-head">
                   <h2 className="ws-panel-title">
                     {t.workspace.keyPointsTitle}
@@ -1755,7 +1723,7 @@ export function WorkspaceView({
             </div>
 
             {/* Controlled real QuestionPanel from Kalpak (Q4) */}
-            <div id="review-questions" tabIndex={-1} style={{ scrollMarginBlockStart: '5.5rem' }}>
+            <div id="review-questions" tabIndex={-1}>
             <QuestionPanelSlot
               questions={state.project.questions}
               questionState={state.questionState}
@@ -2022,7 +1990,20 @@ export function WorkspaceView({
               onConsentChange={onConsentChange}
               onDismissSuggestion={onDismissSuggestion}
               onImportProject={onImportProject}
-            />
+            >
+              {backup && adapters.recovery.available && <section className="ws-surface recovery-panel" aria-label={tx.tabRecoveryHeading}>
+                <div><strong>{tx.tabRecoveryHeading}</strong>
+                  <p className="decision-note">{tx.tabRecoveryBody}</p>
+                </div>
+                <div className="decision-actions">
+                  {backup.active ? <span role="status">{tx.tabRecoveryOn}</span> :
+                    <button type="button" className="btn btn-secondary btn-sm"
+                      disabled={!state.project.activeRequest} onClick={backup.enable}>{tx.tabRecoveryEnable}</button>}
+                  {backup.saved && !backup.active && <button type="button" className="btn btn-primary btn-sm" onClick={backup.reopen}>{tx.tabRecoveryRestore}</button>}
+                  {backup.saved && <button type="button" className="btn btn-ghost btn-sm" onClick={backup.remove}>{tx.tabRecoveryDelete}</button>}
+                </div>
+              </section>}
+            </PrivacyPanel>
           </div>
         )}
         </div>

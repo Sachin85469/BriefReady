@@ -1,96 +1,25 @@
 /* ============================================================
    BriefReady — Minimalist Cinematic Reveal Motion System
-   2.5-second coordinated entrance on every fresh load / refresh
+   Accent animation leaves the page readable from the first frame
    Native CSS + SVG + IntersectionObserver (zero extra libraries)
    Respects prefers-reduced-motion strictly & never hides controls
    ============================================================ */
 
 :root {
   --ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-settle: cubic-bezier(.22,.75,.24,1);
+  --motion-feedback: 165ms;
+  --motion-panel: 285ms;
   --motion-scale: 1;
 }
 
-/* The last demo row settles in about 1.7s on small screens. */
 @media (max-width: 720px) {
-  :root {
-    --motion-scale: 0.77;
-  }
-}
-
-/* -------------------- Compositor-Friendly Keyframes -------------------- */
-
-@keyframes cmFadeDown {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  :root { --motion-scale: .8; }
 }
 
 @keyframes cmFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes cmFadeLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-22px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes cmClipRevealUp {
-  from {
-    opacity: 0;
-    clip-path: inset(100% 0 -32% 0);
-    transform: translateY(28px);
-  }
-  to {
-    opacity: 1;
-    clip-path: inset(0 0 -32% 0);
-    transform: translateY(0);
-  }
-}
-
-@keyframes cmDocWipe {
-  from {
-    clip-path: inset(0 100% 0 0);
-    opacity: 0.96;
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-    opacity: 1;
-  }
-}
-
-@keyframes cmRevealEdge {
-  0% {
-    opacity: 0;
-    transform: translateX(0);
-  }
-  6% {
-    opacity: 1;
-  }
-  90% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(100%);
-  }
+  from { opacity: .86; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes cmLineScaleX {
@@ -122,20 +51,14 @@
 
 @keyframes cmFindingEmphasize {
   0% {
-    opacity: 0.72;
-    transform: translateX(-6px);
     background-color: rgba(238, 243, 255, 0.72);
-  }
-  100% {
-    opacity: 1;
-    transform: translateX(0);
   }
 }
 
 @keyframes cmReenterUp {
   from {
-    opacity: 0.52;
-    transform: translateY(8px);
+    opacity: .88;
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -152,122 +75,101 @@
   }
 }
 
-/* -------------------- 1. Homepage Entrance Sequence (0–3900ms) -------------------- */
+/* -------------------- 1. Opening the brief (one pass on fresh load) -------------------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Logo and navigation gently fade into position */
-  .app-shell[data-entrance='play'] .site-header {
-    animation: cmFadeDown calc(398ms * var(--motion-scale)) var(--ease-cinematic) 0ms backwards;
+  @keyframes settleHeadline {
+    from { transform: translateY(calc(18px * var(--motion-scale))); opacity: .84; }
+    to { transform: none; opacity: 1; }
+  }
+  @keyframes openFolio {
+    from { transform: scale(.8, .86) rotate(-3deg); }
+    to { transform: none; }
+  }
+  @keyframes pencilStroke {
+    0% { stroke-dashoffset: 320; opacity: 0; }
+    8% { opacity: .75; }
+    51%, 74% { stroke-dashoffset: 0; opacity: .75; }
+    100% { stroke-dashoffset: 0; opacity: 0; }
+  }
+  @keyframes inkRule {
+    from { transform: scaleX(0); opacity: .5; }
+    68% { transform: scaleX(1); opacity: .35; }
+    to { transform: scaleX(1); opacity: 0; }
+  }
+  @keyframes traceQuestion {
+    45% { border-color: #9cadfa; background-color: #e8efff; }
+  }
+  @keyframes traceFinding {
+    from { background-color: #fff; }
+    55% { background-color: #dee7ff; }
+    to { background-color: var(--color-blue-soft); }
   }
 
-  .app-shell[data-entrance='play'] .brand-wordmark-svg {
-    animation: cmFadeDown calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(50ms * var(--motion-scale)) backwards;
+  /* Keep the buttons and the live document still. Move only type and artwork. */
+  .app-shell[data-entrance='play'] .ed-hero {
+    --opening-ease: cubic-bezier(.22,.72,.26,1);
   }
-
-  /* Headline rises cleanly line by line */
-  .app-shell[data-entrance='play'] .ed-hero__eyebrow-note {
-    animation: cmFadeUp calc(398ms * var(--motion-scale)) var(--ease-cinematic) calc(149ms * var(--motion-scale)) backwards;
+  .app-shell[data-entrance='play'] .ed-hero__eyebrow-note::before {
+    transform-origin: left;
+    animation: cmLineScaleX 700ms var(--opening-ease);
   }
-
-  .app-shell[data-entrance='play'] .ed-hero__line1 {
-    animation: cmClipRevealUp calc(564ms * var(--motion-scale)) var(--ease-cinematic) calc(166ms * var(--motion-scale)) backwards;
+  .app-shell[data-entrance='play'] :is(.ed-hero__line1,.ed-hero__line2,.ed-hero__sub) {
+    animation: settleHeadline 920ms var(--opening-ease) backwards;
   }
-
-  .app-shell[data-entrance='play'] .ed-hero__line2 {
-    animation: cmClipRevealUp calc(564ms * var(--motion-scale)) var(--ease-cinematic) calc(349ms * var(--motion-scale)) backwards;
+  .app-shell[data-entrance='play'] .ed-hero__line2 { animation-delay: 150ms; }
+  .app-shell[data-entrance='play'] .ed-hero__sub { animation-delay: 290ms; }
+  .app-shell[data-entrance='play'] .ed-hero__underline {
+    display: block;
+    inset-block-end: -.12em;
   }
-
-  /* Supporting text */
-  .app-shell[data-entrance='play'] .ed-hero__sub {
-    animation: cmFadeUp calc(581ms * var(--motion-scale)) var(--ease-cinematic) calc(581ms * var(--motion-scale)) backwards;
-  }
-
-  /* Buttons, example shortcuts, trust indicators */
-  .app-shell[data-entrance='play'] .ed-hero__actions > :nth-child(1) {
-    animation: cmFadeUp calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(530ms * var(--motion-scale)) backwards;
-  }
-
-  .app-shell[data-entrance='play'] .ed-hero__actions > :nth-child(2) {
-    animation: cmFadeUp calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(594ms * var(--motion-scale)) backwards;
-  }
-
-  .app-shell[data-entrance='play'] .ed-hero__examples {
-    animation: cmFadeUp calc(349ms * var(--motion-scale)) var(--ease-cinematic) calc(657ms * var(--motion-scale)) backwards;
-  }
-
-  .app-shell[data-entrance='play'] .ed-hero__trust {
-    animation: cmFadeUp calc(315ms * var(--motion-scale)) var(--ease-cinematic) calc(700ms * var(--motion-scale)) backwards;
-  }
-
-  /* Handwritten royal-blue underline draws visibly left to right */
   .app-shell[data-entrance='play'] .hero-underline-draw {
-    animation: underlineDraw calc(747ms * var(--motion-scale)) var(--ease-cinematic) calc(583ms * var(--motion-scale)) backwards;
+    animation: pencilStroke 1770ms ease-in-out 450ms both;
   }
-
-  /* Document panel wipes horizontally with a moving 3px royal-blue edge */
-  .app-shell[data-entrance='play'] .ed-doc {
+  .app-shell[data-entrance='play'] .ed-hero__examples {
     position: relative;
-    overflow: hidden;
-    animation: cmDocWipe calc(636ms * var(--motion-scale)) var(--ease-cinematic) calc(636ms * var(--motion-scale)) backwards;
   }
-
-  .app-shell[data-entrance='play'] .ed-doc::after {
+  .app-shell[data-entrance='play'] .ed-hero__examples::before {
     content: '';
     position: absolute;
-    inset-block: 0;
-    inset-inline-start: 0;
-    inline-size: 100%;
-    border-inline-start: 3px solid var(--color-blue);
-    box-shadow: inset 12px 0 24px -16px rgba(48, 72, 216, 0.35);
+    inset: -1px 0 auto;
+    height: 1px;
+    background: var(--color-blue);
+    transform-origin: left;
     pointer-events: none;
-    z-index: 5;
-    animation: cmRevealEdge calc(636ms * var(--motion-scale)) var(--ease-cinematic) calc(636ms * var(--motion-scale)) both;
+    animation: inkRule 1150ms ease-in-out 1100ms both;
+  }
+  .app-shell[data-entrance='play'] .folio-art {
+    transform-origin: 25% 50%;
+    animation: openFolio 1350ms var(--opening-ease) backwards;
+  }
+  .app-shell[data-entrance='play'] .folio-fold {
+    animation: unfold 1850ms var(--opening-ease) 100ms backwards;
   }
 
-  /* Yellow highlighter strokes sweep smoothly across important words */
-  .app-shell[data-entrance='play'] .marker-yellow--anim {
-    background-color: transparent;
-    animation: cmMarkerSweep calc(664ms * var(--motion-scale)) var(--ease-cinematic) calc(940ms * var(--motion-scale)) backwards;
+  /* Mark the example one phrase at a time, then trace it to the question and brief. */
+  .ed-doc__message > p > span:nth-child(2) { --mark-delay: 110ms; }
+  .ed-doc__message > p > span:nth-child(3) { --mark-delay: 220ms; }
+  .ed-doc__message > p > span:nth-child(4) { --mark-delay: 330ms; }
+  .ed-doc__message > p > span:nth-child(n+5) { --mark-delay: 440ms; }
+  .app-shell[data-entrance='play'] .phrase-btn[data-tone] > span {
+    animation: cmMarkerSweep 520ms var(--opening-ease) calc(710ms + var(--mark-delay, 0ms)) backwards;
   }
-
-  /* Origin dot pops and ink arrow draws cleanly phrase -> label */
   .app-shell[data-entrance='play'] .ink-dot {
-    animation: inkDotPop calc(232ms * var(--motion-scale)) var(--ease-cinematic) calc(1152ms * var(--motion-scale)) backwards;
+    animation: inkDotPop 280ms var(--opening-ease) 1220ms backwards;
   }
-
   .app-shell[data-entrance='play'] .ink-draw {
-    animation: drawInk calc(631ms * var(--motion-scale)) var(--ease-cinematic) calc(1175ms * var(--motion-scale)) backwards;
+    animation: drawInk 560ms ease-in-out 1330ms backwards;
   }
-
   .app-shell[data-entrance='play'] .ink-head-draw {
-    animation: drawArrowHead calc(631ms * var(--motion-scale)) var(--ease-cinematic) calc(1175ms * var(--motion-scale)) backwards;
+    /* drawArrowHead holds for 62%, so the tip starts when the line reaches it. */
+    animation: drawArrowHead 500ms linear 1580ms backwards;
   }
-
-  /* All 7 findings slide sequentially into place & checkmarks draw */
-  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(1) {
-    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1310ms * var(--motion-scale)) backwards;
+  .app-shell[data-entrance='play'] .ed-doc__connector-copy {
+    animation: traceQuestion 660ms ease-in-out 1880ms;
   }
-  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(2) {
-    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1400ms * var(--motion-scale)) backwards;
-  }
-  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(3) {
-    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1489ms * var(--motion-scale)) backwards;
-  }
-  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(4) {
-    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1579ms * var(--motion-scale)) backwards;
-  }
-  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(5) {
-    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1668ms * var(--motion-scale)) backwards;
-  }
-  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(6) {
-    animation: cmFadeLeft calc(365ms * var(--motion-scale)) var(--ease-cinematic) calc(1758ms * var(--motion-scale)) backwards;
-  }
-  .app-shell[data-entrance='play'] .ed-doc__row:nth-child(7) {
-    animation: cmFadeLeft calc(382ms * var(--motion-scale)) var(--ease-cinematic) calc(1848ms * var(--motion-scale)) backwards;
-  }
-
-  .app-shell[data-entrance='play'] .check-draw {
-    animation: checkDraw calc(540ms * var(--motion-scale)) var(--ease-cinematic) calc(1585ms * var(--motion-scale)) backwards;
+  .app-shell[data-entrance='play'] .ed-doc__row.is-selected {
+    animation: traceFinding 610ms ease-out 2040ms backwards;
   }
 
   /* -------------------- 1b. Hero Scroll-Back Replay (1.5–1.9s, accents only) -------------------- */
@@ -277,7 +179,7 @@
     animation: underlineDraw calc(680ms * var(--motion-scale)) var(--ease-cinematic) 0ms backwards;
   }
 
-  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .marker-yellow--anim {
+  .app-shell[data-entrance='done'] .ed-hero[data-hero-replay='replay'] .phrase-btn[data-tone] > span {
     background-color: transparent;
     animation: cmMarkerSweep calc(580ms * var(--motion-scale)) var(--ease-cinematic) calc(350ms * var(--motion-scale)) backwards;
   }
@@ -373,28 +275,23 @@
 
 /* -------------------- 3. Interactive Demo & Subtle Selection -------------------- */
 
-.ed-doc {
-  transition: box-shadow 260ms var(--ease-cinematic), transform 260ms var(--ease-cinematic);
-}
-
 .ed-doc__row {
   transition:
     background-color 180ms var(--ease-cinematic),
-    box-shadow 180ms var(--ease-cinematic),
-    transform 180ms var(--ease-cinematic);
+    box-shadow 180ms var(--ease-cinematic);
+}
+
+.ed-doc__row:hover:not(.is-selected) {
+  box-shadow: inset 3px 0 var(--color-blue-border);
+}
+
+@keyframes demo-ink {
+  from { opacity: .78; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ed-doc:hover {
-    box-shadow: 0 18px 42px -28px rgba(16, 24, 40, 0.28);
-  }
-
-  .ed-doc__row:hover {
-    transform: translateX(3px);
-  }
-
   .ed-doc__stage-swap {
-    animation: cmFadeUp 220ms var(--ease-cinematic);
+    animation: demo-ink 180ms ease-out;
   }
 
   /* Tactile press & arrow slide on primary / quick actions */
@@ -419,7 +316,7 @@
   .ed-stage-pill:active,
   .ed-quick-ex:active,
   .icon-ctrl:active {
-    transform: translateY(0) scale(0.985);
+    transform: translateY(1px);
   }
 
   .btn svg.lucide-arrow-right:last-child,
@@ -697,19 +594,6 @@
     transition: background-color 160ms var(--ease-cinematic), border-color 160ms var(--ease-cinematic), transform 160ms var(--ease-cinematic);
   }
 
-  .ed-faq-item::details-content {
-    interpolate-size: allow-keywords;
-    overflow: clip;
-    contain: layout;
-    transition: block-size, content-visibility;
-    transition-duration: 220ms;
-    transition-timing-function: var(--ease-cinematic);
-    transition-behavior: allow-discrete;
-  }
-
-  .ed-faq-item:not([open])::details-content {
-    block-size: 0;
-  }
 }
 
 .decision-card {
@@ -742,17 +626,6 @@
   }
 }
 
-@keyframes ex2TextRise {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 @keyframes ex2HighlightSweep {
   from {
     background-size: 0% 100%;
@@ -762,27 +635,11 @@
   }
 }
 
-.ex2-tab-indicator {
-  transition:
-    transform 350ms var(--ease-cinematic),
-    width 350ms var(--ease-cinematic),
-    opacity 180ms var(--ease-cinematic);
-}
-
 .ex2-tab {
-  transition: color 180ms var(--ease-cinematic);
+  transition: color var(--motion-feedback) ease, background-color 230ms var(--ease-settle);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Outgoing fade during quick tab swap */
-  .ex2-preview {
-    transition: opacity 160ms var(--ease-cinematic);
-  }
-
-  .ex2-preview.is-exiting {
-    opacity: 0;
-  }
-
   /* Initial hidden stroke state strictly before viewport entry */
   .ex2-illus-svg[data-anim='pending'] .ex2-stroke,
   .ex2-illus-svg[data-anim='pending'] .ex2-ground {
@@ -809,9 +666,9 @@
     stroke-dashoffset: 0;
   }
 
-  /* Request text rises 8px while fading in over 450ms */
+  /* Selection is immediate. Keep the quote and action in place. */
   .ex2-preview__content[data-anim='draw'] {
-    animation: ex2TextRise 450ms var(--ease-cinematic) 0ms both;
+    animation: demo-ink 180ms ease-out;
   }
 
   /* Meaningful source phrase receives a crisp yellow marker sweep */
@@ -831,7 +688,6 @@
 
 /* Reduced motion: instant switches, zero stroke-hide, full readable state */
 @media (prefers-reduced-motion: reduce) {
-  .ex2-tab-indicator,
   .ex2-tab,
   .ex2-preview {
     transition: none;
@@ -1244,17 +1100,17 @@
     background-size: 100% 100%;
   }
 
-  /* FAQ smooth expansion/collapse (~400ms) + rotating plus -> close icon */
+  /* Move the answer and its toggle together, even when switching questions. */
   .pf-faq-text {
     transition: color 220ms var(--ease-cinematic);
   }
 
   .pf-faq-plus {
-    transition: transform 360ms var(--ease-cinematic);
+    transition: transform 310ms var(--ease-settle);
   }
 
   .pf-faq-panel {
-    transition: grid-template-rows 400ms var(--ease-cinematic), visibility 400ms;
+    transition: grid-template-rows 310ms var(--ease-settle), visibility 310ms;
   }
 
   /* Footer link subtle hover underline */
@@ -1303,18 +1159,25 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes workspaceEnter {
-    from { opacity: .5; transform: translateY(5px); }
+    from { opacity: .9; transform: translateY(3px); }
     to { opacity: 1; transform: none; }
   }
   @keyframes showEvidence {
     from { background-position: 100% 0; }
     to { background-position: 0 0; }
   }
-  .ws-step-enter, .inline-form-box, .mobile-drawer:not([hidden]),
-  .brief-analysis > .field-group, .brief-analysis .brief-candidate {
-    animation: workspaceEnter 230ms var(--ease-cinematic);
+  .mobile-drawer:not([hidden]), .lang-select__menu,
+  .brief-analysis > .field-group, .brief-analysis .brief-candidate,
+  .studio-modal .studio-content, .workspace-main .intake-source,
+  .workspace-main :is(.edition-editor, .edition-warning, .edition-form),
+  .workspace-main .review-source-panel:not([hidden]),
+  .workspace-main .brq-review, .workspace-main .draft-boundary,
+  .workspace-main .inline-info, .workspace-main .dd-coach,
+  .br-client, .br-client [role="status"],
+  .studio-modal .saved-version[open] > .studio-actions {
+    animation: workspaceEnter var(--motion-panel) var(--ease-settle);
   }
-  .workspace-main :is(.decision-card, .phrase-option, .review-index button,
+  .studio-modal summary, .workspace-main :is(summary, .decision-card, .phrase-option, .review-index button,
     .output-tab, .field-input, .field-select, .editor-input, .brq-panel button) {
     transition: background-color 170ms ease, border-color 170ms ease,
       box-shadow 190ms ease, color 150ms ease;
@@ -1327,11 +1190,105 @@
     animation: showEvidence 360ms var(--ease-cinematic);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .app-shell *, .app-shell *::before, .app-shell *::after {
-    transition-duration: 0s;
-    transition-delay: 0s;
+/* The indicator is separate from the label, so moving it never shifts a hit area. */
+:is(.stepper__btn, .ed-stage-pill, .output-tab, .ex2-tab) { position: relative; }
+:is(.ed-stage-pill, .output-tab)[aria-selected='true'] { border-block-end-color: transparent; }
+.tab-ink {
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-blue);
+  transform-origin: left;
+  pointer-events: none;
+  visibility: hidden;
+}
+.stepper__btn .tab-ink { inset: auto 5px 0; background: #8ca4ef; }
+.ex2-tab .tab-ink { bottom: -1px; }
+:is([aria-current="step"], [aria-selected="true"]) > .tab-ink { visibility: visible; }
+@media (forced-colors: active) {
+  .tab-ink { border-block-end: 2px solid Highlight; }
+}
+
+/* Keep native touch, wheel, trackpad and keyboard scrolling. Only the section
+   accents move with the viewport, and the headings are readable at every point. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    @keyframes sectionInk { from { transform: scaleX(.12); } to { transform: scaleX(1); } }
+    @keyframes sectionTitle { from { translate: 0 10px; } to { translate: none; } }
+    html:not([data-quiet]) .landing-main .ed-eyebrow::before {
+      transform-origin: left;
+      animation: sectionInk linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 24%;
+    }
+    html:not([data-quiet]) .landing-main :is(.ed-section, .br-case, .pf-section) h2:not(:focus) {
+      animation: sectionTitle var(--ease-settle) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 22%;
+    }
   }
+  @keyframes settleBackdrop { from { opacity: 0; } to { opacity: 1; } }
+  dialog[open]::backdrop { animation: settleBackdrop 210ms ease-out; }
+
+  .workspace-main :is(.stepper__num, .step-pager button, .workflow-guide__steps button,
+    .dd-tools button, .intake-tools button, .brq-panel button, .br-risk-group button,
+    .edition-choices button, .edition-controls select, .br-share button, .rail-controls button),
+  .studio-modal :is(button, input, select), .studio-buttons button, .br-client button,
+  .site-header :is(.lang-select__option, .lang-select__trigger, .mobile-drawer__link, .mobile-menu-toggle),
+  .landing-main :is(.ed-doc__row, .autoplay-toggle, .br-case-title button, .pf-faq-trigger) {
+    transition: color var(--motion-feedback) ease, border-color var(--motion-feedback) ease,
+      background-color 205ms var(--ease-settle), box-shadow 205ms var(--ease-settle);
+  }
+  .workflow-guide__toggle svg:last-child, .lang-select__trigger svg:last-child,
+  .intake-toggle svg:last-child, .dd-toggle svg:last-child {
+    transition: transform 235ms var(--ease-settle);
+  }
+  .lang-select__trigger[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+  .step-pager button svg, .example-item-arrow { transition: translate 215ms var(--ease-settle); }
+  .step-pager button:first-child:enabled:is(:hover,:focus-visible) svg { translate: -2px; }
+  .step-pager button:last-child:enabled:is(:hover,:focus-visible) svg { translate: 2px; }
+  .example-item-btn:is(:hover,:focus-visible) .example-item-arrow { translate: 2px -2px; }
+  .workspace-main :is(.intake-body, .dd-body, .workflow-guide__steps):not([hidden]) {
+    animation: workspaceEnter var(--motion-panel) var(--ease-settle);
+  }
+
+  /* Progressive enhancement for intrinsic heights. Unsupported browsers retain
+     the native disclosure. Tour scenes need their final geometry immediately. */
+  @supports (interpolate-size: allow-keywords) {
+    .workspace-main:not(.tour-scene *) :is(.intake-body, .dd-body, .workflow-guide__steps):not([hidden]) {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      overflow-clip-margin: 5px;
+      transition: block-size var(--motion-panel) var(--ease-settle);
+      @starting-style { block-size: 0; }
+    }
+    :is(.workspace-main, .studio-modal) details:not(.tour-scene *)::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      overflow-clip-margin: 5px;
+      transition: block-size var(--motion-panel) var(--ease-settle);
+    }
+    /* Expose the answer immediately on open. Only defer hiding on close. */
+    :is(.workspace-main, .studio-modal) details:not(.tour-scene *):not([open])::details-content {
+      block-size: 0;
+      transition: block-size var(--motion-panel) var(--ease-settle),
+        content-visibility var(--motion-panel) allow-discrete;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, dialog::backdrop {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+html[data-quiet] details::details-content, html[data-quiet] dialog::backdrop,
+html[data-quiet] .site-header::after {
+  transition: none !important;
+  animation: none !important;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { usePrefersReducedMotion } from './useAutoplay';
 
 const REPLAY_COOLDOWN_MS = 5000;
+// The last highlight in motion.css finishes at 2.65s. Input always ends the sequence early.
+const ENTRANCE_DURATION_MS = 2700;
 const HERO_REPLAY_DURATION_MS = 1900;
 const SECTION_REENTER_DURATION_MS = 560;
 
@@ -16,8 +19,47 @@ export function scrollBehavior(): ScrollBehavior {
   return hasReducedMotion() ? 'instant' : 'smooth';
 }
 
+/** Move keyboard focus without letting the browser start a second scroll. */
+export function focusAndReveal(target: HTMLElement | null, block: ScrollLogicalPosition = 'nearest') {
+  if (!target) return;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView?.({ block, behavior: scrollBehavior() });
+}
+
+/** Animate just the ink below the selected control. Labels and hit areas stay put. */
+export function useTabInk<T extends HTMLElement>(selection: string | number | null) {
+  const group = useRef<T>(null);
+  const previous = useRef<HTMLElement | null>(null);
+  const slide = useRef<Animation | null>(null);
+  const reduced = usePrefersReducedMotion();
+  useLayoutEffect(() => () => slide.current?.cancel(), []);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    const to = group.current?.querySelector<HTMLElement>(
+      ':is([aria-current="step"], [aria-selected="true"]) > .tab-ink'
+    ) ?? null;
+    previous.current = to;
+    // If a second selection interrupts a slide, continue from the visible position.
+    const start = !reduced && from?.isConnected && from !== to ? from.getBoundingClientRect() : null;
+    slide.current?.cancel();
+    slide.current = null;
+    if (!start?.width || !to?.animate) return;
+    const end = to.getBoundingClientRect();
+    if (!end.width) return;
+    // On wrapped mobile rows, draw in place instead of crossing unrelated controls.
+    const sameRow = Math.abs(start.bottom - end.bottom) < 3;
+    const transform = sameRow
+      ? `translateX(${start.left - end.left}px) scaleX(${start.width / end.width})`
+      : 'scaleX(.2)';
+    slide.current = to.animate([{ transform }, { transform: 'none' }], {
+      duration: 275, easing: 'cubic-bezier(.22,.75,.24,1)',
+    });
+  }, [selection, reduced]);
+  return group;
+}
+
 /**
- * Plays the coordinated 2.5s homepage entrance on EVERY fresh page load and browser refresh,
+ * Plays the homepage entrance on every fresh page load and browser refresh,
  * and skips it on ordinary rerenders, language changes, form interactions, or returning
  * from the workspace. Respects prefers-reduced-motion strictly.
  *
@@ -28,23 +70,30 @@ export function useEntranceAnimation(isLandingActive: boolean): {
   readonly entranceRunId: number;
   readonly replayEntrance: () => void;
 } {
-  const [phase, setPhase] = useState<'play' | 'done'>(() => {
-    if (!isLandingActive || hasReducedMotion()) {
-      return 'done';
-    }
-    return 'play';
-  });
+  const reducedMotion = usePrefersReducedMotion();
+  const [phase, setPhase] = useState<'play' | 'done'>(() =>
+    isLandingActive && !reducedMotion ? 'play' : 'done'
+  );
   const [runId, setRunId] = useState(0);
   const hasLeftLandingRef = useRef(false);
 
-  // Settle after the entrance completes so animations never re-fire on later rerenders.
+  // Let the first interaction take over, including a click during the demo's ink stroke.
   useEffect(() => {
     if (phase !== 'play') return;
-    const timer = window.setTimeout(() => {
-      setPhase('done');
-    }, 2550);
-    return () => window.clearTimeout(timer);
-  }, [phase, runId]);
+    const finish = () => setPhase('done');
+    if (reducedMotion) {
+      finish();
+      return;
+    }
+    const timer = window.setTimeout(finish, ENTRANCE_DURATION_MS);
+    window.addEventListener('pointerdown', finish, true);
+    window.addEventListener('keydown', finish, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', finish, true);
+      window.removeEventListener('keydown', finish, true);
+    };
+  }, [phase, runId, reducedMotion]);
 
   // Leaving for the workspace stops any in-flight entrance and prevents replay on return.
   useEffect(() => {
@@ -53,19 +102,6 @@ export function useEntranceAnimation(isLandingActive: boolean): {
       setPhase('done');
     }
   }, [isLandingActive]);
-
-  // Keep live alignment if the user toggles OS prefers-reduced-motion while open.
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const handleChange = () => {
-      if (mq.matches) {
-        setPhase('done');
-      }
-    };
-    mq.addEventListener?.('change', handleChange);
-    return () => mq.removeEventListener?.('change', handleChange);
-  }, []);
 
   const replayEntrance = useCallback(() => {
     if (!isLandingActive || hasReducedMotion()) return;

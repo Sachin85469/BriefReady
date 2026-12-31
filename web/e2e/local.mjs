@@ -50,6 +50,117 @@ async function workspace(text, mobile = false) {
   return {p,context,step,click,preview,saveReply,fit};
 }
 
+async function tabMotion() {
+  const {p,context,fit}=await workspace(request);
+  try {
+    await p.emulateMedia({reducedMotion:'no-preference'});
+    await p.evaluate(()=>document.fonts.ready);
+    const choose=async (selector,index,moving)=>{
+      const state=await p.locator(selector).evaluate(async (group,i)=>{
+        const buttons=Array.from(group.querySelectorAll('button'));
+        const widths=buttons.map(b=>b.offsetWidth);
+        buttons[i].click();
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        const ink=buttons[i].querySelector('.tab-ink');
+        return {
+          selected:getComputedStyle(ink).visibility==='visible',
+          moving:ink.getAnimations().length>0,
+          stable:buttons.every((b,n)=>b.offsetWidth===widths[n])
+        };
+      },index);
+      assert.deepEqual(state,{selected:true,moving,stable:true});
+    };
+    await choose('ol.stepper',3,true);
+    await choose('.output-tabs',1,true);
+    await choose('.output-tabs',2,true);
+    await p.emulateMedia({reducedMotion:'reduce'});
+    await p.waitForFunction(()=>document.querySelector('.output-tabs [aria-selected=true] .tab-ink').getAnimations().length===0);
+    await choose('.output-tabs',0,false);
+    await choose('ol.stepper',1,false);
+    await fit();
+  } finally {await context.close();}
+  console.log('PASS stable tab widths, rapid selection and reduced motion');
+}
+
+async function libraryTools(mobile) {
+  const {p, context, step, click, fit}=await workspace('A site for a festival with a contact form. No booking at launch.',mobile);
+  const modal=p.locator('dialog.studio-modal');
+  const action=name=>modal.getByRole('button',{name,exact:true}).click();
+  const openLibrary=async()=>{
+    if(mobile)await click('Open menu');
+    await p.getByRole('banner').getByRole('button',{name:'My briefs'}).click();
+    await modal.waitFor();
+  };
+  const clickSave=async name=>{
+    await modal.getByLabel('Version name',{exact:true}).fill(name);
+    await action('Save version');
+  };
+  const saved=()=>p.evaluate(()=>Object.fromEntries(Object.entries(localStorage)
+    .filter(([key])=>key.startsWith('briefready:library:')).map(([key,raw])=>[key, JSON.parse(raw)])));
+  await step('Reply');
+  await p.locator('#private-notes-input').fill(marker);
+  await openLibrary();
+  await clickSave('Festival B');
+  await clickSave('Festival A');
+  const before=await saved();
+  assert.equal(Object.keys(before).length,2);
+  assert.ok(!JSON.stringify(before).includes(marker));
+  const key=Object.keys(before).find(k=>before[k].name==='Festival B');
+  const search=modal.getByRole('searchbox');
+  const entries=modal.locator('.saved-version');
+  await search.fill('zz-unmatched');
+  assert.equal(await entries.count(),0);
+  await search.fill('feSTival');
+  await modal.getByLabel('Sort by').selectOption('name');
+  assert.deepEqual(await entries.locator('summary strong').allTextContents(),['Festival A','Festival B']);
+  await search.fill('festival b');
+  await entries.locator('summary').click();
+  await action('Rename');
+  const rename=modal.getByLabel('New version name');
+  await rename.fill('   ');
+  assert.ok(await modal.getByRole('button',{name:'Save name'}).isDisabled());
+  await rename.press('Escape');
+  assert.ok(await modal.isVisible());
+  await action('Rename');
+  await rename.fill('April festival');
+  await action('Save name');
+  assert.deepEqual((await saved())[key],{...before[key],name:'April festival'});
+  assert.equal(await entries.count(),2);
+  assert.equal(await search.inputValue(),'');
+  await action('Preferences');
+  await modal.getByLabel(/Larger text/).check();
+  await modal.getByLabel(/Reduce motion/).check();
+  await action('Save settings');
+  await p.locator('html[data-quiet][data-large-reading]').waitFor();
+  await action('Close');
+  assert.equal(await p.locator('#private-notes-input').inputValue(),marker);
+  await step('Request');
+  assert.ok(await p.locator('#client-request-input').evaluate(t=>parseFloat(getComputedStyle(t).fontSize)>=18));
+  await p.locator('header .brand-button').click();
+  assert.ok(await p.locator('#examples .autoplay-toggle').isDisabled());
+  await p.reload();
+  await p.locator('html[data-quiet][data-large-reading]').waitFor();
+  await openLibrary();
+  assert.equal(await search.inputValue(),'');
+  await search.fill('april');
+  await entries.locator('summary').click();
+  await action('Open version');
+  await step('Request');
+  assert.match(await p.locator('#client-request-input').inputValue(),/festival/);
+  await fit();
+  await openLibrary();
+  await entries.filter({hasText:'April festival'}).locator('summary').click();
+  await action('Rename');
+  await rename.fill('Old title');
+  await p.evaluate(key=>localStorage.removeItem(key),key);
+  await action('Save name');
+  await modal.getByText(/another tab/).first().waitFor();
+  assert.ok(!(key in await saved()));
+  await fit();
+  await context.close();
+  console.log('PASS',mobile?'mobile':'desktop','local search, sorting, rename, project integrity, settings, stale version protection');
+}
+
 async function journey(mobile) {
   const {p,context,step,click,preview,saveReply,fit} = await workspace(request,mobile);
   await fit();
@@ -898,11 +1009,14 @@ async function autoplayTour() {
 }
 
 try {
+  await tabMotion();
   await quoteSafety();
   await autoplayTour();
   await guidedReview();
   await explore();
   await navigationChecks();
+  await libraryTools(false);
+  await libraryTools(true);
   await projectBoundaries();
   await evidenceAndRetention();
   await delayedReview();

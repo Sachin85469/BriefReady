@@ -33,7 +33,7 @@ export function SiteHeader({
   useEffect(() => {
     if (!menuOpen) return;
     if (drawerRef.current) drawerRef.current.scrollTop = 0;
-    const compact = window.matchMedia?.('(max-width: 820px)');
+    const compact = window.matchMedia?.('(max-width: 920px)');
     const closeOnDesktop = () => {
       if (!compact?.matches) setMenuOpen(false);
     };
@@ -66,11 +66,28 @@ export function SiteHeader({
 
   const handleSection = (sectionId: string) => {
     setMenuOpen(false);
-    onJumpToSection(sectionId);
+    if (menuOpen) window.requestAnimationFrame(() => onJumpToSection(sectionId));
+    else onJumpToSection(sectionId);
+  };
+
+  const handleHome = () => {
+    setMenuOpen(false);
+    onNavigateView('landing');
+    window.requestAnimationFrame(() => {
+      document.getElementById('main-heading')?.focus({preventScroll:true});
+      window.scrollTo({top:0,behavior:scrollBehavior()});
+    });
   };
 
   const handleWorkspace = () => {
     setMenuOpen(false);
+    if (activeView === 'workspace') {
+      window.requestAnimationFrame(() => {
+        document.querySelector<HTMLElement>('.workspace-main .stepper__btn[aria-current]')?.focus({preventScroll:true});
+        window.scrollTo({top:0,behavior:scrollBehavior()});
+      });
+      return;
+    }
     onNavigateView('workspace');
   };
 
@@ -84,11 +101,7 @@ export function SiteHeader({
         <button
           type="button"
           className="brand-button"
-          onClick={() => {
-            setMenuOpen(false);
-            onNavigateView('landing');
-            window.scrollTo({ top: 0, behavior: scrollBehavior() });
-          }}
+          onClick={handleHome}
         >
           <BrandMark />
         </button>
@@ -170,10 +183,7 @@ export function SiteHeader({
             type="button"
             className="mobile-drawer__link"
             aria-current={activeView === 'landing' ? 'page' : undefined}
-            onClick={() => {
-              setMenuOpen(false);
-              onNavigateView('landing');
-            }}
+            onClick={handleHome}
           >
             {t.nav.overview}
           </button>
@@ -206,13 +216,13 @@ export function SiteHeader({
             {{en:'FAQ',hi:'सामान्य सवाल',mr:'नेहमीचे प्रश्न'}[language]}
           </button>
           <div className="mobile-drawer__cta">
-            <StudioButton exit={()=>setMenuOpen(false)}/>
+            <StudioButton exit={()=>{setMenuOpen(false);menuBtnRef.current?.focus({preventScroll:true})}}/>
             <button
               type="button"
               className="btn btn-primary"
               onClick={handleWorkspace}
             >
-              {t.nav.getStarted}
+              {activeView === 'workspace' ? t.nav.workspace : t.nav.getStarted}
             </button>
           </div>
         </nav>

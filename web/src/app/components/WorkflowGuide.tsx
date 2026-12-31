@@ -3,6 +3,7 @@ import { BookOpen, ChevronDown, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLanguage } from '../i18n';
 import { GUIDE } from '../i18n/workflowGuide';
+import { focusAndReveal } from '../hooks/useMotion';
 import type { WorkspaceStep } from './WorkspaceView';
 import '../../styles/guide.css';
 
@@ -47,7 +48,7 @@ export function WorkflowGuide({step, steps, onStep, reviewed, changed, sent, chi
   function close() {
     setOpen(false);
     showIntro(false);
-    help.current?.focus({preventScroll: true});
+    focusAndReveal(help.current);
   }
 
   function go(key: WorkspaceStep) {
@@ -55,7 +56,7 @@ export function WorkflowGuide({step, steps, onStep, reviewed, changed, sent, chi
     setOpen(false);
     onStep(key);
     if (step === key) {
-      document.getElementById(key === 'request' ? 'client-request-input' : 'main-heading')?.focus();
+      focusAndReveal(document.getElementById(key === 'request' ? 'client-request-input' : 'main-heading'));
     }
   }
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { usePreferences } from '../preferences';
 import type { LanguageCode } from '../i18n/translations';
 
 export const AUTOPLAY_LABELS: Readonly<
@@ -41,6 +42,7 @@ export function hasReducedMotion(): boolean {
 
 /** Reactively tracks prefers-reduced-motion: reduce. */
 export function usePrefersReducedMotion(): boolean {
+  const {prefs} = usePreferences();
   const [reduced, setReduced] = useState<boolean>(hasReducedMotion);
 
   useEffect(() => {
@@ -52,7 +54,7 @@ export function usePrefersReducedMotion(): boolean {
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  return reduced;
+  return reduced || prefs.reduced;
 }
 
 /** Tracks whether the browser tab is active via Page Visibility API. */

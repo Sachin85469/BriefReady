@@ -102,6 +102,22 @@ describe('Minimalist Cinematic Reveal motion system', () => {
     );
   });
 
+  it('honours the saved reduced motion preference on the first render', () => {
+    localStorage.setItem('briefready:preferences:v1', JSON.stringify({ reduced: true }));
+    const { container } = render(<App />);
+    expect(container.querySelector('.app-shell')).toHaveAttribute('data-entrance', 'done');
+  });
+
+  it('hands control to keyboard users immediately on the first Tab', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    const shell = container.querySelector('.app-shell')!;
+    expect(shell).toHaveAttribute('data-entrance', 'play');
+    await user.tab();
+    expect(shell).toHaveAttribute('data-entrance', 'done');
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it('jumps to the first missing item by keyboard without hiding evidence or animating reduced motion', async () => {
     mockMatchMedia(true);
     const user = userEvent.setup();
@@ -195,14 +211,18 @@ describe('Minimalist Cinematic Reveal motion system', () => {
     }
   });
 
-  it('settles the entrance after the last finding appears', () => {
+  it('settles the entrance after the selected finding is highlighted', () => {
     vi.useFakeTimers();
     const { container } = render(<App />);
     const shell = container.querySelector('.app-shell')!;
     expect(shell).toHaveAttribute('data-entrance', 'play');
 
     act(() => {
-      vi.advanceTimersByTime(2600);
+      vi.advanceTimersByTime(1250);
+    });
+    expect(shell).toHaveAttribute('data-entrance', 'play');
+    act(() => {
+      vi.advanceTimersByTime(1450);
     });
     expect(shell).toHaveAttribute('data-entrance', 'done');
   });
