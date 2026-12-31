@@ -95,6 +95,7 @@ export interface RawDecisionValidation {
 }
 
 export interface FindingLookupEntry {
+  readonly hasOpenConflict: boolean;
   readonly finding: PublicFindingProjection;
   readonly decision: ReviewDecision | undefined;
   readonly rawValidation: RawFindingValidation;
@@ -470,6 +471,17 @@ export function buildFindingLookup(project: Project): FindingLookup {
     return { entries, byId, duplicateIds };
   }
 
+  // A saved acceptance can predate an open source conflict. Affected work
+  // remains visible for review in the brief, never as a checked commitment.
+  const conflicted = new Set<string>();
+  if (Array.isArray(project.openDecisions)) {
+    for (const raw of project.openDecisions) {
+      if (!isRecord(raw)) continue;
+      const open = projectPublicOpenDecision(raw as unknown as OpenDecision);
+      if (open.hasConflict) for (const id of open.affectedFindingIds) conflicted.add(id);
+    }
+  }
+
   for (const rawFinding of project.findings) {
     if (!isRecord(rawFinding)) {
       continue;
@@ -480,6 +492,7 @@ export function buildFindingLookup(project: Project): FindingLookup {
     const decisionValidation = validateRawDecision(rawDecision);
     const decision = getPublicDecision(project, finding.findingId);
     const entry: FindingLookupEntry = {
+      hasOpenConflict: conflicted.has(finding.findingId),
       finding,
       decision,
       rawValidation,
@@ -526,6 +539,7 @@ export function isEligibleWithResolvedDependencies(
   }
 
   if (
+    entry.hasOpenConflict ||
     rawValidation.hasMalformedCondition ||
     rawValidation.hasMalformedPriorSupportedValue ||
     rawValidation.hasMalformedEvidence ||

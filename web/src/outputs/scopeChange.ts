@@ -86,8 +86,31 @@ export function scopeChange(project: Project, changes: readonly ReplyChangeItem[
     }
   }
   if (!quotes.length) return null;
+  // The comparison is best effort. Silence about a task is not evidence that
+  // it survived a cancellation. Suppress reassurances when a removal is
+  // unmatched (including older saved comparisons), even if another item was
+  // successfully extracted from that reply.
+  const removal = /\b(?:no longer|not (?:needed|required|wanted|in scope)|no need for|cancel(?:led|ed)?|drop|remove|omit|exclude|skip|leave out|without|won['’]t need|shouldn['’]t|(?:do not|don['’]t)\s+(?:want|need|include|add|build))\b/gi;
+  const uncertainRemoval = project.clauses.some(c => {
+    if (c.sourceId !== reply.sourceId || c.sourceRevision !== reply.sourceRevision) return false;
+    const triggers = [...c.text.matchAll(removal)];
+    if (!triggers.length) return false;
+    // Every removal instruction inside the clause must link to a deliverable conflict;
+    // matching just one ("Drop A and skip B") must not reassure about untouched items.
+    const matchedQuotes = changes.filter(row =>
+      row.kind === 'conflict' && row.linkedFindingId &&
+      row.evidence && verified(project, reply, row.evidence) &&
+      row.evidence.clauseId === c.clauseId &&
+      byId.get(row.linkedFindingId)?.finding.kind === 'deliverable'
+    ).map(row => row.evidence!);
+    return triggers.some(match => {
+      const tStart = c.start + match.index!;
+      const tEnd = tStart + match[0].length;
+      return !matchedQuotes.some(ev => ev.start <= tStart && ev.end >= tEnd);
+    });
+  });
   const unchanged = new Set<string>();
-  if (baseline && !omitted) {
+  if (baseline && !omitted && !uncertainRemoval) {
     const memo = new Map<string, boolean>();
     for (const entry of entries) {
       const f = entry.finding;

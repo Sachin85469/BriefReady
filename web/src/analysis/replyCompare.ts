@@ -34,13 +34,18 @@ import {
 import type { QuestionField } from '../questions/questionBank';
 import {
   NEGATION_TRIGGER_PATTERN,
+  analyzeRequest,
+  clientInputs,
+  photoNoun,
+  deadlineStart,
+  undecidedBudget,
   isPromptInjection,
   extractCondition,
   buildExclusionItems,
   canonicalizeAccessTerm,
 } from './extractors';
 import { requestPhrases } from './requestPhrases';
-import { estimateForRange, estimates, estimateQuestion } from './uncertainty';
+import { estimateForRange, estimates, estimateQuestion, type Estimate } from './uncertainty';
 import {
   QUANTITY_TOKEN_PATTERN_STR,
   extractQuantityTokens,
@@ -823,6 +828,76 @@ function makeClauseEvidence(reply: Source, clause: Clause): Evidence | null {
   return createEvidenceFromRange(reply, clause, clause.start, clause.end);
 }
 
+// One source clause can contain opposite instructions. Process those as
+// individual spans while retaining the original clause ID, order and offsets
+// for saved projects, linking, and highlighting. Never split a list of nouns,
+// or a thousands separator. The parent condition is retained for each part.
+const instructionBreak = /(?:,\s*(?:(?:and|but)\s+)?|\s+(?:and|but|then)\s+)(?=(?:(?:please|also|we|i|now|actually|instead|do)\s+)*(?:add|include|enable|support|drop|remove|cancel|omit|skip|exclude|avoid|without|no\s+longer|don['’]t|do\s+not|leave\s+out|need|want|build|change|switch|no\b|not\b|(?:our\s+|the\s+)?budget|deadline)\b)/gi;
+const cancelAction = /^(?:(?:please|also|now|actually|instead)\s+)*cancel\s+/i;
+
+function instructionSpans(clause: Clause): readonly Clause[] {
+  const {text} = clause;
+  if (isPromptInjection(text) || (!NEGATION_TRIGGER_PATTERN.test(text) &&
+      !/\b(?:budget|deadline|cancel)\b/i.test(text))) return [clause];
+  const spans = splitTextSpansByPattern(text, instructionBreak);
+  if (spans.length < 2) return [clause];
+  return spans.map(span => {
+    const start = clause.start + span.start + span.text.length - span.text.trimStart().length;
+    const part = span.text.trim();
+    return {...clause, start, end:start + part.length, text:part};
+  });
+}
+
+function concreteEstimate(signal: Estimate): boolean {
+  return signal.start !== signal.target || signal.triggerStart !== undefined;
+}
+
+/** Match a removal only when it names a unique current deliverable. A bare
+ * noun can refer to an item originally requested with a quantity, but a
+ * different explicit quantity must not be treated as removing all of it. */
+function removalTarget(project: Project, subject: string, release: ReleaseScope): Finding | undefined {
+  const normalise = (value: string) => value.toLowerCase().trim()
+    .replace(/^(?:all\s+)?(?:the|our|my|that|this|any|a|an|all)\s+/, '')
+    .replace(/\s+(?:any\s*more|after all|please)$/, '').replace(/[\s-]+/g, ' ');
+  const target = normalise(subject);
+  if (!target) return;
+  const eligible = project.findings.filter(f => f.kind === 'deliverable' &&
+    f.evidenceStatus === 'Confirmed' && (f.release === 'unknown' || release === 'unknown' || f.release === release));
+  const matches = eligible.filter(f => {
+    const name = normalise(f.subject);
+    if (name === target || (isImageDeliverableFinding(f) && isBannerLikeFinding(f)
+        && /^(?:banners|banner images)$/.test(target))) return true;
+    const count = extractQuantityTokens(name)[0];
+    return count?.start === 0 && name.slice(count.end).trim() === target;
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// A date match can consume just one piece of a clause which also states a
+// budget or a quantity. Revisit only the still-unrepresented pieces.
+function uncoveredDetails(clause: Clause, changes: readonly ReplyChangeItem[]) {
+  const {text, start, end} = clause;
+  if (isPromptInjection(text) || NEGATION_TRIGGER_PATTERN.test(text)) return [];
+  const matches = changes.filter(c => c.evidence && c.evidence.start < end && c.evidence.end > start);
+  const signals = estimates(text);
+  const concrete = signals.filter(concreteEstimate);
+  if (!matches.length && concrete.length <= 1) return [{part:clause, signal:concrete[0] ?? signals[0]}];
+  return concrete.flatMap(signal => {
+    const field = signal.type === 'amount' ? 'budget' : signal.type === 'timing' ? 'launchDate' : null;
+    const covered = matches.some(c => c.evidence && (!field || c.field === field) &&
+      c.evidence.start < start + signal.end && c.evidence.end > start + signal.target);
+    if (covered) return [];
+    let right = signal.end;
+    if (signal.type === 'quantity') {
+      // Include the unit or object, without swallowing the next decision.
+      const tail = text.slice(right).split(/[,;.!?]|\s+(?:and|or|but|by|with|for|before|after|at|in|on|within|asap|ideally|roughly|around|about)\b/i, 1)[0]!;
+      if (tail.length <= 60) right += tail.trimEnd().length;
+    }
+    const part = {...clause, text:text.slice(signal.start, right), start:start + signal.start, end:start + right};
+    return [{part, signal}];
+  });
+}
+
 /**
  * Pure, deterministic S4 reply comparator. Never mutates `sentSnapshot`,
  * `currentProject`, or `reply`.
@@ -832,7 +907,26 @@ export function compareReply(params: {
   readonly currentProject: Project;
   readonly reply: Source;
 }): ReplyComparisonResult {
-  const { sentSnapshot, currentProject, reply } = params;
+  const { sentSnapshot, reply } = params;
+  const previous = params.currentProject;
+  // Editing the single reply replaces its evidence. A prior reply-only
+  // date or price cannot be the baseline for a new conflict. Restore just
+  // the original automatic gaps if their only answer is being replaced.
+  const replaced = previous.reply ? previous.findings.filter(f =>
+    (f.field === 'budget' || f.field === 'launchDate' || f.field === 'copy') && f.evidence.length > 0 &&
+    f.evidence.every(e => e.sourceId === previous.reply?.sourceId)) : [];
+  const retained = previous.findings.filter(f => !replaced.includes(f));
+  const gaps = replaced.length && previous.activeRequest ? analyzeRequest(previous.activeRequest) : null;
+  const restored = gaps?.findings.filter(f => f.evidenceStatus === 'Missing' &&
+    replaced.some(old => old.field === f.field) &&
+    !retained.some(old => old.findingId === f.findingId || old.field === f.field)) ?? [];
+  const keptDecisions = previous.openDecisions.filter(d =>
+    !replaced.some(old => d.affectedFindingIds.includes(old.findingId)));
+  const restoredDecisions = gaps?.openDecisions.filter(d =>
+    !keptDecisions.some(old => old.decisionId === d.decisionId) &&
+    d.affectedFindingIds.some(id => restored.some(f => f.findingId === id))) ?? [];
+  const currentProject = replaced.length ? {...previous, findings:[...retained, ...restored],
+    openDecisions:[...keptDecisions, ...restoredDecisions]} : previous;
   const { baselineKind, baselineWarning } = resolveBaseline(
     sentSnapshot,
     currentProject,
@@ -891,7 +985,7 @@ export function compareReply(params: {
       baselineWarning,
       clauses,
       changes: [ackChange],
-      findings: [],
+      findings: restored,
       updatedFindings: [],
       openDecisions: [...currentProject.openDecisions],
       invalidatedFindingIds: [],
@@ -1179,15 +1273,12 @@ export function compareReply(params: {
   const existingUnresolvedImageFinding = findUnresolvedImageFinding(currentProject);
   let emittedNegativeAccessExclusion = existingAccessExclusion !== undefined;
 
-  for (let clauseIdx = 0; clauseIdx < clauses.length; clauseIdx += 1) {
-    const clause = clauses[clauseIdx];
-    if (clause === undefined) {
-      continue;
-    }
+  const instructions = clauses.flatMap((source, index) =>
+    instructionSpans(source).map(clause => ({clause, source, sourceOrder:index + 1})));
+  for (const {clause, source, sourceOrder} of instructions) {
     const text = clause.text;
-    const sourceOrder = clauseIdx + 1;
 
-    if (MULTI_CLAUSE_GREETING_PATTERN.test(text)) {
+    if (MULTI_CLAUSE_GREETING_PATTERN.test(text) || isPromptInjection(text)) {
       continue;
     }
 
@@ -1198,8 +1289,8 @@ export function compareReply(params: {
 
     const subClauses = splitSubClauses(text);
     const clauseRelease = detectRelease(text);
-    const clauseCondition = extractCondition(text);
-    const isTentative = TENTATIVE_PATTERN.test(text);
+    const clauseCondition = extractCondition(text) ?? extractCondition(source.text);
+    const isTentative = TENTATIVE_PATTERN.test(source.text);
     const isExplicitLaunch = LAUNCH_RELEASE_PATTERN.test(text);
 
     // Changes to a previously included item must reopen it in either direction.
@@ -1216,7 +1307,8 @@ export function compareReply(params: {
         affectedFindingRevisions:{[previous.findingId]:previous.findingRevision,[f.findingId]:f.findingRevision},
         sourceOrder});
     };
-    const negatives = buildExclusionItems(text);
+    const negativeText = text.replace(cancelAction, 'remove ');
+    const negatives = buildExclusionItems(negativeText);
     const paymentExcluded = negatives.some(n => n.topic === 'payments');
     if ((paymentExcluded || /\b(?:include|enable|add|need|want|support|integrate)\b[^.!?;]*\b(?:payments?|checkout|stripe|paypal|razorpay)\b/i.test(text))
         && clauseRelease !== 'later') {
@@ -1292,7 +1384,8 @@ export function compareReply(params: {
       for (const target of accessTargets) {
         const accessScopeText = target.scopeText;
         const accessEv = useClauseEvidence ? clauseEv : target.evidence;
-        const accessNegative = hasLocalNegation(accessScopeText);
+        const accessNegative = hasLocalNegation(accessScopeText) || cancelAction.test(accessScopeText.trim()) ||
+          buildExclusionItems(accessScopeText).some(item => item.topic === 'access');
         const accessLater = LATER_RELEASE_PATTERN.test(accessScopeText);
         const accessTentative = TENTATIVE_PATTERN.test(accessScopeText);
         const accessExplicitLaunch = LAUNCH_RELEASE_PATTERN.test(accessScopeText);
@@ -1539,6 +1632,17 @@ export function compareReply(params: {
       });
     }
 
+    // A shared verb can govern several inputs, in either order. Include the
+    // verb in the evidence instead of manufacturing a second supply promise.
+    for (const input of clientInputs(text)) {
+      const nouns = [photoNoun.exec(input.name)?.[0], /\b(?:copy|text|content)\b/i.exec(input.name)?.[0]];
+      for (const noun of nouns) {
+        if (!noun || pendingClientSupplies.some(s => s.start === input.start &&
+            (photoNoun.test(s.rawNoun) === photoNoun.test(noun)))) continue;
+        clientSupplySpans.push({start:input.start, end:input.end});
+        pendingClientSupplies.push({start:input.start,end:input.end,rawNoun:noun,rawQty:undefined});
+      }
+    }
     // Pre-scan non-overlapping freelancer sourcing matches so we know whether
     // this clause is a mixed single-clause reply (for pinpointed evidence).
     const pendingFreelancerAssets: Array<{
@@ -1610,11 +1714,11 @@ export function compareReply(params: {
         supply.rawQty !== undefined ? parseReplyQuantity(supply.rawQty) : null;
       const isCopyNoun = /^(?:copy|text|content|recipes?)$/.test(lowerNoun);
       const isImageNoun =
-        /^(?:product\s+shots?|product\s+photos?|product\s+images?|stock\s+photos?|stock\s+images?|banner\s+images?|banners?|hero\s+images?|photos?|images?|pictures?)$/.test(
+        /^(?:product\s+shots?|product\s+photos?|product\s+images?|stock\s+photos?|stock\s+images?|banner\s+images?|banners?|hero\s+images?|photos?|photographs?|images?|pictures?)$/.test(
           lowerNoun,
         );
       const subject = canonicalizeAssetSubject(supply.rawNoun);
-      const isCond = clauseCondition !== null;
+      const isCond = clauseCondition !== null || /\b(?:can|may|could|might)\b/i.test(text.slice(supply.start,supply.end)) || /\?\s*$/.test(text);
       const field = isCopyNoun ? 'copy' : 'imageSupply';
       const unit =
         isImageNoun && qty !== null
@@ -1907,15 +2011,16 @@ export function compareReply(params: {
       const dm = findFirstProjectDateMatch(text, datePattern, dateSubScopes);
       if (dm !== null) {
         matchedExplicitDate = true;
+        const start = deadlineStart(text,dm.index);
         const dateEv =
-          makeSubEvidence(reply, clause, dm.index, dm.index + dm[0].length) ??
+          makeSubEvidence(reply, clause, start, dm.index + dm[0].length) ??
           clauseEv;
-        const isCond = clauseCondition !== null;
+        const isCond = clauseCondition !== null || /\?\s*$/.test(text);
         const dateFinding = emitNewFinding({
           field: 'launchDate',
           subject: 'Launch date',
           kind: 'date',
-          value: dm[0],
+          value: text.slice(start,dm.index + dm[0].length),
           owner: 'unknown',
           release: 'launch',
           condition: clauseCondition,
@@ -1939,8 +2044,7 @@ export function compareReply(params: {
             existingDateFinding !== undefined ? existingDateFinding.value : null,
           replyQuote: dateEv.quote,
           evidence: dateEv,
-          linkedFindingId:
-            existingDateFinding?.findingId ?? dateFinding.findingId,
+          linkedFindingId: hasExistingSupportedDate ? existingDateFinding.findingId : dateFinding.findingId,
           resolution: 'open',
         });
 
@@ -2019,8 +2123,7 @@ export function compareReply(params: {
             existingDateFinding !== undefined ? existingDateFinding.value : null,
           replyQuote: dateEv.quote,
           evidence: dateEv,
-          linkedFindingId:
-            existingDateFinding?.findingId ?? dateFinding.findingId,
+          linkedFindingId: hasExistingSupportedDate ? existingDateFinding.findingId : dateFinding.findingId,
           resolution: 'open',
         });
 
@@ -2044,29 +2147,19 @@ export function compareReply(params: {
     // 6. General feature exclusions & tentative/new feature requests in reply
     // -----------------------------------------------------------------------
     let handledReplyExclusion = false;
-    if (NEGATION_TRIGGER_PATTERN.test(text)) {
+    if (NEGATION_TRIGGER_PATTERN.test(negativeText)) {
       const exclusionItems = negatives.filter(
         (item) => item.topic !== 'access' && item.topic !== 'payments',
       );
       if (exclusionItems.length > 0) {
         handledReplyExclusion = true;
         for (const item of exclusionItems) {
-          const itemSubjectLower = item.subject.trim().toLowerCase();
-          const matchingExisting = currentProject.findings.find(
-            (f) =>
-              f.kind === 'deliverable' &&
-              f.evidenceStatus === 'Confirmed' &&
-              canonicalizeFieldName(f.field) === 'featureScope' &&
-              f.subject.trim().toLowerCase() === itemSubjectLower &&
-              (f.release === 'unknown' ||
-                clauseRelease === 'unknown' ||
-                f.release === clauseRelease),
-          );
+          const matchingExisting = removalTarget(currentProject, item.subject, clauseRelease);
           if (matchingExisting !== undefined) {
             rootInvalidatedIds.push(matchingExisting.findingId);
             const exclFinding = emitNewFinding({
               field: 'featureScope',
-              subject: item.subject,
+              subject: matchingExisting.subject,
               kind: 'exclusion',
               value: `Excluded: ${item.phrase}`,
               owner: 'unknown',
@@ -2078,7 +2171,7 @@ export function compareReply(params: {
             const sentValue = lookupSentValue(sentSnapshot, matchingExisting);
             emitChange({
               field: 'featureScope',
-              subject: item.subject,
+              subject: matchingExisting.subject,
               kind: 'conflict',
               sentValue,
               currentDraftValue: matchingExisting.value,
@@ -2089,7 +2182,7 @@ export function compareReply(params: {
             });
             emitOpenDecision({
               field: 'featureScope',
-              subject: item.subject,
+              subject: matchingExisting.subject,
               release: clauseRelease,
               hasConflict: true,
               possibleFeeChange: true,
@@ -2271,24 +2364,136 @@ export function compareReply(params: {
     }
   }
 
+  // Handle explicit budget updates (including confirmed amounts like "budget is ₹45,000")
+  // before the estimate-only fallback so multi-change replies never drop budget revisions.
+  const REPLY_BUDGET_PATTERN =
+    /\b(?:(?:our|the|total|updated|new|revised|max(?:imum)?)\s+)?(?:budget(?:\s+(?:cap|ceiling|limit))?|spend)\b(?:\s*[:=]|\s+(?:is|will\s+be|has\s+changed\s+to|changed\s+to|updated\s+to|increased\s+to|raised\s+to|lowered\s+to|reduced\s+to|now|can\s+be|might\s+be|may\s+be|could\s+be|would\s+be|should\s+be|still|around|about|approx(?:imately)?|roughly|up\s+to|under|at\s+most|at\s+least))*\s*((?:₹|\$|£|€|\b(?:Rs\.?|INR|USD|GBP|EUR))\s*\d+(?:,\d{2,3})*(?:\.\d+)?(?:\s*k)?|\d+(?:,\d{2,3})*(?:\.\d+)?(?:\s*k)?\s*(?:₹|\$|£|€|\b(?:Rs\.?|INR|USD|GBP|EUR|rupees?|dollars?|pounds?|euros?)))(?:\s+(?:roughly|approx(?:imately)?|or\s+so|give\s+or\s+take|ideally|preferably|ish|max(?:imum)?))?(?![\p{L}\p{N}])/iu;
+
+  const parseNormalizedAmount = (raw: string): { value: number; unit: string } | null => {
+    const m = /(₹|\$|£|€|\b(?:Rs\.?|INR|USD|GBP|EUR|rupees?|dollars?|pounds?|euros?))?\s*(\d[\d,]*(?:\.\d+)?)\s*(k)?\s*(₹|\$|£|€|\b(?:Rs\.?|INR|USD|GBP|EUR|rupees?|dollars?|pounds?|euros?))?/iu.exec(raw);
+    if (!m) return null;
+    const base = Number(m[2]!.replace(/,/g, ''));
+    if (!Number.isFinite(base)) return null;
+    const rawUnit = (m[1] ?? m[4] ?? '').toLowerCase().replace(/\.$/, '');
+    const unit =
+      rawUnit === '₹' || rawUnit === 'rs' || rawUnit === 'inr' || rawUnit.startsWith('rupee') ? 'INR'
+      : rawUnit === '$' || rawUnit === 'usd' || rawUnit.startsWith('dollar') ? 'USD'
+      : rawUnit === '£' || rawUnit === 'gbp' || rawUnit.startsWith('pound') ? 'GBP'
+      : rawUnit === '€' || rawUnit === 'eur' || rawUnit.startsWith('euro') ? 'EUR'
+      : rawUnit;
+    return { value: m[3] ? base * 1000 : base, unit };
+  };
+
+  for (const {clause, sourceOrder} of instructions) {
+    const text = clause.text;
+    if (isPromptInjection(text) || MULTI_CLAUSE_GREETING_PATTERN.test(text)) continue;
+    const pendingBudget = undecidedBudget.exec(text);
+    const match = REPLY_BUDGET_PATTERN.exec(text) ??
+      (pendingBudget && {0:pendingBudget[0],1:pendingBudget[0],index:pendingBudget.index});
+    if (!match || !match[1]) continue;
+    if (/\b(?:not|don['’]?t|do\s+not|no|cannot|can['’]?t|won['’]?t|never|if\s+we\s+have)\b[^,;.!?]{0,25}$/i.test(text.slice(0, match.index))) {
+      continue;
+    }
+    const mStart = match.index;
+    const amountEnd = mStart + match[0].trimEnd().length;
+    const mEnd = /^[.!?]$/.test(text.slice(amountEnd)) ? text.length : amountEnd;
+    if (changes.some(c => c.field === 'budget' && c.evidence &&
+        c.evidence.start < clause.start + mEnd && c.evidence.end > clause.start + mStart)) {
+      continue;
+    }
+    const ev = makeSubEvidence(reply, clause, mStart, mEnd);
+    if (!ev) continue;
+    const newAmt = parseNormalizedAmount(match[1]);
+    const budgetCandidates = currentProject.findings.filter(
+      f => f.field === 'budget' && f.kind !== 'exclusion' && f.owner !== 'freelancer' &&
+        !updatedFindingIds.has(f.findingId),
+    );
+    const existingBudget =
+      budgetCandidates.find(f => f.evidence.length > 0) ?? budgetCandidates[0];
+    const hasPriorValue = !!existingBudget && existingBudget.evidenceStatus !== 'Missing' && existingBudget.evidence.length > 0;
+    const oldAmt = hasPriorValue ? parseNormalizedAmount(existingBudget.value) : null;
+    // The fallback below handles concrete estimates. Other modal wording
+    // still needs a budget row, with the original hedge and an open decision.
+    if (estimates(ev.quote).some(concreteEstimate)) continue;
+    const isEstimate = /\b(?:could|might|may|can|would|should|around|about|approx(?:imately)?|roughly|or\s+so|give\s+or\s+take|ideally|preferably|up\s+to|under)\b/i.test(ev.quote);
+    if (hasPriorValue && oldAmt !== null && newAmt !== null && oldAmt.value === newAmt.value && oldAmt.unit === newAmt.unit) {
+      continue;
+    }
+    const field = 'budget' as const;
+    const subject = existingBudget?.subject ?? 'Project budget';
+    const release = existingBudget?.release ?? detectRelease(text);
+    const cond = extractCondition(text);
+    const evidenceStatus: Finding['evidenceStatus'] = hasPriorValue || !!pendingBudget || isEstimate || cond || text.includes('?')
+      ? 'Unclear' : 'Confirmed';
+    const candidate = emitNewFinding({
+      field,
+      subject,
+      kind: 'budget',
+      owner: 'unknown',
+      release,
+      condition: cond,
+      evidenceStatus,
+      evidence: [ev],
+      value: ev.quote,
+    });
+    if (!hasPriorValue) {
+      markSupersededDecisionsByField(field, { onlyMissing: true });
+    } else if (existingBudget) {
+      rootInvalidatedIds.push(existingBudget.findingId);
+    }
+    emitChange({
+      field,
+      subject,
+      kind: hasPriorValue ? 'conflict' : 'added',
+      sentValue: lookupSentValue(sentSnapshot, existingBudget),
+      currentDraftValue: existingBudget?.value ?? null,
+      replyQuote: ev.quote,
+      evidence: ev,
+      linkedFindingId: hasPriorValue && existingBudget ? existingBudget.findingId : candidate.findingId,
+    });
+    if (hasPriorValue && existingBudget) {
+      emitOpenDecision({
+        field,
+        subject,
+        release,
+        hasConflict: true,
+        possibleFeeChange: true,
+        affectedFindingIds: [existingBudget.findingId, candidate.findingId],
+        affectedFindingRevisions: {
+          [existingBudget.findingId]: existingBudget.findingRevision,
+          [candidate.findingId]: candidate.findingRevision,
+        },
+        sourceOrder,
+      });
+    } else if (evidenceStatus === 'Unclear') {
+      emitOpenDecision({
+        field,
+        subject,
+        release,
+        hasConflict: false,
+        possibleFeeChange: true,
+        affectedFindingIds: [candidate.findingId],
+        affectedFindingRevisions: { [candidate.findingId]: candidate.findingRevision },
+        sourceOrder,
+      });
+    }
+  }
+
   // Some replies contain just an estimate ("budget around £500") or a terse
   // correction. Do not silently lose these when the specialist parsers abstain.
   // Require one unambiguous unit before reopening an existing quantity.
-  for (const [index, clause] of clauses.entries()) {
+  const remaining = instructions.flatMap(({clause, sourceOrder}) =>
+    uncoveredDetails(clause, changes).map(detail => ({...detail, sourceOrder, context:clause.text})));
+  for (const {part:clause, signal, sourceOrder, context} of remaining) {
     const text = clause.text;
-    if (isPromptInjection(text) || NEGATION_TRIGGER_PATTERN.test(text) ||
-        changes.some(c => c.evidence?.clauseId === clause.clauseId)) continue;
-    const signals = estimates(text);
-    const concreteSignals = signals.filter(s => s.start !== s.target);
-    const correction = /\b(?:make (?:it|that)|change (?:it|that) to|instead|actually)\b/i.test(text);
+    const correction = /\b(?:make (?:it|that)|change (?:it|that) to|instead|actually)\b/i.test(context);
     const addition = /^(?:please\s+)?(?:also\s+)?(?:add|include)\s+\d+\s+[\p{L}]/iu.test(text.trim());
-    if (!signals.length && !correction && !addition) continue;
+    if (!signal && !correction && !addition) continue;
     const ev = makeClauseEvidence(reply, clause);
     if (!ev || ev.quote.length > 500) continue;
-    const signal = concreteSignals.length === 1 ? concreteSignals[0] : concreteSignals.length > 1 ? undefined : signals[0];
     // Vague timing alone ("Talk soon") is not a project change. The dates
     // pass above checks the surrounding words for a delivery or launch cue.
-    if (concreteSignals.length === 0 && signal?.type === 'timing' && signal.start === signal.target &&
+    if (signal?.type === 'timing' && !concreteEstimate(signal) &&
         !correction && !addition &&
         !/\b(?:deliver\w*|launch|finish|due|go live|deadline|complete|ready)\b/i.test(text)) continue;
     const qtyTokens = extractQuantityTokens(text);
@@ -2297,35 +2502,36 @@ export function compareReply(params: {
       : undefined;
     const money = signal?.type === 'amount';
     const date = signal?.type === 'timing';
-    const candidates = concreteSignals.length > 1 ? [] : currentProject.findings.filter(f => {
+    const candidates = currentProject.findings.filter(f => {
       if (!f.evidence.length || f.kind === 'exclusion') return false;
       if (money || date) return f.field === (money ? 'budget' : 'launchDate');
       if (!unit || !correction || f.kind !== 'deliverable' || parseQuantityNumber(f.value) === null) return false;
       return f.value.toLowerCase().split(/\s+/).includes(unit) && hasQuantityDifference(f.value, text);
     });
     const old = candidates.length === 1 ? candidates[0] : undefined;
-    if (!old && !concreteSignals.length && !signal && !addition) continue;
+    if (!old && !signal && !addition) continue;
     const field = old && isQuestionField(old.field) ? old.field : money ? 'budget' : date ? 'launchDate' : 'featureScope';
     const subject = old?.subject ?? (money ? 'Budget' : date ? 'Delivery deadline' :
-      concreteSignals.length > 1 ? 'Estimated items' : signal ? 'Estimated quantity' : 'Additional work');
-    const release = old?.release ?? detectRelease(text);
+      signal ? 'Estimated quantity' : 'Additional work');
+    const release = old?.release ?? detectRelease(context);
     const candidate = emitNewFinding({field, subject, kind:'constraint', owner:'unknown', release,
-      condition:extractCondition(text), evidenceStatus:'Unclear', evidence:[ev], value:ev.quote});
+      condition:extractCondition(context), evidenceStatus:'Unclear', evidence:[ev], value:ev.quote});
+    if (money || date) markSupersededDecisionsByField(field, {onlyMissing:true});
     if (old) rootInvalidatedIds.push(old.findingId);
     emitChange({field, subject, kind:old ? 'conflict' : 'added',
       sentValue:lookupSentValue(sentSnapshot, old), currentDraftValue:old?.value ?? null,
       replyQuote:ev.quote, evidence:ev, linkedFindingId:old?.findingId ?? candidate.findingId});
     const affected = old ? [old, candidate] : [candidate];
-    emitOpenDecision({field, subject, release, hasConflict:!!old, possibleFeeChange:concreteSignals.length > 1 || !date,
+    emitOpenDecision({field, subject, release, hasConflict:!!old, possibleFeeChange:!date,
       affectedFindingIds:affected.map(f => f.findingId),
       affectedFindingRevisions:Object.fromEntries(affected.map(f => [f.findingId, f.findingRevision])),
-      sourceOrder:index + 1});
+      sourceOrder});
   }
 
   for (const f of newFindings) {
     if (f.evidenceStatus !== 'Unclear' || !isQuestionField(f.field) || f.condition) continue;
     const quote = f.evidence[0]?.quote ?? '';
-    const detected = estimates(quote).find(e => e.start !== e.target);
+    const detected = estimates(quote).find(concreteEstimate);
     const estimate = f.field === 'budget' && detected ? {...detected, type:'amount' as const} : detected;
     if (!estimate) continue;
     let index = newOpenDecisions.findIndex(d => d.affectedFindingIds.includes(f.findingId));
@@ -2360,7 +2566,7 @@ export function compareReply(params: {
     baselineWarning,
     clauses,
     changes,
-    findings: newFindings,
+    findings: [...newFindings, ...restored.filter(f => !newFindings.some(n => n.field === f.field))],
     updatedFindings,
     openDecisions: [...newOpenDecisions, ...retainedPriorDecisions],
     invalidatedFindingIds,

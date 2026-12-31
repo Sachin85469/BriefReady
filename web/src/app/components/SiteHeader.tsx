@@ -23,6 +23,7 @@ export function SiteHeader({
   const [menuOpen, setMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -30,6 +31,11 @@ export function SiteHeader({
 
   useEffect(() => {
     if (!menuOpen) return;
+    if (drawerRef.current) drawerRef.current.scrollTop = 0;
+    const compact = window.matchMedia?.('(max-width: 820px)');
+    const closeOnDesktop = () => {
+      if (!compact?.matches) setMenuOpen(false);
+    };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -49,7 +55,9 @@ export function SiteHeader({
 
     document.addEventListener('keydown', handleKeyDown);
     document.addEventListener('mousedown', handlePointerDown);
+    compact?.addEventListener?.('change', closeOnDesktop);
     return () => {
+      compact?.removeEventListener?.('change', closeOnDesktop);
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handlePointerDown);
     };
@@ -66,7 +74,11 @@ export function SiteHeader({
   };
 
   return (
-    <header className="site-header" ref={headerRef}>
+    <header className="site-header" ref={headerRef}
+      onBlur={event => {
+        if (menuOpen && event.relatedTarget instanceof Node &&
+            !event.currentTarget.contains(event.relatedTarget)) setMenuOpen(false);
+      }}>
       <div className="container site-header__inner">
         <button
           type="button"
@@ -147,6 +159,7 @@ export function SiteHeader({
 
       <div
         id="mobile-nav-drawer"
+        ref={drawerRef}
         className="mobile-drawer"
         hidden={!menuOpen}
       >

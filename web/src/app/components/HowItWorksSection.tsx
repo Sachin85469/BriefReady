@@ -206,7 +206,7 @@ export function HowItWorksSection() {
       key: 'paste',
       num: '01',
       label: '01 · PASTE',
-      annotation: 'keep original',
+      annotation: language === 'hi' ? 'मूल रखें' : language === 'mr' ? 'मूळ ठेवा' : 'keep original',
       title: t.landing.step1Title,
       text: t.landing.step1Text,
     },
@@ -214,7 +214,7 @@ export function HowItWorksSection() {
       key: 'proofread',
       num: '02',
       label: '02 · PROOFREAD',
-      annotation: 'link evidence',
+      annotation: language === 'hi' ? 'साक्ष्य जोड़ें' : language === 'mr' ? 'पुरावा जोडा' : 'link evidence',
       title: t.landing.step2Title,
       text: t.landing.step2Text,
     },
@@ -222,7 +222,7 @@ export function HowItWorksSection() {
       key: 'agree',
       num: '03',
       label: '03 · AGREE',
-      annotation: 'ready to quote',
+      annotation: language === 'hi' ? 'कीमत तय करें' : language === 'mr' ? 'किंमत ठरवा' : 'ready to quote',
       title: t.landing.step5Title,
       text: t.landing.step5Text,
     },
@@ -243,7 +243,7 @@ export function HowItWorksSection() {
       <div className="container ht-stack">
         <div className="ht-top-row">
           <div className="ed-heading-narrow ht-header">
-            <span className="ed-eyebrow">How it works</span>
+            <span className="ed-eyebrow">{t.nav.howItWorks}</span>
             <h2 id="how-heading" className="ed-h2">
               {t.landing.howHeading}
             </h2>

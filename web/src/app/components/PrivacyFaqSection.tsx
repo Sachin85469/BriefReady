@@ -235,7 +235,7 @@ export function PrivacyFaqSection({ onCreateBrief }: PrivacyFaqSectionProps) {
   };
 
   return (
-    <section className="ed-section pf-section" aria-label="Privacy and frequently asked questions">
+    <section className="ed-section pf-section" aria-label={language === "en" ? "Privacy and frequently asked questions" : tx.stepPrivacy + " / FAQ"}>
       <div className="container pf-split">
         {/* LEFT COLUMN (40%) — PRIVACY */}
         <div
@@ -267,7 +267,7 @@ export function PrivacyFaqSection({ onCreateBrief }: PrivacyFaqSectionProps) {
             className="ed-text-link pf-cta"
             onClick={onCreateBrief}
           >
-            <span>See privacy &amp; masking controls</span>
+            <span>{language === 'hi' ? 'गोपनीयता और जानकारी छिपाने के विकल्प देखें' : language === 'mr' ? 'गोपनीयता व माहिती लपवण्याचे पर्याय पाहा' : 'See privacy & masking controls'}</span>
             <ArrowRight size={15} aria-hidden="true" />
           </button>
 

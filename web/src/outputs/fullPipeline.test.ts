@@ -527,7 +527,7 @@ describe('Full Pipeline End-to-End Integration (ZERO mocks: analysis -> question
     expect(before.brief).not.toContain('Excluded from launch:');
     expect(before.brief).toContain('Open items to confirm:');
     expect(before.brief).toContain(
-      '- Login / user accounts: Excluded: login/accounts (conflict to resolve, possible fee impact; to be confirmed)',
+      '- Login / user accounts: Excluded: login/accounts (at launch, conflict to resolve, possible fee impact; to be confirmed)',
     );
     expect(before.brief).toContain(
       '- Login / sign-in: Customers should sign in to see their orders. (unclear, conflict to resolve, possible fee impact; to be confirmed)',
@@ -1106,7 +1106,7 @@ describe('Full Pipeline End-to-End Integration (ZERO mocks: analysis -> question
         (f) => f.kind === 'asset' && /recipes/i.test(f.subject),
       );
       expect(pages?.value).toBe('8 pages');
-      expect(launchDate?.value).toBe('15 January 2027');
+      expect(launchDate?.value).toBe('by 15 January 2027');
       expect(recipes?.owner).toBe('client');
 
       const rt = roundTripAndAssertByteIdentical(

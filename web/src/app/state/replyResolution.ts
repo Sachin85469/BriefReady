@@ -1,10 +1,14 @@
+import { buildExclusionItems } from '../../analysis/extractors';
+import { extractQuantityTokens } from '../../analysis/quantity';
 import { estimates } from '../../analysis/uncertainty';
 import type { Finding, Project, ReplyChangeItem, ReviewDecision } from '../../contracts';
 
 function links(project: Project, change: ReplyChangeItem) {
   const ev = change.evidence;
   if (!ev || !change.linkedFindingId || ev.sourceId !== project.reply?.sourceId ||
-      ev.sourceRevision !== project.reply.sourceRevision) return null;
+      ev.sourceRevision !== project.reply.sourceRevision || change.replyQuote !== ev.quote ||
+      ev.start < 0 || ev.end <= ev.start || ev.end > project.reply.originalText.length ||
+      project.reply.originalText.slice(ev.start, ev.end) !== ev.quote) return null;
   const original = project.findings.find(f => f.findingId === change.linkedFindingId);
   if (!original) return null;
   const matches = project.openDecisions.filter(d => d.decisionId.startsWith('d-reply-') &&
@@ -12,7 +16,7 @@ function links(project: Project, change: ReplyChangeItem) {
   for (const decision of matches) {
     const candidate = project.findings.find(f => decision.affectedFindingIds.includes(f.findingId) &&
       f.evidence.some(e => e.sourceId === ev.sourceId && e.sourceRevision === ev.sourceRevision &&
-        e.clauseId === ev.clauseId && e.start === ev.start && e.end === ev.end));
+        e.clauseId === ev.clauseId && e.start === ev.start && e.end === ev.end && e.quote === ev.quote));
     if (!candidate || candidate.findingRevision !== decision.affectedFindingRevisions[candidate.findingId] ||
         original.findingRevision !== decision.affectedFindingRevisions[original.findingId]) continue;
     const quantity = candidate === original && change.kind === 'changed' && !!candidate.priorSupportedValue;
@@ -23,11 +27,23 @@ function links(project: Project, change: ReplyChangeItem) {
   return null;
 }
 
+// Editing a finding also updates its decision revision. That does not make the
+// new wording part of the client's reply, even if the original quote survives.
+function matchesReply(candidate: Finding, quote: string, quantity: boolean) {
+  if (quantity) {
+    return candidate.findingRevision === 2 && extractQuantityTokens(quote).some(token =>
+      candidate.value === `${token.value} ${candidate.unit ?? 'banners'} requested (pending confirmation)`);
+  }
+  if (candidate.findingRevision !== 1 || candidate.priorSupportedValue) return false;
+  if (candidate.value === quote) return true;
+  return candidate.kind === 'exclusion' && buildExclusionItems(quote).some(item =>
+    candidate.value === `Excluded: ${item.phrase}`);
+}
+
 export function replyOptions(project: Project, row: ReplyChangeItem) {
   const pair = links(project, row);
   if (!pair) return null;
-  const canUse = (!pair.candidate.priorSupportedValue || (pair.quantity &&
-    pair.candidate.findingRevision === 2 && pair.candidate.value.endsWith('(pending confirmation)'))) &&
+  const canUse = matchesReply(pair.candidate, row.replyQuote ?? '', pair.quantity) &&
     !pair.candidate.condition && pair.candidate.kind !== 'constraint' &&
     !estimates(row.replyQuote ?? '').length &&
     !/\b(?:maybe|possibly|if|unless|provided|pending|subject to|only after|depending on)\b|\?/i.test(row.replyQuote ?? '');
@@ -61,7 +77,16 @@ export function applyReplyChoice(project: Project, row: ReplyChangeItem, choice:
       ...d, dependencyIds: d.dependencyIds.filter(id => id !== removed),
       ...(d.findingId === retained.findingId ? {
         reviewedRevision: replacement.findingRevision, acceptState: 'Pending', agreementState: 'Unverified',
-        conflictEvidence: d.conflictEvidence.filter(e => e.clauseId !== row.evidence?.clauseId),
+        conflictEvidence: row.evidence
+          ? d.conflictEvidence.filter(e => !(
+              e.sourceId === row.evidence!.sourceId &&
+              e.sourceRevision === row.evidence!.sourceRevision &&
+              e.clauseId === row.evidence!.clauseId &&
+              e.start === row.evidence!.start &&
+              e.end === row.evidence!.end &&
+              e.quote === row.evidence!.quote
+            ))
+          : d.conflictEvidence,
       } : {}),
     };
   }

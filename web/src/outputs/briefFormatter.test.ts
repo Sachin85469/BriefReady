@@ -1373,7 +1373,7 @@ describe('briefFormatter', () => {
 
     // Conflicted exclusion under Open items keeps "Excluded: " for clarity
     expect(brief).toContain(
-      '- Community forum: Excluded: forum (conflict to resolve; to be confirmed)'
+      '- Community forum: Excluded: forum (at launch, conflict to resolve; to be confirmed)'
     );
 
     // Reopened items strip redundant trailing "(pending confirmation)" and surface "later release"

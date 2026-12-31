@@ -125,10 +125,10 @@ test("AT24 panel — keyboard swap, unrelated edit, reply, evidence focus, wordi
   expect(within(access).getByText(/linked terms conflict/)).toBeTruthy()
   const accessId = owner.state.rankedQuestions.find(q => q.field === "accessTiming")!.questionId
   const revision = owner.state.draftRevision
-  await press(user, risk.getByRole("button", { name: "View finding F03, revision 1, for Access timing" }))
+  await press(user, risk.getAllByRole("button", {name:/View finding \d+, for Access timing/}).find(b => b.dataset.findingId === "F03")!)
   expect(owner.events.at(-1)).toEqual({ type: "focusFinding", questionId: accessId, findingId: "F03", findingRevision: 1, draftRevision: revision })
   expect(document.activeElement).toBe(screen.getByRole("group", { name: "Editor finding F03 rev 1" }))
-  await press(user, within(access).getByRole("button", { name: "View finding F-access, revision 1, for Access timing" }))
+  await press(user, within(access).getAllByRole("button", {name:/View finding \d+, for Access timing/}).find(b => b.dataset.findingId === "F-access")!)
   expect(document.activeElement).toBe(screen.getByRole("group", { name: "Editor finding F-access rev 1" }))
 
   owner.update(afterReply.map(d => d.field === "budget" ? {
@@ -262,8 +262,8 @@ test("Before you quote includes every priced or timed item, deduplicates version
   expect(quote.getByText("Could change price")).toBeTruthy()
   expect(quote.getByText("No linked finding")).toBeTruthy()
   expect(quote.queryByText("Style")).toBeNull()
-  expect(quote.getAllByRole("button", { name: /View finding banner-a/ })).toHaveLength(1)
-  expect(quote.getByRole("button", { name: /View finding banner-b/ })).toBeTruthy()
+  expect(quote.getAllByRole("button").filter(el => el.dataset.findingId === "banner-a")).toHaveLength(1)
+  expect(quote.getAllByRole("button").find(el => el.dataset.findingId === "banner-b")).toBeTruthy()
   expect(within(screen.getByRole("article", { name: "Image count · banners · launch" })).getByText("Commitment at risk")).toBeTruthy()
   expect(wording("Image count · banners · launch").value).toBe("How many images should we include?")
 })
@@ -278,6 +278,6 @@ test("Stale draft props withhold actions and outdated finding revisions cannot e
   expect(screen.queryAllByRole("button")).toHaveLength(0)
   view.rerender(<QuestionPanel {...props} draftRevision={2}
     decisions={[decision("budget", [], { affectedFindings: [{ findingId: "F04", findingRevision: 2 }] })]} />)
-  expect(screen.queryByRole("button", { name: /View finding F04/ })).toBeNull()
+  expect(document.querySelector('[data-finding-id="F04"]')).toBeNull()
   expect(events).toHaveLength(0)
 })

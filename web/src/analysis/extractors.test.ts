@@ -467,7 +467,7 @@ describe('analyzeRequest', () => {
     expect(pages?.value).toBe('8 pages');
     const date = result.findings.find((f) => f.field === 'launchDate');
     expect(date?.evidenceStatus).toBe('Confirmed');
-    expect(date?.value).toBe('15 January 2027');
+    expect(date?.value).toBe('by 15 January 2027');
     const recipes = result.findings.find(
       (f) => f.kind === 'asset' && f.owner === 'client' && /recipes/i.test(f.subject),
     );

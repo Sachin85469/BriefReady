@@ -972,10 +972,9 @@ describe('Kalpak Q5 — Automated local browser offline verification (NOT human 
     const budgetViewBtn = within(budgetArticle).getByRole('button', {
       name: /view finding .+, for budget/i,
     });
-    const budgetFindingIdMatch =
-      /View finding ([^,]+),/.exec(budgetViewBtn.getAttribute('aria-label') ?? '');
-    expect(budgetFindingIdMatch).not.toBeNull();
-    const budgetFindingId = budgetFindingIdMatch![1]!;
+    const budgetFindingId = budgetViewBtn.getAttribute('data-finding-id');
+    expect(budgetFindingId).toBeTruthy();
+    expect(budgetViewBtn.getAttribute('aria-label')).not.toContain(budgetFindingId!);
 
     await user.click(budgetViewBtn);
     const linkedBudgetCard = findDecisionCard(/budget/i);
