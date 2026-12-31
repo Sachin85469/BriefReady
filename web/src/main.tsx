@@ -8,6 +8,7 @@ import './styles/motion.css';
 import './styles/workspace-refine.css';
 import { App } from './app/App';
 import { ClientLink } from './app/components/ClientLink';
+import './styles/editorial.css';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

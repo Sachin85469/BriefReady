@@ -1,3 +1,4 @@
+import {noteLimit} from './cooldown';
 import { hasUnmaskedSensitiveData } from '../../analysis/suggestionValidator';
 import type { AiRequest, SuggestedFinding } from '../../contracts';
 import type { ReviewApiAdapter } from './adapters';
@@ -53,6 +54,7 @@ export function createReviewApi(origin: string): ReviewApiAdapter {
     try {
       const response = await fetch(url + '/review', {...options, method:'POST',
         headers:{'Content-Type':'application/json'}, body, signal:task.signal});
+      noteLimit('review',response);
       if (!response.ok) return { status: response.status === 429 ? 'rate_limited' :
         response.status === 503 ? 'unavailable' :
         response.status === 504 ? 'timeout' : response.status === 422 ? 'refused' : 'error', suggestions: []} as const;

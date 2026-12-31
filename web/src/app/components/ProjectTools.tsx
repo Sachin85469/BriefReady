@@ -90,7 +90,8 @@ function Options({tab,demo=false}:{tab:'profile'|'settings';demo?:boolean}){
    if(ok && clear)set(defaults);
    msg(ok?(clear?tr('Reset on this device','रीसेट किया','रीसेट केले'):tr('Saved on this device','इस डिवाइस पर सहेजा','या उपकरणावर जतन केले')):tr('Storage unavailable. Check your browser settings.','ब्राउज़र में जगह जाँचें।','ब्राउझरमधील जागा तपासा.'));
  }
- return <form className="studio-content" onSubmit={e=>{e.preventDefault();if(!demo)save()}}>
+ return <form className="studio-options" onSubmit={e=>{e.preventDefault();if(!demo)save()}}>
+  <div className="studio-content" key={tab}>
   <p>{tr('Optional. Save to this browser only. Other people using this browser can read these details.','वैकल्पिक। यह जानकारी इसी ब्राउज़र में रहेगी। इस ब्राउज़र का कोई भी उपयोगकर्ता इसे पढ़ सकता है।','ऐच्छिक. माहिती या ब्राउझरमध्येच राहील. तो वापरणारे इतर लोक ती वाचू शकतात.')}</p>
   {tab==='profile'?<div className="studio-fields">{(Object.keys(profile) as (keyof typeof profile)[]).map(k=>
     <label key={k}>{profile[k]}<input maxLength={150} type={k==='email'?'email':k==='phone'?'tel':'text'} value={form.profile[k]} onChange={e=>field('profile',{...form.profile,[k]:e.target.value})}/></label>)}</div>:
@@ -104,6 +105,7 @@ function Options({tab,demo=false}:{tab:'profile'|'settings';demo?:boolean}){
     <label key={k}><input type="checkbox" checked={form[k]} onChange={e=>field(k,e.target.checked)}/> {label}</label>)}
    <p>{tr('Existing text and source quotes stay in their original language. Check each export before sharing.','मौजूदा सामग्री व उद्धरण अपनी भाषा में रहते हैं। साझा करने से पहले जाँचें।','मजकूर व संदर्भ मूळ भाषेत राहतात. शेअर करण्यापूर्वी तपासा.')}</p>
   </>}
+  </div>
   <div className="studio-actions"><button className="btn btn-primary" type="submit">{tr('Save settings','सेटिंग सहेजें','सेटिंग्ज जतन करा')}</button>
   <button type="button" onClick={()=>{if(confirm(tr('Erase saved profile and reset preferences?','प्रोफ़ाइल और पसंद मिटाएँ?','प्रोफाइल आणि प्राधान्ये मिटवायची?')))save(true)}}>{tr('Clear profile and preferences','प्रोफ़ाइल और पसंद मिटाएँ','प्रोफाइल आणि प्राधान्ये मिटवा')}</button></div>
   <span role="status">{feedback}</span>

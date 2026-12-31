@@ -124,12 +124,35 @@ class ExchangeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await c.post("/exchange", json=self.create)).status_code,404)
         self.assertFalse(Path(self.path).exists())
 
+    async def test_exchange_ip_budget_across_links(self):
+        # Model a Vercel worker with two different visitors behind one proxy.
+        settings = dict(VERCEL="1", BRIEFREADY_SHARE_STORE="", BRIEFREADY_SHARE_REDIS_URL="https://store.invalid",
+                        BRIEFREADY_SHARE_REDIS_TOKEN=secrets.token_urlsafe(20))
+        buckets = set()
+        def store_reply(req):
+            buckets.add(json.loads(req.content)[4])
+            return httpx.Response(200, json={"result":[404]})
+        async with self.client(**settings) as c:
+            async def read(ip):
+                store = httpx.AsyncClient(transport=httpx.MockTransport(store_reply))
+                with patch("api.exchange.httpx.AsyncClient", return_value=store):
+                    return await c.post("/exchange", json=dict(action="read", id=secrets.token_urlsafe(32)),
+                                        headers={"x-vercel-forwarded-for":ip})
+            for _ in range(60):
+                self.assertEqual((await read("192.0.2.1")).status_code, 404)
+            self.assertEqual(len(buckets), 1)
+            limited = await read("192.0.2.1")
+            self.assertEqual(limited.status_code, 429)
+            self.assertEqual(limited.headers["retry-after"], "60")
+            self.assertEqual((await read("192.0.2.2")).status_code, 404)
+            self.assertEqual(len(buckets), 2)
+
     async def test_remote_transport_and_provider_errors(self):
         token = secrets.token_urlsafe(20)
         settings = dict(VERCEL="1", BRIEFREADY_SHARE_STORE="", BRIEFREADY_SHARE_REDIS_URL="https://store.invalid",
                         BRIEFREADY_SHARE_REDIS_TOKEN=token)
         async with self.client(**settings) as c:
-            for result,expected in [([200,1800000000],200),([404],404),([409],409),([200],503),
+            for result,expected in [([200,1800000000],200),([404],404),([409],409),([429,17],429),([200],503),
                                     ({"error":"failure"},503),([200,1800000000,token],503)]:
                 def handle(req):
                     self.assertEqual(str(req.url),"https://store.invalid")
@@ -137,13 +160,18 @@ class ExchangeTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn(self.owner.encode(),req.content)
                     cmd=json.loads(req.content)
                     self.assertEqual(cmd[0],"EVAL")
-                    self.assertEqual(cmd[4],"create")
+                    self.assertEqual(cmd[2],2)
+                    self.assertRegex(cmd[4],r"^rate:exchange:[a-f0-9]{64}$")
+                    self.assertEqual(cmd[5],"create")
                     self.assertEqual(cmd[-2:], [self.data,86400])
                     return httpx.Response(200,json={"result":result})
                 store=httpx.AsyncClient(transport=httpx.MockTransport(handle))
                 with patch("api.exchange.httpx.AsyncClient",return_value=store):
                     r=await c.post("/exchange",json=self.create)
                     self.assertEqual(r.status_code,expected)
+                    if expected == 429:
+                        self.assertEqual(r.headers["retry-after"],"17")
+                        self.assertIn("Retry-After",r.headers["access-control-expose-headers"])
                     self.assertNotIn(token,r.text)
             # Oversized remote response fails closed with 503.
             def handle_large(_req):

@@ -1,3 +1,4 @@
+import {useCooldown} from '../integration/cooldown';
 import {useEffect,useState,useSyncExternalStore} from 'react';
 import type {Source} from '../../contracts';
 import type {LanguageCode} from '../i18n/translations';
@@ -52,6 +53,7 @@ export function ManageShare({lang}:{lang:LanguageCode}){
 
 export function SharePanel({source,text,lang,clientLang,revision,onStageReply,replyText}:Props){
   const t=sharing[lang];
+  const retry=useCooldown('exchange',lang);
   const preview=maskContact(text);
   // A fresh browser can recover or revoke with the owner code alone. Never
   // stage an answer into whichever unrelated project happens to be open.
@@ -95,7 +97,7 @@ export function SharePanel({source,text,lang,clientLang,revision,onStageReply,re
       session.update({record:{owner,expires:0,body:preview}});
       const result=await publish(owner,preview,clientLang,days);
       session.update({record:{owner,expires:result.expires,body:preview}});
-    }catch{session.update({status:session.read().record?'unverified':'error'});}
+    }catch(e){if(e instanceof Error&&e.message==='429')session.update({record:undefined,status:undefined});else session.update({status:session.read().record?'unverified':'error'});}
     finally{session.update({busy:false});}
   }
   async function check(owner:Owner|null){
@@ -127,7 +129,7 @@ export function SharePanel({source,text,lang,clientLang,revision,onStageReply,re
   const canUndo=staged?.text===replyText&&staged.revision===revision;
   const recover=<>
     <label>{t.secret}<input type="password" disabled={busy} autoComplete="off" spellCheck={false} maxLength={131} value={code} onChange={e=>setCode(e.target.value)}/></label>
-    <button type="button" className="btn btn-secondary" disabled={!code||busy} onClick={()=>check(parseOwner(code))}>{t.load}</button>
+    <button type="button" className="btn btn-secondary" disabled={!!retry||!code||busy} onClick={()=>check(parseOwner(code))}>{t.load}</button>
   </>;
   return <details className="br-share ws-surface" onToggle={e=>{if(!e.currentTarget.open)setConsent(false);}}>
     <summary>{source?t.share:t.manage}</summary>
@@ -140,7 +142,7 @@ export function SharePanel({source,text,lang,clientLang,revision,onStageReply,re
             <option value="1">{t.day}</option><option value="7">{t.week}</option>
           </select></label>
           <label className="br-check"><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>{t.consent}</label>
-          <div><button type="button" className="btn btn-primary" disabled={!consent||busy} onClick={create}>{t.create}</button></div>
+          <div><button type="button" className="btn btn-primary" disabled={!!retry||!consent||busy} onClick={create}>{t.create}</button></div>
         </>:source?<p>{t.warning}</p>:null}
         {source?<details><summary>{t.manage}</summary>{recover}</details>:recover}
       </>}
@@ -174,8 +176,8 @@ export function SharePanel({source,text,lang,clientLang,revision,onStageReply,re
           {en:'Copy blocked. Select and copy the code manually.',hi:'कॉपी नहीं हुआ। कोड चुनकर कॉपी करें।',mr:'कॉपी झाले नाही. कोड निवडून कॉपी करा.'}[lang]}</p>}
         <p>{t.save}</p>
         <div className="br-share-actions">
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={()=>check(record.owner)}>{t.refresh}</button>
-          <button type="button" className="btn btn-secondary" disabled={busy} onClick={remove}>{t.revoke}</button>
+          <button type="button" className="btn btn-secondary" disabled={!!retry||busy} onClick={()=>check(record.owner)}>{t.refresh}</button>
+          <button type="button" className="btn btn-secondary" disabled={!!retry||busy} onClick={remove}>{t.revoke}</button>
         </div>
         {answer?<><strong>{t.reply}</strong><pre tabIndex={0}>{answer}</pre>
           {source&&<p>{t.compare}</p>}
@@ -190,7 +192,8 @@ export function SharePanel({source,text,lang,clientLang,revision,onStageReply,re
         <button type="button" className="btn btn-secondary" onClick={()=>{onStageReply('');session.update({staged:undefined});}}>{t.undo}</button>
       </div>}
       {status==='missing'&&record&&<button type="button" className="btn btn-secondary" disabled={busy} onClick={()=>session.update({record:undefined,status:undefined})}>{t.retry}</button>}
-      {status&&<p role="status">{t[status]}</p>}
+      {retry&&<p className="retry-info" role="timer">{retry}</p>}
+      {status&&!retry&&<p role="status">{t[status]}</p>}
       {busy&&<p role="status">{t.busy}</p>}
     </>}
   </details>;
@@ -215,6 +218,7 @@ export function ClientLink(){
   const [status,setStatus]=useState<Status>();
   const [viewer]=useState(()=>parseViewer(location.hash.slice('#brief-review='.length)));
   const t=sharing[lang];
+  const retry=useCooldown('exchange',lang);
   useEffect(()=>{
     const reset=()=>location.reload();
     window.addEventListener('hashchange',reset);
@@ -242,7 +246,7 @@ export function ClientLink(){
     {!available?<p>{t.disabled}</p>:!viewer?<p role="alert">{t.missing}</p>:!data?<>
       <p>{t.readNotice} <strong>{exchangeOrigin}</strong>. {t.limits}</p>
       {localNotice(lang)}
-      <button type="button" className="btn btn-primary" disabled={busy} onClick={open}>{t.read}</button>
+      <button type="button" className="btn btn-primary" disabled={!!retry||busy} onClick={open}>{t.read}</button>
     </>:<>
       <p>{t.expires} {date(data.expires,lang)}</p>
       <pre>{data.text}</pre>
@@ -250,10 +254,11 @@ export function ClientLink(){
         <p>{t.notice}</p>
         <label>{t.reply}<textarea className="editor-input" disabled={busy} maxLength={4000} value={answer} onChange={e=>{setAnswer(e.target.value);setOk(false);}}/></label>
         <label className="br-check"><input type="checkbox" disabled={busy} checked={ok} onChange={e=>setOk(e.target.checked)}/>{t.ack}</label>
-        <button type="button" className="btn btn-primary" disabled={!ok||!answer.trim()||busy} onClick={send}>{t.submit}</button>
+        <button type="button" className="btn btn-primary" disabled={!!retry||!ok||!answer.trim()||busy} onClick={send}>{t.submit}</button>
       </>}
     </>}
-    {status&&<p role="alert">{t[status]}</p>}
+    {retry&&<p className="retry-info" role="timer">{retry}</p>}
+      {status&&!retry&&<p role="alert">{t[status]}</p>}
     {busy&&<p role="status">{t.busy}</p>}
   </main>;
 }

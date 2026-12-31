@@ -244,6 +244,25 @@ export function LandingView({
           </div>
 
           <div className="story-stack">
+          <div className="folio-art" aria-hidden="true">
+            <svg viewBox="0 0 600 630" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="folio-blue" x1="0" y1="0" x2=".85" y2="1">
+                  <stop stopColor="#5978fa"/><stop offset=".56" stopColor="#3048d8"/><stop offset="1" stopColor="#152c88"/>
+                </linearGradient>
+                <linearGradient id="folio-paper" x1=".1" y1=".2" x2=".98" y2=".85">
+                  <stop stopColor="#eff4ff"/><stop offset=".7" stopColor="#9fb6f9"/><stop offset="1" stopColor="#5874c3"/>
+                </linearGradient>
+              </defs>
+              <path fill="#11244b" d="M0 0H600V630H0Z"/>
+              <g className="folio-fold">
+                {Array.from({length:8},(_,i)=><g key={i} transform={`rotate(${i*8-31} 205 490)`}>
+                  <path d="M135 548 Q393 485 484 -146 L626 -128 Q496 415 135 548" fill={i===2||i===6?'url(#folio-paper)':'url(#folio-blue)'} stroke="#162b73"/>
+                  <path d="M135 548 Q393 485 484 -146" fill="none" stroke="#cedaff" strokeWidth="1.5"/>
+                </g>)}
+              </g>
+            </svg>
+          </div>
           <InteractiveDemo
             playTrigger={playTrigger}
             onOpenExample={() => onSelectExample(EXAMPLE_LIBRARY[0]!)}

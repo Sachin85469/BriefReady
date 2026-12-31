@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -114,17 +115,27 @@ def clean_local_store(path):
 _SCRIPT = """
 local op,owner,body,ttl=unpack(ARGV)
 local k=KEYS[1]
+-- Shared across serverless workers. The rate key has a separate lifetime
+-- and contains only a keyed digest, never the client's address.
+local counter=KEYS[2]
+local count=redis.call('INCR',counter)
+if count==1 or redis.call('TTL',counter)<0 then redis.call('EXPIRE',counter,60) end
+if count>60 then return {429,math.max(1,redis.call('TTL',counter))} end
+local index='briefready:links'
+local now=tonumber(redis.call('TIME')[1])
 if op=='create' then
-  if redis.call('EXISTS',k)==1 or redis.call('DBSIZE')>=1000 then return {409} end
-  local exp=tonumber(redis.call('TIME')[1])+tonumber(ttl)
+  redis.call('ZREMRANGEBYSCORE',index,'-inf',now)
+  if redis.call('EXISTS',k)==1 or redis.call('ZCARD',index)>=1000 then return {409} end
+  local exp=now+tonumber(ttl)
   redis.call('HSET',k,'owner',owner,'body',body,'exp',exp)
   redis.call('EXPIREAT',k,exp)
+  redis.call('ZADD',index,exp,k)
   return {200,exp}
 end
 local row=redis.call('HMGET',k,'owner','exp','body','answer')
 if not row[1] or ((op=='collect' or op=='revoke') and row[1]~=owner) then return {404} end
 local exp=tonumber(row[2])
-if op=='revoke' then redis.call('DEL',k) return {200,exp} end
+if op=='revoke' then redis.call('DEL',k) redis.call('ZREM',index,k) return {200,exp} end
 if op=='read' then return {200,exp,row[3],row[4] and 1 or 0} end
 if op=='collect' then return {200,exp,row[4] or ''} end
 if row[4] then return {409} end
@@ -170,9 +181,10 @@ def mount_exchange(server):
 
     limiter = SlidingWindowRateLimiter(per_ip=60, per_project=30, window_seconds=60)
 
-    def response(code, body=None):
+    def response(code, body=None, retry=60):
         return JSONResponse(body or {"error": "unavailable"}, status_code=code,
-                            headers={**SAFE_RESPONSE_HEADERS, "Cache-Control": "no-store"})
+                            headers={**SAFE_RESPONSE_HEADERS, "Cache-Control": "no-store",
+                                     **({"Retry-After": str(retry)} if code == 429 else {})})
 
     @server.post("/exchange", response_model=None)
     async def exchange(request: Request):
@@ -200,12 +212,14 @@ def mount_exchange(server):
             return response(429)
         try:
             if remote:
+                digest = hmac.digest(token.encode(), str(client_ip).encode(), "sha256").hex()
                 async with httpx.AsyncClient(timeout=6, trust_env=False) as client:
                     async with client.stream(
                         "POST",
                         url,
                         headers={"Authorization": "Bearer " + token},
-                        json=["EVAL", _SCRIPT, 1, "briefready:" + key, op, owner, data, ttl],
+                        json=["EVAL", _SCRIPT, 2, "briefready:" + key,
+                              "rate:exchange:" + digest, op, owner, data, ttl],
                     ) as r:
                         r.raise_for_status()
                         remote_raw = await read_bounded_body(r.aiter_bytes(), 160000)
@@ -214,6 +228,9 @@ def mount_exchange(server):
                         result = json.loads(remote_raw)["result"]
             else:
                 result = await asyncio.to_thread(_local, path, op, key, owner, data, ttl)
+            if (isinstance(result, list) and len(result) == 2 and result[0] == 429
+                    and type(result[1]) is int and 0 <= result[1] <= 60):
+                return response(429, retry=max(1, result[1]))
             if not _valid_result(result, op):
                 return response(503)
             if result[0] in (409, 404):

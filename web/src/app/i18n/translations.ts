@@ -270,11 +270,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       englishSourceNote: 'Interface language changes buttons and guidance. Client messages stay exactly as written.',
     },
     hero: {
-      eyebrowNote: 'Clarity before commitment.',
+      eyebrowNote: 'For freelancers and small teams',
       titleLine1: 'Know what to build',
       titleLine2: 'before you quote.',
       subtitle:
-        "For freelancers and small teams. Before you quote, paste a client’s message to see what’s clear, what’s missing and what to ask. Review the draft, then copy your brief.",
+        "Paste a client’s message. BriefReady turns it into an editable brief with the work they asked for, the details still missing and the questions to ask next.",
       primaryCta: 'Create a brief',
       secondaryCta: 'Watch it work',
       tryExampleLabel: 'Try an example:',
@@ -583,11 +583,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       englishSourceNote: 'यह विकल्प सिर्फ़ इंटरफ़ेस की भाषा बदलता है। क्लाइंट के संदेश और कोट्स मूल रूप में सुरक्षित रहते हैं।',
     },
     hero: {
-      eyebrowNote: 'वादे से पहले पूरी स्पष्टता।',
+      eyebrowNote: 'फ्रीलांसर और छोटी टीमों के लिए',
       titleLine1: 'कोट देने से पहले जानें',
       titleLine2: 'क्या बनाना है।',
       subtitle:
-        'फ्रीलांसर और छोटी टीमों के लिए। कीमत बताने से पहले क्लाइंट का संदेश चिपकाएँ। साफ़ बातें, अधूरी जानकारी और ज़रूरी सवाल देखें। मसौदा जाँचें और ब्रीफ़ कॉपी करें।',
+        'क्लाइंट का संदेश पेस्ट करें। BriefReady एक ब्रीफ़ बनाता है जिसे आप बदल सकते हैं। इसमें देखें कि कौन सा काम माँगा गया है, क्या जानकारी बाकी है और आगे क्या पूछना है।',
       primaryCta: 'ब्रीफ़ बनाएँ',
       secondaryCta: 'इसे काम करते देखें',
       tryExampleLabel: 'एक उदाहरण आज़माएँ:',
@@ -909,11 +909,11 @@ export const TRANSLATIONS: Record<LanguageCode, TranslationDict> = {
       englishSourceNote: 'हा पर्याय फक्त इंटरफेसची भाषा बदलतो. क्लायंटचे मूळ संदेश आणि कोट्स जसेच्या तसे राहतात.',
     },
     hero: {
-      eyebrowNote: 'शब्द देण्यापूर्वी स्पष्टता.',
+      eyebrowNote: 'फ्रीलान्सर आणि लहान टीमसाठी',
       titleLine1: 'कोट देण्यापूर्वी जाणून घ्या',
       titleLine2: 'काय तयार करायचे आहे.',
       subtitle:
-        'फ्रीलान्सर आणि लहान टीमसाठी. दर सांगण्यापूर्वी ग्राहकाचा संदेश पेस्ट करा. काय स्पष्ट आहे, काय राहिले आहे आणि काय विचारायचे ते पाहा. मसुदा तपासून ब्रीफची प्रत घ्या.',
+        'ग्राहकाचा संदेश पेस्ट करा. BriefReady बदल करता येईल असा ब्रीफ तयार करते. ग्राहकाने कोणते काम मागितले आहे, कोणती माहिती अपुरी आहे आणि पुढे काय विचारायचे ते पाहा.',
       primaryCta: 'ब्रीफ तयार करा',
       secondaryCta: 'हे कसे चालते ते पहा',
       tryExampleLabel: 'एक उदाहरण पहा:',
