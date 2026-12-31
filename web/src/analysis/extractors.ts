@@ -9,6 +9,8 @@
  * Every OpenDecision.field is strictly a canonical QuestionField key.
  */
 
+import { EXPLICIT_DATE_PATTERNS, RELATIVE_DATE_PATTERN, deadlineStart, milestoneAt } from './dateContext';
+export { deadlineStart } from './dateContext';
 import {
   MAX_REQUEST_LENGTH,
   type Clause,
@@ -76,7 +78,7 @@ const TENTATIVE_PATTERN =
   /\b(?:optional|tentative|maybe|possibly|might|perhaps|could\s+add|nice\s+to\s+have|if\s+we\s+have\s+(?:time|budget)|(?:quotes?|estimates?|pricing)\s+(?:for|on|to)|how\s+much\s+(?:to|would|will|does))\b/i;
 
 export const LATER_RELEASE_PATTERN =
-  /\b(?:later|(?:phase|version)\s*(?:2|two)|second\s+(?:phase|release)|v2|future|eventually|next\s+(?:phase|release)|after\s+(?:the\s+)?launch|post[\s-]?launch)\b/i;
+  /\b(?:later(?!\s+than\b)|(?:phase|version)\s*(?:2|two)|second\s+(?:phase|release)|v2|future|eventually|next\s+(?:phase|release)|after\s+(?:the\s+)?launch|post[\s-]?launch)\b/i;
 
 export const ACCESS_TENTATIVE_PATTERN =
   /\b(?:may|could)\s+(?:also\s+)?(?:need|want|include|add|require|have|come|be|consider)\b/i;
@@ -90,15 +92,6 @@ const STYLE_WORDS_PATTERN =
 const DESIGN_REFERENCE_PATTERN =
   /(?:https?:\/\/[^\s<>"{}|\\^`]+|www\.[^\s<>"{}|\\^`]+|\breference(?:\s+site|\s+url|\s+link|\s+design)?\b|\bdesign\s+example\b|\bexample\s+(?:site|design|url|link)\b|\bfigma\b|\binspired\s+by\b|\bstyle\s+guide\b|\bbrand\s+guide(?:lines?)?\b|\bmood\s*board\b|\blike\s+[a-z0-9-]+\.(?:com|io|org|net|co|dev|app|test)\b)/i;
 
-const EXPLICIT_DATE_PATTERNS: readonly RegExp[] = [
-  /\b\d{4}-\d{2}-\d{2}\b/i,
-  /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:\s*,?\s*\d{4})?\b/i,
-  /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?\b/i,
-  /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/,
-];
-
-const RELATIVE_DATE_PATTERN =
-  /\b(?:(?:by|on|this|next)\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|next\s+week|next\s+month|end\s+of\s+(?:the\s+)?(?:month|week)|this\s+weekend|this\s+week|tomorrow|later\s+this\s+month|next\s+quarter|in\s+a\s+few\s+(?:days|weeks))\b/i;
 
 const VAGUE_URGENCY_PATTERN =
   /\b(?:as\s+soon\s+as\s+possible|quickly|asap|soon|urgently|urgent|fast|rush|tight\s+timeline|right\s+away|immediately)\b/i;
@@ -217,12 +210,6 @@ export function clientInputs(text: string) {
 
 export const photoNoun = /\b(?:photos?|photographs?|pictures?|images?|(?:product|head)\s*shots?)\b/i;
 
-// A deadline can be an upper or lower bound. Preserve that distinction in
-// both the draft and any later comparison with a client reply.
-export function deadlineStart(text: string, index: number) {
-  return /\b(?:no (?:earlier|later) than|not (?:before|after|later than)|at (?:the )?latest by|on or (?:before|after)|before|after|by the end of|by)\s+$/i
-    .exec(text.slice(0,index))?.index ?? index;
-}
 
 export const undecidedBudget = /\b(?:(?:we|i|they|the client|our team)\s+(?:(?:have|has|had)\s+not|(?:have|has|had)n['’]t)\s+(?:yet\s+)?(?:decided|set|fixed|agreed(?:\s+on)?|approved|confirmed|finali[sz]ed)\s+(?:(?:our|a|the|my)\s+)?budget(?:\s+yet)?|(?:budget|spend|funding)(?:\s+(?:is|has been|remains|still)){0,2}(?:\s*[:=-])?\s+(?:undecided|unknown|unclear|unconfirmed|pending|open|tbd|tbc|(?:not(?:\s+yet)?|to\s+be|yet\s+to\s+be|hasn['’]t\s+been|isn['’]t)\s+(?:decided|agreed|set|fixed|confirmed|finali[sz]ed|determined|approved))(?:\s+yet)?|no\s+(?:fixed\s+)?budget\s+(?:yet|set|decided))\b/i;
 
@@ -350,7 +337,7 @@ const APPROVER_PATTERN =
   /\b(?:(?:[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\s+)?(?:will|shall)\s+(?:approve|sign[\s-]?off)|approved?\s+by|approver(?:\s+is)?|signs?\s+off|sign[\s-]?off|final\s+approval\s+(?:by|from)|acceptance\s+criteria|definition\s+of\s+done|accepts?\s+(?:when|once)|accepted\s+(?:when|once))\b/;
 
 export const NEGATION_TRIGGER_PATTERN =
-  /\b(?:must\s+not|mustn['’]?t|never|don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|implement|do|want|need|require|support|offer|enable|allow|provide|use|have)\b|\bno\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))\b|\bnot\s+(?:including|adding|building)\b|\b(?:(?:is|are|was|were)\s+not|isn['’]?t|aren['’]?t)\s+(?:needed|required|included|in\s+scope)\b|\b(?:(?:is|are|was|were)\s+cancel(?:led|ed))\b|\b(?:(?<!not\s)(?<!n['’]t\s)(?:drop(?!\s+(?:by|off|in|me|us|a line)\b)|remove|cancel)|avoid|exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|later\s+than|issue|issues|hurry)\b)/i;
+  /\b(?:must\s+not|mustn['’]?t|never|don['’]?t|do\s+not|won['’]?t|will\s+not|should\s+not|shouldn['’]?t)\s+(?:build|include|add|create|implement|do|want|need|require|support|offer|enable|allow|provide|use|have)\b|\bno\s+need\s+(?:for|to\s+(?:build|include|add|create|implement|have|enable|support|provide))\b|\bnot\s+(?:including|adding|building)\b|\b(?:(?:is|are|was|were)\s+not|isn['’]?t|aren['’]?t)\s+(?:needed|required|included|in\s+scope)\b|\b(?:(?:is|are|was|were)\s+cancel(?:led|ed))\b|\b(?:(?<!not\s)(?<!n['’]t\s)(?:drop(?!\s+(?:by|off|in|me|us|a line)\b)|remove|cancel)|avoid|exclude|skip|omit|leave\s+out)\b|\bwithout\b|\b(?:still\s+)?no\s+(?!(?:problem|worries|rush|doubt|more\s+than|(?:earlier|later)\s+than|issue|issues|hurry)\b)/i;
 
 const PASSIVE_NEGATION_PATTERN =
   /\b([\p{L}\d][\p{L}\d\s-]{1,40}?)\s+(?:(?:is|are)\s+not|(?:isn['’]?t|aren['’]?t))\s+(?:needed|required|included|in\s+scope)\b/giu;
@@ -1392,9 +1379,33 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     }
 
     // Dates & vague timing (explicit -> relative -> vague urgency)
+    const intermediate = new Set<number>();
+    const projectDate = (pattern:RegExp,relative=false) => {
+      let delivery: RegExpExecArray|null=null;
+      const dates=new RegExp(pattern.source,pattern.flags+'g');
+      let match:RegExpExecArray|null;
+      while((match=dates.exec(text))!==null){
+        const cue=milestoneAt(text,match.index);
+        if(!cue){delivery??=match; continue;}
+        const end=match.index+match[0].length;
+        const ev=findClauseEvidence(source,clause,cue.start,end);
+        if(!ev)continue;
+        intermediate.add(match.index);
+        const uncertain=relative||clauseCondition!==null||/[?？]\s*$/u.test(text)||
+          /\b(?:can|ideally|preferably|tentatively)\b/i.test(ev.quote);
+        const item=makeFinding({field:'featureScope',subject:cue.subject,kind:'constraint',
+          value:ev.quote,owner:cue.subject==='Client materials due'?'client':'unknown',
+          release:'unknown',condition:clauseCondition,evidenceStatus:uncertain?'Unclear':'Confirmed',evidence:[ev]});
+        findingSourceOrder.set(item.findingId,sourceOrder);
+        if(uncertain)makeOpenDecision({linkedFindings:[item],field:'featureScope',subject:item.subject,
+          release:'unknown',sourceOrder,suggestedQuestion:'What is the exact date for “'+ev.quote+'”?'});
+      }
+      return delivery;
+    };
+    const dates=EXPLICIT_DATE_PATTERNS.map(pattern=>projectDate(pattern));
+    const relativeDate=projectDate(RELATIVE_DATE_PATTERN,true);
     let matchedDateInClause = false;
-    for (const datePattern of EXPLICIT_DATE_PATTERNS) {
-      const dm = datePattern.exec(text);
+    for (const dm of dates) {
       if (dm !== null) {
         matchedDateInClause = true;
         hasLaunchDateFinding = true;
@@ -1427,14 +1438,14 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     }
 
     if (!matchedDateInClause) {
-      const relMatch = RELATIVE_DATE_PATTERN.exec(text);
+      const relMatch = relativeDate;
       if (relMatch !== null) {
         matchedDateInClause = true;
         hasLaunchDateFinding = true;
         const ev = findClauseEvidence(
           source,
           clause,
-          relMatch.index,
+          deadlineStart(text,relMatch.index),
           relMatch.index + relMatch[0].length,
         );
         const f = makeFinding({
@@ -2506,6 +2517,7 @@ export function analyzeRequest(source: Source): RequestAnalysisResult {
     // the qualifier to that evidence only, leaving adjacent fixed terms alone.
     for (const estimate of estimates(text)) {
       if (isLocallyNegated(text, estimate.start)) continue;
+      if (estimate.type==='timing' && [...intermediate].some(i=>i>=estimate.start&&i<estimate.end)) continue;
       const field = estimate.type === 'amount' ? 'budget' :
         estimate.type === 'timing' ? 'launchDate' : 'featureScope';
       const ask = (item: Finding, quote: string) => {

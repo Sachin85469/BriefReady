@@ -25,13 +25,22 @@ export function useCooldown(route:Route,lang:'en'|'hi'|'mr'){
   const [now,tick]=useState(Date.now);
   useEffect(()=>{
     const update=()=>{tick(Date.now());set(deadlines[route]);};
-    listeners.add(update);update();
-    return ()=>{listeners.delete(update)};
+    listeners.add(update);
+    window.addEventListener('pageshow',update);
+    document.addEventListener('visibilitychange',update);
+    update();
+    return ()=>{
+      listeners.delete(update);
+      window.removeEventListener('pageshow',update);
+      document.removeEventListener('visibilitychange',update);
+    };
   },[route]);
   const seconds=Math.ceil((until-now)/1000);
   useEffect(()=>{
-    if(until<=Date.now())return;
-    const rem=until-Date.now();
+    if(until<=now)return;
+    const current=Date.now();
+    if(until<=current){tick(current);return;}
+    const rem=until-current;
     const step=Math.min(1000,Math.max(50,rem-Math.max(0,(Math.ceil(rem/1000)-1)*1000)));
     const id=setTimeout(()=>tick(Date.now()),step);
     return ()=>clearTimeout(id);

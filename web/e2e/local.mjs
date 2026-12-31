@@ -429,6 +429,7 @@ async function delayedReview() {
   await panel.getByText(question,{exact:true}).waitFor();
   await step('Request');
   await p.locator('#client-request-input').fill('Proofread three chapters for our publisher.');
+  p.once('dialog',dialog=>dialog.accept());
   await click('Review request');
   await click('Review full request with AI');
   assert.equal(await panel.getByText(question).count(),0);
@@ -557,8 +558,30 @@ async function projectBoundaries() {
   await p.getByText('Not marked sent yet',{exact:true}).waitFor();
   await step('Reply');
   for (const id of ['private-notes-input','client-reply-input']) assert.equal(await p.locator('#'+id).inputValue(),'');
+  await step('Privacy');
+  const [download]=await Promise.all([p.waitForEvent('download'),click('Save project file')]);
+  const file={name:'club.json',mimeType:'application/json',buffer:await readFile(await download.path())};
+  await step('Reply');
+  await p.locator('#private-notes-input').fill(marker);
+  await step('Privacy');
+  const upload=p.locator('input[type=file]');
+  await upload.setInputFiles({...file,buffer:Buffer.from('{')});
+  await p.locator('.privacy-split-grid [role=alert]').first().waitFor();
+  for(const accept of [false,true]){
+    const decision=p.waitForEvent('dialog').then(async dialog=>{
+      assert.match(dialog.message(),/replace the current project/i);
+      if(accept)await dialog.accept();else await dialog.dismiss();
+    });
+    await Promise.all([decision,upload.setInputFiles(file)]);
+    if(accept)await p.getByText(/Project file opened/).first().waitFor();
+    await step('Reply');
+    assert.equal(await p.locator('#private-notes-input').inputValue(),accept?'':marker);
+    await step('Privacy');
+  }
+  await step('Outputs');
+  assert.equal(await preview('Client brief'),second);
   await context.close();
-  console.log('PASS material supply, pending budget, bounds, conflict, cancel, restore and replace project');
+  console.log('PASS material supply, dates, conflicts, replacement, malformed JSON, cancel and reopen');
 }
 
 async function navigationChecks() {

@@ -40,7 +40,7 @@ export function Studio({children,...props}:Props & {children:ReactNode}){
  const last=record.past.at(-1);
  function undo(){
    if(!last || record.current.pendingConfirm)return;
-   if(confirm(tr('Restore the previous review? Later decisions and unsaved reply edits will be replaced.','पिछली समीक्षा लौटाएँ? बाद के बदलाव और अधूरा जवाब बदल जाएँगे।','आधीची तपासणी परत आणायची? नंतरचे बदल व अपूर्ण उत्तर बदलले जातील.')))
+   if(confirm(tr('Restore the previous review? Later decisions and comparisons will be undone. Uncompared reply edits will stay.','पिछली समीक्षा लौटाएँ? बाद के निर्णय और तुलनाएँ हटेंगी। बिना तुलना वाला जवाब रहेगा।','आधीची तपासणी परत आणायची? नंतरचे निर्णय व तुलना हटतील. तुलना न केलेले उत्तर राहील.')))
      dispatch({type:'RESTORE_REVISION',entry:last});
  }
  useEffect(()=>{
@@ -211,7 +211,7 @@ function Library({record:{past,current:s},dispatch,intake,change,close}:Props & 
      <summary>{tr('Decision','निर्णय','निर्णय')} {past.length-i} · {entry.project.findings.length} {tr('items','बिंदु','मुद्दे')}</summary>
      <Difference previous={entry.project} current={current}/>
      <button type="button" disabled={s.draftText!==current.activeRequest?.originalText} onClick={()=>{
-       if(!confirm(tr('Roll back later review changes and reply edits?','बाद के बदलाव और जवाब हटाकर वापस जाएँ?','नंतरचे बदल व उत्तर काढून मागे जायचे?')))return;
+       if(!confirm(tr('Undo later decisions and comparisons? Uncompared reply edits will stay.','बाद के निर्णय और तुलनाएँ हटाएँ? बिना तुलना वाला जवाब रहेगा।','नंतरचे निर्णय व तुलना हटवायची? तुलना न केलेले उत्तर राहील.')))return;
        dispatch({type:'RESTORE_REVISION',entry});close();
      }}>{tr('Restore this decision','यह निर्णय लौटाएँ','हा निर्णय परत आणा')}</button>
    </details>)}

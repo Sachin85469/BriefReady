@@ -45,6 +45,28 @@ class ExchangeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await c.post("/exchange", json=self.create, headers={"Origin":"https://invalid.test"})).status_code, 403)
             self.assertFalse(Path(self.path).exists())
 
+    async def test_ambiguous_or_non_utf8_requests_are_rejected_before_storage(self):
+        raw = json.dumps(self.create)
+        async with self.client() as c:
+            for data in [b'{"days":7,' + raw[1:].encode(), raw.encode("utf-16")]:
+                result = await c.post("/exchange", content=data, headers={"content-type":"application/json"})
+                self.assertEqual(result.status_code, 400)
+                self.assertNotIn(self.owner, result.text)
+                self.assertFalse(Path(self.path).exists())
+
+    async def test_ambiguous_store_response_never_confirms_creation(self):
+        settings = dict(VERCEL="1", BRIEFREADY_SHARE_STORE="", BRIEFREADY_SHARE_REDIS_URL="https://store.invalid",
+                        BRIEFREADY_SHARE_REDIS_TOKEN=secrets.token_urlsafe(20))
+        async with self.client(**settings) as c:
+            def ambiguous(_):
+                return httpx.Response(200, content=b'{"result":[409],"result":[200,1800000000]}')
+            store = httpx.AsyncClient(transport=httpx.MockTransport(ambiguous))
+            with patch("api.exchange.httpx.AsyncClient", return_value=store):
+                result = await c.post("/exchange", json=self.create)
+            self.assertEqual(result.status_code, 503)
+            self.assertNotIn(self.owner, result.text)
+            self.assertFalse(Path(self.path).exists())
+
     async def test_validate_and_bound(self):
         async with self.client() as c:
             for edits in [{"owner":"bad"}, {"days":9}, {"days":True}, {"id":[]}, {"payload":"not encrypted!"},

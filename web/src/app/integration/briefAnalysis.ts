@@ -2,6 +2,7 @@ import type { Clause, Evidence, Finding, OpenDecision, Project } from '../../con
 import { isQuestionField } from '../../analysis/types';
 import { estimateForRange, estimateQuestion } from '../../analysis/uncertainty';
 import { clientInputs, deadlineStart, isPromptInjection } from '../../analysis/extractors';
+import { overlapsMilestone } from '../../analysis/dateContext';
 import { UNSAFE_NOTE_PATTERN } from '../../analysis/suggestionValidator';
 import { maskContact, safePreview } from './reviewApi';
 import {regionalCondition,regionalNegative,regionalSupply,sourceLanguage} from '../../analysis/regional';
@@ -82,6 +83,8 @@ export function readBriefRows(rows: readonly unknown[], clauses: readonly Clause
     const offset = uniqueOffset(masked, quote);
     const original = uniqueOffset(c.text, quote);
     if (offset < 0 || offset !== row.start || offset + quote.length !== row.end || original < 0) continue;
+    if (status !== 'missing' && (kind === 'date' || field === 'launchDate') &&
+        overlapsMilestone(c.text, original, original + quote.length)) continue;
     const evidenceNumbers = numbers(quote);
     if ([...numbers(note)].some(n => !evidenceNumbers.has(n)) ||
         [...numbers(question)].some(n => !requestNumbers.has(n))) continue;

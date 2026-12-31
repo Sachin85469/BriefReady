@@ -1812,7 +1812,7 @@ describe('compareReply — AT10 launchDate context gating', () => {
     ['Can we do next week?', 'next week'],
     ['Wait, tomorrow.', 'tomorrow'],
     ['Please make it ASAP.', 'ASAP'],
-    ['Finish it by next month.', 'next month'],
+    ['Finish it by next month.', 'by next month'],
     ['Publish this week.', 'this week'],
     ['Ready by Monday.', 'by Monday'],
     ['Deliver this weekend.', 'this weekend'],

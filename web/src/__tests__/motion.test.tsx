@@ -35,6 +35,7 @@ describe('Minimalist Cinematic Reveal motion system', () => {
   });
 
   it('plays the homepage entrance on every fresh load/remount, never replays on language change or workspace return', async () => {
+    const scroll = vi.spyOn(window,'scrollTo').mockImplementation(()=>{});
     const user = userEvent.setup();
     const { container, unmount } = render(<App />);
 
@@ -55,6 +56,7 @@ describe('Minimalist Cinematic Reveal motion system', () => {
     await user.click(screen.getAllByRole('button', { name: /ब्रीफ़ बनाएँ/i })[0]!);
     expect(shell).toHaveAttribute('data-entrance', 'done');
     await user.click(screen.getAllByRole('button', { name: 'BriefReady' })[0]!);
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({top:0}));
     expect(shell).toHaveAttribute('data-entrance', 'done');
 
     // Fresh page load / remount plays entrance again (no sessionStorage block)

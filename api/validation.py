@@ -238,6 +238,12 @@ def _reject_non_finite_constant(_token: str) -> Any:
     raise ValueError("Non-finite JSON constant rejected.")
 
 
+def parse_strict_json(text: str) -> Any:
+    """Require one unambiguous value per field at both service boundaries."""
+    return json.loads(text, object_pairs_hook=_no_duplicate_keys_hook,
+                      parse_constant=_reject_non_finite_constant)
+
+
 def _has_lone_surrogate(text: str) -> bool:
     return any(0xD800 <= ord(ch) <= 0xDFFF for ch in text)
 
@@ -312,11 +318,7 @@ def validate_review_request(
         except UnicodeDecodeError:
             return _err("invalid_json", "Request body must be valid UTF-8 JSON.", 400)
         try:
-            parsed = json.loads(
-                text_body,
-                object_pairs_hook=_no_duplicate_keys_hook,
-                parse_constant=_reject_non_finite_constant,
-            )
+            parsed = parse_strict_json(text_body)
         except _DuplicateKeyError:
             return _err("duplicate_json_key", "Duplicate JSON keys are not permitted.", 400)
         except (ValueError, RecursionError):
@@ -329,11 +331,7 @@ def validate_review_request(
         if len(encoded) > config.max_body_bytes:
             return _err("payload_too_large", "Request payload exceeds the allowed size limit.", 413)
         try:
-            parsed = json.loads(
-                raw_body,
-                object_pairs_hook=_no_duplicate_keys_hook,
-                parse_constant=_reject_non_finite_constant,
-            )
+            parsed = parse_strict_json(raw_body)
         except _DuplicateKeyError:
             return _err("duplicate_json_key", "Duplicate JSON keys are not permitted.", 400)
         except (ValueError, RecursionError):

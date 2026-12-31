@@ -29,6 +29,14 @@ function parse(text:string, raw:unknown[]) {
 }
 const gap = row({note:'Reference pitch',status:'missing',question});
 describe('Full request analysis',()=>{
+  it('does not let an AI launch label promote a quote deadline to a delivery commitment',()=>{
+    const text='Please send an estimate by 16 August and launch by 20 September.';
+    const dates=['16 August','20 September'].map(quote=>row({
+      field:'launchDate',kind:'date',owner:'unknown',note:'Launch date',quote,
+      start:text.indexOf(quote),end:text.indexOf(quote)+quote.length,
+    }));
+    expect(parse(text,dates).map(x=>x.anchor.quote)).toEqual(['by 20 September']);
+  });
   it('keeps regional negation and conditional fragments open even with an explicit AI label',()=>{
     for(const [text,quote] of [['लॉगिन नको आहे.','लॉगिन'],['अगर मंजूरी मिले तो भुगतान जोड़ें।','भुगतान']] as const){
       const item=parse(text,[row({quote,start:text.indexOf(quote),end:text.indexOf(quote)+quote.length,note:quote})])[0]!;

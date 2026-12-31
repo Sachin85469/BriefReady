@@ -4,7 +4,7 @@ import {PreferencesProvider,usePreferences} from './preferences';
 import {Studio,type Intake} from './components/ProjectTools';
 import { useTabBackup } from './hooks/useTabBackup';
 import { useEffect, useReducer, useRef, useState } from 'react';
-import { SAMPLE_REQUEST_TEXT, SAMPLE_SOURCE } from '../contracts';
+import { SAMPLE_REQUEST_TEXT, SAMPLE_SOURCE, type Project } from '../contracts';
 import type { ExampleRequestItem } from './data/exampleLibrary';
 import type { TeamAdapters } from './integration/adapters';
 import {
@@ -16,6 +16,7 @@ import { WORKSPACE_EXTRA } from './i18n/workspaceExtra';
 import { scrollBehavior, useEntranceAnimation } from './hooks/useMotion';
 import {
   hasWorkToProtect,
+  validateRequestText,
 } from './state/reducer';
 import { BrandMark } from './components/BrandMark';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -84,7 +85,13 @@ function AppShell({ adapters, tour }: { readonly adapters: TeamAdapters; tour?: 
   const intake=source?.id===editor.project.projectId ? source : {mode:prefs.mode,projectType:''};
   const changeIntake=(i:Intake)=>setSource({...i,id:editor.project.projectId});
   const state = tour?.state ?? editor;
-  const backup = useTabBackup(editor, adapters.recovery, project => dispatch({type:'APPLY_VALIDATED_IMPORT',project}), !!tour);
+  function openProject(project:Project) {
+    // JSON and tab backups omit intake preferences. Reused project IDs must
+    // never carry the previous client's project type into the imported brief.
+    setSource(null);
+    dispatch({type:'APPLY_VALIDATED_IMPORT',project});
+  }
+  const backup = useTabBackup(editor, adapters.recovery, openProject, !!tour);
   const { entrancePhase, entranceRunId, replayEntrance } =
     useEntranceAnimation(state.activeView === 'landing');
 
@@ -219,7 +226,8 @@ function AppShell({ adapters, tour }: { readonly adapters: TeamAdapters; tour?: 
 
     dispatch({ type: 'REVIEW_INPUT' });
 
-    if (adapters.analysis.available && state.draftText.trim().length > 0) {
+    // A rejected REVIEW_INPUT leaves the previous source and its decisions intact.
+    if (adapters.analysis.available && !validateRequestText(state.draftText)) {
       const source = isUnchangedSample
         ? SAMPLE_SOURCE
         : {
@@ -382,9 +390,7 @@ function AppShell({ adapters, tour }: { readonly adapters: TeamAdapters; tour?: 
           onDismissSuggestion={(suggestionId) =>
             dispatch({ type: 'DISMISS_SUGGESTION', suggestionId })
           }
-          onImportProject={(project) =>
-            dispatch({ type: 'APPLY_VALIDATED_IMPORT', project })
-          }
+          onImportProject={openProject}
           onToggleQuestionSelected={(questionId) =>
             dispatch({ type: 'TOGGLE_QUESTION_SELECTED', questionId })
           }

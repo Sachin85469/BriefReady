@@ -70,6 +70,24 @@ try {
   await wait(c,'Workshop calendar');
   assert(!(await c.locator('body').innerText()).includes('clay@example.org'));
   assert(await c.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Leave independent drafts open across a concurrent reply and a revocation.
+  const second=await openPage(url,390);
+  const revoked=await openPage(url);
+  const expiring=await openPage(url);
+  const unsent='Please keep this unfinished response.';
+  for(const page of [second,revoked,expiring]){
+    if(page===expiring)await page.clock.install();
+    await button(page,'Open shared draft').click();
+    await page.locator('textarea').fill(unsent);
+    await page.locator('input[type=checkbox]').check();
+  }
+  async function assertPreserved(page){
+    await page.locator('textarea[readonly]').waitFor();
+    assert.equal(await page.locator('textarea').inputValue(),unsent);
+    assert.equal(await button(page,'Send one response').count(),0);
+    assert.equal(await page.locator('input[type=checkbox]').count(),0);
+    await page.close();
+  }
   await c.locator('textarea').fill(reply);
   assert(await button(c,'Send one response').isDisabled());
   await c.locator('input[type=checkbox]').check();
@@ -81,6 +99,12 @@ try {
   await c.locator('input[type=checkbox]').check();
   await button(c,'Send one response').click();
   await wait(c,'Further responses are closed');
+  await button(second,'Send one response').click();
+  await assertPreserved(second);
+  const count=sent.length;
+  await expiring.clock.fastForward(8*86400000);
+  await assertPreserved(expiring);
+  assert.equal(sent.length,count);
   assert(!sent.some(s=>s.includes('calendar')||s.includes('clay@example.org')||s.includes(recovery.split('.')[1])));
   console.log('PASS separate mobile viewer, failed open/send, retry, consent reset, encrypted request bodies');
   await button(p,'Check for replies').click();
@@ -102,6 +126,11 @@ try {
   m.once('dialog',d=>d.accept());
   await button(m,'Revoke link').click();
   await wait(m,'Access revoked');
+  await button(revoked,'Send one response').click();
+  await revoked.getByRole('alert').waitFor();
+  assert(!(await revoked.locator('body').innerText()).includes('Workshop calendar'));
+  await assertPreserved(revoked);
+  console.log('PASS unsent replies retained on concurrent answer, expiry and revocation');
   const late=await openPage(url);
   await button(late,'Open shared draft').click();
   await wait(late,'Link expired');

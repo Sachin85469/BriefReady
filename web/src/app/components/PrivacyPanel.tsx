@@ -10,9 +10,27 @@ import type { RecoveryAdapter } from '../integration/adapters';
 import { useLanguage } from '../i18n';
 import type { LanguageCode } from '../i18n/translations';
 import { WORKSPACE_EXTRA } from '../i18n/workspaceExtra';
-import type { AppState } from '../state/reducer';
+import { hasWorkToProtect, type AppState } from '../state/reducer';
 
 const MAX_FILE_BYTES_LABEL = MAX_RECOVERY_FILE_BYTES.toLocaleString('en-US');
+
+const projectFiles = {
+  en: {
+    first:'Review the request before saving a project file.',
+    stale:'Save the last review only? Unreviewed changes to the request or reply will not be included.',
+    replace:'Open this file and replace the current project? Unsaved changes and private notes will be lost.',
+  },
+  hi: {
+    first:'प्रोजेक्ट फ़ाइल सहेजने से पहले अनुरोध की समीक्षा करें।',
+    stale:'सिर्फ़ पिछली समीक्षा सहेजें? अनुरोध या जवाब के बिना जाँचे बदलाव शामिल नहीं होंगे।',
+    replace:'यह फ़ाइल खोलकर मौजूदा प्रोजेक्ट बदलें? बिना सहेजे बदलाव और निजी नोट्स हट जाएँगे।',
+  },
+  mr: {
+    first:'प्रकल्पाची फाइल जतन करण्यापूर्वी विनंती तपासा.',
+    stale:'फक्त मागील तपासणी जतन करायची? विनंती किंवा उत्तरातील न तपासलेले बदल जतन होणार नाहीत.',
+    replace:'ही फाइल उघडून सध्याचा प्रकल्प बदलायचा? जतन न केलेले बदल आणि खाजगी नोंदी हटतील.',
+  },
+};
 
 type PrivacyErrorState =
   | { readonly kind: 'oversized' }
@@ -132,20 +150,10 @@ export function PrivacyPanel({
   const [importError, setImportError] = useState<PrivacyErrorState | null>(null);
   const [importSuccess, setImportSuccess] = useState(false);
   const importSeqRef = useRef(0);
-  const revokeTimersRef = useRef<Set<number>>(new Set());
-
-  useEffect(() => {
-    const timers = revokeTimersRef.current;
-    return () => {
-      importSeqRef.current += 1;
-      if (typeof window !== 'undefined') {
-        for (const timerId of timers) {
-          window.clearTimeout(timerId);
-        }
-      }
-      timers.clear();
-    };
-  }, []);
+  const files=projectFiles[language];
+  const unreviewed=state.draftText !== state.project.activeRequest?.originalText ||
+    state.replyText !== (state.project.reply?.originalText ?? '');
+  useEffect(() => () => { importSeqRef.current += 1; }, [state.project.activeRequest]);
 
   const apiMessage = (() => {
     switch (state.apiStatus) {
@@ -195,12 +203,17 @@ export function PrivacyPanel({
   })();
 
   const handleExport = () => {
-    if (!recoveryAdapter.available) return;
+    if (!recoveryAdapter.available || !state.project.activeRequest) return;
+    if (unreviewed && !window.confirm(files.stale)) return;
     setImportError(null);
     setImportSuccess(false);
     let url: string | null = null;
     try {
       const serialized = recoveryAdapter.serializePublicProject({ ...state.project, replyChanges: state.replyChanges });
+      if (!recoveryAdapter.validateAndParseImport(serialized).ok) {
+        setImportError({kind:'export_failed'});
+        return;
+      }
       const blob = new Blob([serialized], { type: 'application/json' });
       url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -208,15 +221,12 @@ export function PrivacyPanel({
       link.download = `${state.project.projectId}.json`;
       link.click();
       const createdUrl = url;
-      if (typeof window !== 'undefined') {
-        const timerId = window.setTimeout(() => {
-          revokeTimersRef.current.delete(timerId);
+      // Let the browser start the download. Cleanup must outlive this panel.
+      window.setTimeout(() => {
+        if (typeof URL.revokeObjectURL === 'function') {
           URL.revokeObjectURL(createdUrl);
-        }, 1000);
-        revokeTimersRef.current.add(timerId);
-      } else {
-        URL.revokeObjectURL(createdUrl);
-      }
+        }
+      }, 1000);
       url = null;
     } catch {
       if (url !== null) {
@@ -255,6 +265,7 @@ export function PrivacyPanel({
         setImportError({ kind: 'invalid_file', detail: result.error });
         return;
       }
+      if (hasWorkToProtect(state) && !window.confirm(files.replace)) return;
       setImportError(null);
       setImportSuccess(true);
       onImportProject(result.project);
@@ -296,8 +307,7 @@ export function PrivacyPanel({
 
       <div className="privacy-split-grid">
       {reviewApi?.available && onAdd ? (
-        state.draftText !== state.project.activeRequest?.originalText ||
-          state.replyText !== (state.project.reply?.originalText ?? '') ?
+        unreviewed ?
           <p className="decision-note">{PASSAGE[language].blocked}</p> :
           <OptionalReview key={reviewKey} reviewKey={reviewKey} cache={passageReview}
             project={state.project} api={reviewApi} onAdd={onAdd} />
@@ -336,11 +346,13 @@ export function PrivacyPanel({
         ) : (
           <>
             <p className="decision-note">{tx.saveWarning}</p>
+            {!state.project.activeRequest && <p className="decision-note">{files.first}</p>}
             <div className="privacy-file-block">
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={handleExport}
+                disabled={!state.project.activeRequest}
               >
                 <Download size={16} aria-hidden="true" />
                 <span>{tx.saveFileBtn}</span>

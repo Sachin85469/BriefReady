@@ -86,7 +86,9 @@ describe('UI6 live integration — Sachin analysis + Kalpak QuestionPanel inside
     fireEvent.change(screen.getByLabelText(/client message/i), {
       target: { value: 'No login at launch. Build seven pages.' },
     });
+    const confirm = vi.spyOn(window,'confirm').mockReturnValueOnce(true);
     await user.click(screen.getByRole('button', { name: /review request/i }));
+    expect(confirm).toHaveBeenCalledOnce();
 
     const sevenCard = findDecisionCard(/seven pages/i);
     await user.click(within(sevenCard).getByRole('button', { name: /view in message/i }));

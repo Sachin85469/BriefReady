@@ -10,6 +10,18 @@ import { compareReply } from './replyCompare';
 
 const site = 'We need a website with a booking form. No login at launch.';
 
+describe('Reply timing boundaries',()=>{
+  it('does not change launch when the client schedules delivery of assets',()=>{
+    const state=reviewReply('We will supply the photos by 14 March.',site+' Launch by 25 April.');
+    expect(state.replyChanges.filter(c=>c.field==='launchDate')).toHaveLength(0);
+    expect(state.project.findings.some(f=>f.field==='launchDate'&&f.value==='by 25 April')).toBe(true);
+  });
+  it('keeps a relative bound in the reply quote',()=>{
+    const state=reviewReply('The website must go live no later than next Friday.');
+    expect(state.replyChanges.find(c=>c.field==='launchDate')?.evidence?.quote).toBe('no later than next Friday');
+  });
+});
+
 describe('A page-count revision has its own evidence even alongside another edit', () => {
   const base = 'We need a five-page website for our student society. No login at launch.';
   it('tracks the size of a requested deliverable without assuming it is a website',()=>{

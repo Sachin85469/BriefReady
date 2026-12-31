@@ -3,7 +3,6 @@ import asyncio
 import base64
 import hashlib
 import hmac
-import json
 import os
 import re
 import secrets
@@ -24,7 +23,7 @@ from .app import (
     validate_content_length_headers,
     validate_content_type,
 )
-from .validation import SlidingWindowRateLimiter
+from .validation import SlidingWindowRateLimiter, parse_strict_json
 
 # Only random capabilities and browser-encrypted envelopes are accepted.
 _KEY = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -205,7 +204,7 @@ def mount_exchange(server):
                 return response(413)
             if declared_length is not None and len(raw) != declared_length:
                 return response(400)
-            op, key, owner, data, ttl = _parse(json.loads(raw))
+            op, key, owner, data, ttl = _parse(parse_strict_json(raw.decode("utf-8")))
         except (ValueError, TypeError, RecursionError, ClientDisconnect):
             return response(400)
         if not limiter.check_and_record_project(key):
@@ -225,7 +224,7 @@ def mount_exchange(server):
                         remote_raw = await read_bounded_body(r.aiter_bytes(), 160000)
                         if remote_raw is None:
                             return response(503)
-                        result = json.loads(remote_raw)["result"]
+                        result = parse_strict_json(remote_raw.decode("utf-8"))["result"]
             else:
                 result = await asyncio.to_thread(_local, path, op, key, owner, data, ttl)
             if (isinstance(result, list) and len(result) == 2 and result[0] == 429
@@ -238,6 +237,6 @@ def mount_exchange(server):
             if result[0] == 200:
                 return response(200, {"expires": result[1], "payload": result[2] if len(result)>2 else "",
                                       "answered": len(result)>3 and result[3] == 1})
-        except (sqlite3.Error, OSError, ValueError, KeyError, IndexError, TypeError, httpx.HTTPError):
+        except (sqlite3.Error, OSError, ValueError, KeyError, IndexError, TypeError, RecursionError, httpx.HTTPError):
             pass
         return response(503)
