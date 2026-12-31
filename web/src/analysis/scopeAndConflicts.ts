@@ -138,7 +138,7 @@ const CONDITIONAL_PATTERNS: readonly { readonly label: string; readonly regex: R
   { label: 'maybe', regex: /\bmaybe\b/i },
   { label: 'might', regex: /\bmight\b/i },
   { label: 'perhaps', regex: /\bperhaps\b/i },
-  { label: 'later', regex: /\blater\b/i },
+  { label: 'later', regex: /\blater\b(?!\s+than\b)/i },
 ];
 
 /**

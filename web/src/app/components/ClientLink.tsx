@@ -97,7 +97,11 @@ export function SharePanel({source,text,lang,clientLang,revision,onStageReply,re
       session.update({record:{owner,expires:0,body:preview}});
       const result=await publish(owner,preview,clientLang,days);
       session.update({record:{owner,expires:result.expires,body:preview}});
-    }catch(e){if(e instanceof Error&&e.message==='429')session.update({record:undefined,status:undefined});else session.update({status:session.read().record?'unverified':'error'});}
+    }catch(e){
+      if(e instanceof Error && e.message==='429')session.update({record:undefined,status:undefined});
+      else if(failure(e)==='full')session.update({record:undefined,status:'full'});
+      else session.update({status:session.read().record?'unverified':'error'});
+    }
     finally{session.update({busy:false});}
   }
   async function check(owner:Owner|null){
@@ -219,6 +223,27 @@ export function ClientLink(){
   const [viewer]=useState(()=>parseViewer(location.hash.slice('#brief-review='.length)));
   const t=sharing[lang];
   const retry=useCooldown('exchange',lang);
+  const expires=data?.expires;
+  // A link may close while someone is composing an answer. Keep the user's
+  // own wording selectable, but stop displaying a withdrawn snapshot.
+  const closed=status==='missing'||status==='full';
+  useEffect(()=>{
+    if(!expires||status==='missing')return;
+    function checkExpiry(){
+      if(expires && Date.now()>=expires*1000){
+        setStatus('missing');
+        setOk(false);
+      }
+    }
+    const timer=window.setTimeout(checkExpiry,Math.max(0,expires*1000-Date.now()));
+    document.addEventListener('visibilitychange',checkExpiry);
+    window.addEventListener('pageshow',checkExpiry);
+    return ()=>{
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange',checkExpiry);
+      window.removeEventListener('pageshow',checkExpiry);
+    };
+  },[expires,status]);
   useEffect(()=>{
     const reset=()=>location.reload();
     window.addEventListener('hashchange',reset);
@@ -232,10 +257,11 @@ export function ClientLink(){
     finally{setBusy(false);}
   }
   async function send(){
-    if (!viewer||!ok||busy||!answer.trim()||!data||data.answered)return;
+    if (!viewer||!ok||busy||!answer.trim()||!data||data.answered||closed)return;
+    if(Date.now()>=data.expires*1000){setStatus('missing');setOk(false);return;}
     setBusy(true);setOk(false);setStatus(undefined);
     try{await respond(viewer,answer);setData({...data,answered:true});setAnswer('');}
-    catch(e){setStatus(failure(e));}
+    catch(e){setStatus(Date.now()>=data.expires*1000?'missing':failure(e));}
     finally{setBusy(false);}
   }
   return <main className="br-client ws-surface" lang={lang}>
@@ -248,9 +274,17 @@ export function ClientLink(){
       {localNotice(lang)}
       <button type="button" className="btn btn-primary" disabled={!!retry||busy} onClick={open}>{t.read}</button>
     </>:<>
-      <p>{t.expires} {date(data.expires,lang)}</p>
-      <pre>{data.text}</pre>
-      {data.answered?<p role="status">{t.sent}</p>:status!=='missing'&&status!=='full'&&<>
+      {status!=='missing'&&<>
+        <p>{t.expires} {date(data.expires,lang)}</p>
+        <pre>{data.text}</pre>
+      </>}
+      {data.answered?<p role="status">{t.sent}</p>:closed?(
+        answer && !busy && <label>{{
+          en:'Your draft is still here. Copy it before leaving this page.',
+          hi:'आपका मसौदा यहीं है। पेज छोड़ने से पहले इसे कॉपी करें।',
+          mr:'तुमचा मसुदा इथे आहे. हे पान सोडण्यापूर्वी तो कॉपी करा.'
+        }[lang]}<textarea className="editor-input" readOnly value={answer} /></label>
+      ):<>
         <p>{t.notice}</p>
         <label>{t.reply}<textarea className="editor-input" disabled={busy} maxLength={4000} value={answer} onChange={e=>{setAnswer(e.target.value);setOk(false);}}/></label>
         <label className="br-check"><input type="checkbox" disabled={busy} checked={ok} onChange={e=>setOk(e.target.checked)}/>{t.ack}</label>

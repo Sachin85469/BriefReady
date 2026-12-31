@@ -12,11 +12,13 @@ export function useTabBackup(state: AppState, recovery: RecoveryAdapter, restore
     if (preview) return false;
     try { return Boolean(sessionStorage.getItem(key)); } catch { return false; }
   });
-  const [enabledFor, setEnabledFor] = useState<string | null>(null);
+  const [enabledFor, setEnabledFor] = useState<Project['activeRequest']>(null);
   const [error,setError] = useState('');
   const {project,replyChanges} = state;
-  const identity = project.activeRequest ? [project.projectId,project.activeRequest.sourceId,
-    project.activeRequest.sourceRevision,state.nextRequestCounter].join(':') : null;
+  // The immutable source survives normal edits. Imported projects can reuse
+  // IDs, and starting an API request increments a counter unrelated to consent.
+  const identity = project.activeRequest;
+  const emptyWorkspace = !identity && !state.draftText;
   const active = enabledFor !== null && enabledFor === identity;
   const remove = () => {
     setEnabledFor(null);
@@ -25,7 +27,13 @@ export function useTabBackup(state: AppState, recovery: RecoveryAdapter, restore
   };
   useEffect(() => {
     if (preview || !enabledFor) return;
-    if (!active) { remove(); return; }
+    if (!active) {
+      // A reset clears the active backup. Opening another brief must neither
+      // overwrite the previous backup nor opt the new project in to storage.
+      if (emptyWorkspace) remove();
+      else setEnabledFor(null);
+      return;
+    }
     try {
       const data = recovery.serializePublicProject({...project,replyChanges});
       if (!recovery.validateAndParseImport(data).ok) throw Error('Invalid backup');
@@ -36,7 +44,7 @@ export function useTabBackup(state: AppState, recovery: RecoveryAdapter, restore
       setEnabledFor(null);
       setError('Tab recovery stopped. The last backup may be older. Save a project file.');
     }
-  }, [project, replyChanges, enabledFor, active, recovery, preview]);
+  }, [project, replyChanges, enabledFor, active, emptyWorkspace, recovery, preview]);
 
   function reopen() {
     try {

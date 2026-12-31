@@ -1,4 +1,5 @@
 import {regionalRequest,sourceLanguage} from './regional';
+import { EXPLICIT_DATE_PATTERNS, RELATIVE_DATE_PATTERN, milestoneAt } from './dateContext';
 /**
  * Pure, zero-mutation S4 One-Reply Comparison module.
  *
@@ -186,15 +187,6 @@ const COUNTABLE_DELIVERABLE_VALUE_PATTERN = new RegExp(
   'i',
 );
 
-const EXPLICIT_DATE_PATTERNS: readonly RegExp[] = [
-  /\b\d{4}-\d{2}-\d{2}\b/i,
-  /\b\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?:\s*,?\s*\d{4})?\b/i,
-  /\b(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?(?:\s*,?\s*\d{4})?\b/i,
-  /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/,
-];
-
-const RELATIVE_DATE_PATTERN =
-  /\b(?:(?:by|on|this|next|due)\s+(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)|next\s+week|next\s+month|end\s+of\s+(?:the\s+)?(?:month|week)|this\s+weekend|this\s+week|tomorrow|later\s+this\s+month|next\s+quarter|in\s+a\s+few\s+(?:days|weeks))\b/i;
 
 const VAGUE_URGENCY_PATTERN =
   /\b(?:as\s+soon\s+as\s+possible|quickly|asap|soon|urgently|urgent|right\s+away|immediately)\b/i;
@@ -571,6 +563,7 @@ function findFirstProjectDateMatch(
   let match: RegExpExecArray | null;
   while ((match = globalPattern.exec(text)) !== null) {
     if (
+      !milestoneAt(text,match.index) &&
       isProjectDateContext(
         text,
         subScopes,
@@ -2168,7 +2161,7 @@ export function compareReply(params: {
           makeSubEvidence(
             reply,
             clause,
-            dateMatch.index,
+            relMatch ? deadlineStart(text,dateMatch.index) : dateMatch.index,
             dateMatch.index + dateMatch[0].length,
           ) ?? clauseEv;
 
@@ -2320,7 +2313,10 @@ export function compareReply(params: {
     }
 
     if (!handledReplyExclusion) {
-      const candidatePhrases = [...requestPhrases(text, false)];
+      // If an explicit date is not mapped to the project's schedule, leave
+      // the complete dated addition for review instead of losing the date.
+      const separateDate = matchedExplicitDate || !EXPLICIT_DATE_PATTERNS.some(p=>p.test(text));
+      const candidatePhrases = [...requestPhrases(text, false, false, separateDate)];
       if (candidatePhrases.length === 0) {
         const tentMatch = TENTATIVE_FEATURE_FALLBACK_PATTERN.exec(text);
         if (tentMatch !== null && tentMatch[1] !== undefined) {

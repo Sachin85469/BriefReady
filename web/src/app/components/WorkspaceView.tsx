@@ -239,6 +239,11 @@ export function WorkspaceView({
   const [editMaterial, setEditMaterial] = useState(true);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const pasteVersion = useRef(0);
+  useEffect(() => {
+    // A clipboard permission prompt can outlive the draft or step that opened it.
+    return () => { pasteVersion.current++; };
+  }, [state.draftText, state.project.activeRequest, state.projectCounter, step]);
   const sourcePanelRef = useRef<HTMLDivElement | null>(null);
   const findingsPanelRef = useRef<HTMLDivElement | null>(null);
   const findingRefs = useRef<Record<string, HTMLLIElement | null>>({});
@@ -422,10 +427,7 @@ export function WorkspaceView({
     setPasteNote(null);
     const isBlank = state.draftText.trim().length === 0;
     const isTooLong = state.draftText.length > MAX_REQUEST_LENGTH;
-    if (isDirtySinceReview && !isBlank && !isTooLong &&
-        (state.project.lastCopy || state.project.sentCopy || state.replyText || state.privateNotes ||
-          Object.values(state.project.decisions).some(d => d.acceptState !== 'Pending')) &&
-        !window.confirm(tx.replaceWarning)) return;
+    if (isDirtySinceReview && !isBlank && !isTooLong && !window.confirm(tx.replaceWarning)) return;
     onReviewSubmit();
     if (isBlank || isTooLong) {
       textareaRef.current?.focus();
@@ -435,6 +437,8 @@ export function WorkspaceView({
   };
 
   const handlePasteClick = async () => {
+    const version = ++pasteVersion.current;
+    const editor = textareaRef.current;
     setPasteNote(null);
     if (!navigator.clipboard?.readText) {
       setPasteNote(t.workspace.clipboardUnsupported);
@@ -443,6 +447,8 @@ export function WorkspaceView({
     }
     try {
       const text = await navigator.clipboard.readText();
+      if (version !== pasteVersion.current || !editor || editor !== textareaRef.current ||
+          editor.value !== state.draftText) return;
       if (text.length === 0) {
         setPasteNote(t.workspace.clipboardEmpty);
         return;
@@ -450,6 +456,7 @@ export function WorkspaceView({
       onDraftTextChange(text);
       textareaRef.current?.focus();
     } catch {
+      if (version !== pasteVersion.current || editor !== textareaRef.current) return;
       setPasteNote(t.workspace.clipboardBlocked);
       textareaRef.current?.focus();
     }

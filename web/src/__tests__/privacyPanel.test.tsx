@@ -45,6 +45,13 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
   };
 }
 
+function reviewed() {
+  const draftText='Prepare a launch poster.';
+  return makeState({draftText,project:makeProject({
+    activeRequest:{kind:'request',originalText:draftText,sourceId:'project-req',sourceRevision:1},
+  })});
+}
+
 function makeAdapter(overrides: Partial<RecoveryAdapter> = {}): RecoveryAdapter {
   return {
     available: true,
@@ -384,6 +391,29 @@ describe('PrivacyPanel', () => {
     expect(onImportProject).toHaveBeenLastCalledWith(projectB);
   });
 
+  it('lets users cancel a valid import without replacing unsaved text or claiming success',async()=>{
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+    const {fileInput,onImportProject}=renderPrivacyPanel({state:makeState({draftText:'Keep this'})});
+    fireEvent.change(fileInput!,{target:{files:[new File(['valid'],'open.json')]}});
+    await waitFor(()=>expect(confirm).toHaveBeenCalledOnce());
+    expect(onImportProject).not.toHaveBeenCalled();
+    expect(screen.queryByText(/external review permission is turned off/i)).toBeNull();
+    expect(screen.getByRole('button',{name:WORKSPACE_EXTRA.en.saveFileBtn})).toBeDisabled();
+  });
+
+  it('warns before saving an older review and rejects files that cannot reopen',()=>{
+    const adapter=makeAdapter({validateAndParseImport:vi.fn(()=>({ok:false,error:'Invalid'}))});
+    const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    renderPrivacyPanel({state:{...reviewed(),replyText:'A new reply'},recoveryAdapter:adapter});
+    const save=screen.getByRole('button',{name:WORKSPACE_EXTRA.en.saveFileBtn});
+    fireEvent.click(save);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(adapter.serializePublicProject).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    expect(adapter.validateAndParseImport).toHaveBeenCalledOnce();
+    expect(screen.getByRole('alert')).toBeVisible();
+  });
+
   it('defers URL.revokeObjectURL on export and catches export errors safely', async () => {
     vi.useFakeTimers();
     const createSpy = vi.fn(() => 'blob:mock-project-url');
@@ -401,7 +431,7 @@ describe('PrivacyPanel', () => {
       .mockImplementation(() => {});
 
     const adapter = makeAdapter();
-    renderPrivacyPanel({ recoveryAdapter: adapter });
+    renderPrivacyPanel({ recoveryAdapter: adapter, state: reviewed() });
 
     fireEvent.click(
       screen.getByRole('button', { name: WORKSPACE_EXTRA.en.saveFileBtn })
@@ -410,6 +440,7 @@ describe('PrivacyPanel', () => {
     expect(createSpy).toHaveBeenCalledTimes(1);
     expect(clickSpy).toHaveBeenCalledTimes(1);
     expect(revokeSpy).not.toHaveBeenCalled();
+    cleanup(); // Moving to another tab must not cancel deferred URL cleanup.
 
     act(() => {
       vi.advanceTimersByTime(999);
@@ -435,6 +466,7 @@ describe('PrivacyPanel', () => {
     renderPrivacyPanel({
       language: 'hi',
       recoveryAdapter: failingAdapter,
+      state: reviewed(),
     });
 
     await user.click(
@@ -459,6 +491,7 @@ describe('PrivacyPanel', () => {
     });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
+    vi.spyOn(window,'confirm').mockReturnValue(true);
     const importedProject = makeProject({ projectId: 'proj-valid' });
     const adapter = makeAdapter({
       validateAndParseImport: vi.fn((raw) => {
@@ -471,6 +504,7 @@ describe('PrivacyPanel', () => {
 
     const { fileInput, onImportProject } = renderPrivacyPanel({
       recoveryAdapter: adapter,
+      state: reviewed(),
     });
 
     // 1. Trigger import error

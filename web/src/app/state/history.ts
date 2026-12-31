@@ -37,7 +37,10 @@ export function withHistory(h:RecordState, a:Change):RecordState{
        s.draftText!==s.project.activeRequest?.originalText || s.pendingConfirm)return h;
     // Restoring a decision cannot undo a real-world share or restore AI permission.
     const project:Project={...v.project,draftRevision:s.project.draftRevision+1,lastCopy:s.project.lastCopy,sentCopy:s.project.sentCopy};
-    return {current:{...s,...v,project,replyText:project.reply?.originalText??'',selectedFindingId:null,
+    // Keep unsaved typing separate from the evidence in the restored comparison.
+    const replyText = s.replyText !== (s.project.reply?.originalText ?? '')
+      ? s.replyText : project.reply?.originalText ?? '';
+    return {current:{...s,...v,project,replyText,selectedFindingId:null,
       apiConsentGranted:false,activeAiRequest:null,pendingSuggestions:[],maskedPreviewText:'',apiStatus:'idle',
       initialAnalysis:undefined,maskRevision:s.maskRevision+1,lastCopyStatus:'idle',lastCopyToken:null,announcement:''},
       past:h.past.slice(0,h.past.indexOf(v))};

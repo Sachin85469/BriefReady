@@ -837,11 +837,13 @@ describe('Kalpak Q5 — Automated local browser offline verification (NOT human 
 
       // Import valid exported JSON cleanly
       await user.click(screen.getByRole('button', { name: /6\s*privacy/i }));
+      const replace = vi.spyOn(window,'confirm').mockReturnValueOnce(true);
       await user.upload(
         screen.getByLabelText(/open saved file/i),
         createJsonFile('valid-export.json', validJson)
       );
       await screen.findByText(/project file opened\./i);
+      expect(replace).toHaveBeenCalledWith(expect.stringMatching(/private notes/i));
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.getByRole('checkbox')).not.toBeChecked();
 

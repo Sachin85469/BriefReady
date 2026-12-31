@@ -1,5 +1,6 @@
 import { extractQuantityTokens } from './quantity';
 import { estimates } from './uncertainty';
+import { withoutTrailingDeadline } from './dateContext';
 
 /**
  * Extract the objects of requests, independently of the product vocabulary.
@@ -35,7 +36,7 @@ const metadata = /\b(?:today|tomorrow|asap|urgent(?:ly)?|quickly|soon|spend|fees
 const estimate = /\b(?:quotes?|budget|costs?|price|estimates?)\b(?!\s+(?:calculator|builder|generator|tracker|filter|range|slider|list|comparison|table|estimator|request|form|tool|page|widget)\b)/i;
 const asset = /\b(?:photos?|pictures?|assets?|banners?|images?|photography|shots?)\b(?!\s+(?:gallery|galleries|carousel|upload|uploader|editor|viewer|search|slider|picker|library|page|grid|tool|album|sharing|management)\b)/i;
 const filler = /^(?:it|this|that|something|anything|everything|help|all|none|both|more|later|you|us|a|the|some|as well|asap|thanks?|please|to|to be confirmed|tbd|what|how|when|why|where|who|do|whether|please let|let me know|send|supply|find|provide|handle|pay|confirm|discuss|decide|tell|know|check if|make sure|ensure|arrange hosting|launch|go live|finish|done|ready|we|i|they|he|she|our team|my team|call|talk|check|reply|email(?!\s+(?:confirmation|form|sign[\s-]?up|newsletter|capture|alerts?|notifications?|templates?|list|field|verification|marketing|integration|subscription)\b)|meet|schedule|review|share|postpone)\b/i;
-const timing = /\s+(?:at launch|for (?:the )?launch|in (?:v[12]|phase \d+)|later|eventually|after launch|asap|quickly|urgently|(?:ideally |preferably )?by (?:\d|next|this|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|only if|if|unless|subject to|provided that|depending on|before launch|as well|please)\b/i;
+const timing = /\s+(?:at launch|for (?:the )?launch|in (?:v[12]|phase \d+)|later|eventually|after launch|asap|quickly|urgently|only if|if|unless|subject to|provided that|depending on|before launch|as well|please)\b/i;
 
 export function startsFeatureList(text: string): boolean {
   const match = heading.exec(text.trim());
@@ -56,7 +57,7 @@ export function throughInstruction(text: string, end: number): string {
   return boundary < 0 ? text : text.slice(0, end + boundary);
 }
 
-export function requestPhrases(text: string, inList: boolean, includeCountedAssets = false): RequestPhrase[] {
+export function requestPhrases(text: string, inList: boolean, includeCountedAssets = false, separateDate = true): RequestPhrase[] {
   const phrases: RequestPhrase[] = [];
   // A conjunction only continues an active request. A new verb may restart
   // it after a contrast, e.g. "no chat, but include an appointment finder".
@@ -64,7 +65,7 @@ export function requestPhrases(text: string, inList: boolean, includeCountedAsse
   let active = inList || postRequest.test(text);
   const cautiousPattern = /\?|\b(?:might|maybe|perhaps|possibly|could|consider|optional|if|unless|depending on|subject to|provided that|only after|contingent on|pending|nice to have|ideally|would be nice|either)\b/i;
   let cautious = false;
-  const separators = /,(?!\d|\s*give\s+or\s+take\b)|;|\s+(?=without\b|with\s+no\b)|\s+(?:and|(?<!\bgive\s+)or(?!\s+so\b|\s+take\b)|plus|but|however|also|as well as)\s+|\s+[&+]\s+|$/gi;
+  const separators = /,(?!\d|\s*give\s+or\s+take\b)|;|\s+(?=without\b|with\s+no\b)|\s+(?:and|(?<!\bgive\s+)or(?!\s+(?:so|take|before|after)\b)|plus|but|however|also|as well as)\s+|\s+[&+]\s+|$/gi;
   let next = 0;
   let previous = '';
   for (const separator of text.matchAll(separators)) {
@@ -79,6 +80,7 @@ export function requestPhrases(text: string, inList: boolean, includeCountedAsse
     part = part.replace(/^(?:but|however|and|or|also|plus)\s+/i, '');
     const isBullet = isListItem(part);
     part = part.replace(bullet, '').replace(/^(?:please|kindly|also|maybe|perhaps|ideally)\s+/i, '');
+    if (separateDate) part = withoutTrailingDeadline(part);
     if (negative.test(part) || clientAction.test(part) || descriptive.test(part)) {
       active = false;
       continue;

@@ -17,6 +17,38 @@ function run(originalText: string) {
 }
 
 describe('Domain, quantity and ownership boundaries', () => {
+  it.each(['by 16 May','by May 16','on or before 2 August','no later than 25 March','before next Friday'])(
+    'keeps the last requested deliverable and the date bound separate for %s', bound=>{
+      const r=run('Please deliver four illustrations and three posters '+bound+'.');
+      expect(r.tasks.map(f=>f.value)).toEqual(['four illustrations','three posters']);
+      expect(r.findings.find(f=>f.field==='launchDate')?.evidence[0]?.quote).toBe(bound);
+    });
+  it.each([
+    ['Send your estimate by 14 June.', 'by 14 June'],
+    ['Our team will send the final copy by 18 July.', 'by 18 July'],
+    ['Please send the first draft by next Friday.', 'by next Friday'],
+    ['The initial proof is due by June 12.', 'by June 12'],
+  ])('keeps intermediate deadlines visible without resolving the launch date for %s',(line,bound)=>{
+    const r=run('Build a site with a public events calendar. '+line);
+    expect(r.gaps).toContain('launchDate');
+    expect(r.findings.some(f=>f.kind==='constraint'&&f.evidence.some(e=>e.quote.includes(bound)))).toBe(true);
+    expect(r.tasks.some(f=>f.value.includes(bound))).toBe(false);
+  });
+  it('distinguishes an initial draft from a launch date within the same sentence',()=>{
+    const r=run('Build a library website. We need the first draft by 12 May and go live by 30 June.');
+    expect(r.findings.filter(f=>f.field==='launchDate').map(f=>f.value)).toEqual(['by 30 June']);
+    expect(r.findings.some(f=>f.subject==='Draft deadline'&&f.evidence[0]?.quote.includes('by 12 May'))).toBe(true);
+  });
+  it('does not interpret a lower bound as an exclusion',()=>{
+    const r=run('Deliver three posters no earlier than 25 March.');
+    expect(r.findings.some(f=>f.kind==='exclusion')).toBe(false);
+    expect(r.tasks.map(f=>f.value)).toEqual(['three posters']);
+  });
+  it('keeps a quote form as a deliverable with a real delivery date',()=>{
+    const r=run('Please build a quote form by 14 September.');
+    expect(r.tasks.map(f=>f.value)).toContain('quote form');
+    expect(r.findings.some(f=>f.field==='launchDate'&&f.value==='by 14 September')).toBe(true);
+  });
   it('keeps the boundary of an exclusion and recognizes first-person pending decisions', () => {
     const r = run("Create a website. No checkout until phase two. Our design studio will provide copy and photographs. We haven’t decided the budget yet. Deliver by 1 July.");
     expect(r.findings.find(f=>f.kind==='exclusion')?.value).toContain('until phase two');

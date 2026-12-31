@@ -198,9 +198,11 @@ describe('End-to-end App integration — outputsAdapter + recoveryAdapter wired 
       makeRoundTripProject()
     );
     const validFile = createJsonFile('proj-roundtrip-21.json', savedJson);
+    const replace = vi.spyOn(window,'confirm').mockReturnValueOnce(true);
     await user.upload(screen.getByLabelText(/open saved file/i), validFile);
 
     await screen.findByText(/project file opened\./i);
+    expect(replace).toHaveBeenCalledOnce();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     const consentCheckbox = screen.getByRole('checkbox');
     expect(consentCheckbox).not.toBeChecked();

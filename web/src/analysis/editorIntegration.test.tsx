@@ -192,7 +192,9 @@ describe('Wave 4 — Real S6 Editor Integration & Kalpak Cross-Module Verificati
     await user.click(screen.getByRole('button', { name: /1\s*request/i }));
     const updatedInput = screen.getByLabelText(/client message/i);
     fireEvent.change(updatedInput, { target: { value: reorderedText } });
+    const replace = vi.spyOn(window, 'confirm').mockReturnValueOnce(true);
     await user.click(screen.getByRole('button', { name: /review request/i }));
+    expect(replace).toHaveBeenCalledOnce();
 
     // Verify adapter value updated to 7 pages and shifted offset
     const adapterCheck2 = analysisAdapter.analyzeRequest({
